@@ -179,7 +179,9 @@ const TAB_META = {
   'add-user': { title: 'Add user', subtitle: 'Create a new user account with role-based permissions.' },
   gallery: { title: 'Gallery', subtitle: 'All storefront photos, banners, lookbook imagery, and product videos in one place.' },
   promos: { title: 'Coupons', subtitle: 'Create and toggle promo codes synced to Cart and Checkout.' },
-  discounts: { title: 'Category discounts', subtitle: 'Create automatic percentage or fixed discounts for specific categories.' },
+  discounts: { title: 'Discount rules', subtitle: 'Create dynamic Product, Bulk/Tiered, Cart, BOGO, and Bundle discounts.' },
+  'add-discount': { title: 'Create discount rule', subtitle: 'Configure a dynamic Product, Bulk/Tiered, Cart, BOGO, or Bundle discount rule.' },
+  'edit-discount': { title: 'Edit discount rule', subtitle: 'Update rule filters, discount values, tiers, schedule, and priority.' },
   analytics: { title: 'Analytics overview', subtitle: 'Revenue, orders, and store performance with previous period comparison.' },
   'analytics-products': { title: 'Products analytics', subtitle: 'Track units sold, product revenue, and category performance.' },
   'analytics-orders': { title: 'Orders analytics', subtitle: 'Monitor order volume, average order value, and fulfillment trends.' },
@@ -224,6 +226,8 @@ const TAB_PAGES = {
   gallery: 'gallery.html',
   promos: 'promos.html',
   discounts: 'discounts.html',
+  'add-discount': 'add-discount.html',
+  'edit-discount': 'edit-discount.html',
   analytics: 'analytics.html',
   'analytics-products': 'analytics-products.html',
   'analytics-orders': 'analytics-orders.html',
@@ -11957,7 +11961,7 @@ function renderDiscountsView(root) {
                         </td>
                         <td style="text-align:end;">
                           <div class="row-actions" style="justify-content:flex-end;">
-                            <button type="button" class="icon-action" data-js="edit-discount-rule" data-id="${escapeHtml(r.id)}" aria-label="Edit rule" title="Edit">${iconSvg('edit', 'icon--sm')}</button>
+                            <a class="icon-action" href="edit-discount.html?id=${encodeURIComponent(r.id)}" aria-label="Edit rule" title="Edit">${iconSvg('edit', 'icon--sm')}</a>
                             <button type="button" class="icon-action" data-js="dup-discount-rule" data-id="${escapeHtml(r.id)}" aria-label="Duplicate rule" title="Duplicate">${iconSvg('copy', 'icon--sm')}</button>
                             <button type="button" class="icon-action icon-action--danger" data-js="delete-discount-rule" data-id="${escapeHtml(r.id)}" aria-label="Delete rule" title="Delete">${iconSvg('trash', 'icon--sm')}</button>
                           </div>
@@ -12022,6 +12026,431 @@ function renderDiscountsView(root) {
         },
       });
     });
+  });
+}
+
+function renderDiscountFormView(root, { isEdit = false } = {}) {
+  const rules = getDiscountRules();
+  const editId = isEdit ? new URLSearchParams(window.location.search).get('id') || '' : '';
+  const existing = isEdit ? rules.find((r) => r.id === editId) : null;
+
+  if (isEdit && !existing) {
+    root.innerHTML = `
+      <div class="admin-card" style="align-items:center;text-align:center;padding:var(--space-8);gap:var(--space-3);">
+        <h2>Discount rule not found</h2>
+        <p class="text-muted">Return to Discount rules to select a rule to edit.</p>
+        <a class="btn btn--primary btn--sm" href="discounts.html">Back to discounts</a>
+      </div>
+    `;
+    return;
+  }
+
+  if (isEdit && existing) {
+    document.title = `Edit ${existing.title} – Wovenly Admin`;
+    const titleEl = qs('[data-js="admin-page-title"]');
+    const subEl = qs('[data-js="admin-page-subtitle"]');
+    if (titleEl) titleEl.textContent = `Edit ${existing.title}`;
+    if (subEl) subEl.textContent = `Priority #${existing.priority ?? 10} · ${summarizeDiscountRule(existing)}`;
+  }
+
+  const catRows = buildCategoryTreeRows(getCategoriesList());
+  const cats = getCategoriesList();
+  const brands = getBrandsList();
+  const products = getProductsList();
+
+  const initRuleType = existing?.ruleType || 'product';
+  const initFilterType = existing?.filterType || (existing?.targetCategory && existing.targetCategory !== 'all' ? 'categories' : 'all');
+  const initCats = new Set(Array.isArray(existing?.categories) ? existing.categories : (existing?.targetCategory && existing.targetCategory !== 'all' ? [existing.targetCategory] : []));
+  const initBrands = new Set(Array.isArray(existing?.brands) ? existing.brands : []);
+  const initProds = new Set(Array.isArray(existing?.products) ? existing.products : []);
+  const initTags = Array.isArray(existing?.tags) ? existing.tags.join(', ') : '';
+
+  let tierRows = Array.isArray(existing?.tiers) && existing.tiers.length
+    ? existing.tiers.map((t) => ({ ...t }))
+    : [
+        { minQty: 2, maxQty: 4, type: 'percent', value: 10 },
+        { minQty: 5, maxQty: '', type: 'percent', value: 20 },
+      ];
+
+  const renderTierRowsHtml = () =>
+    tierRows
+      .map(
+        (tr, idx) => `
+        <div class="repeat-row" data-tier-row style="grid-template-columns:repeat(4, minmax(0,1fr)) auto;gap:var(--space-2);align-items:center;">
+          <input class="admin-input" type="number" min="1" data-tier-min value="${escapeHtml(tr.minQty ?? 1)}" placeholder="Min qty" aria-label="Minimum quantity">
+          <input class="admin-input" type="number" min="1" data-tier-max value="${escapeHtml(tr.maxQty ?? '')}" placeholder="Max (blank=∞)" aria-label="Maximum quantity">
+          <select class="admin-input" data-tier-type aria-label="Tier discount type">
+            <option value="percent" ${(tr.type || 'percent') === 'percent' ? 'selected' : ''}>% off</option>
+            <option value="fixed" ${tr.type === 'fixed' ? 'selected' : ''}>$ off</option>
+          </select>
+          <input class="admin-input" type="number" step="0.01" min="0.01" data-tier-val value="${escapeHtml(tr.value ?? 10)}" placeholder="Value" aria-label="Tier value">
+          <button type="button" class="icon-action icon-action--danger" data-js="dr-remove-tier" data-idx="${idx}" aria-label="Remove tier">${iconSvg('trash', 'icon--sm')}</button>
+        </div>
+      `
+      )
+      .join('');
+
+  root.innerHTML = `
+    <form class="product-form-layout" data-js="discount-page-form">
+      <div style="display:flex;flex-direction:column;gap:var(--space-5);min-width:0;">
+        <!-- 1. Rule details -->
+        <section class="admin-card">
+          <h2 class="admin-card__title">1. Rule details</h2>
+          <div class="field">
+            <label class="field__label" for="dp-title">Rule title</label>
+            <input id="dp-title" class="field__input" type="text" name="title" value="${escapeHtml(existing?.title || '')}" placeholder="e.g. Shirts 30% Off / Buy 2 Get 1 Free" required>
+          </div>
+          <div class="editor-grid-2">
+            <div class="field">
+              <label class="field__label" for="dp-rule-type">Discount type</label>
+              <select id="dp-rule-type" class="field__input field__select" name="ruleType" data-js="dp-rule-type">
+                ${DISCOUNT_RULE_TYPES.map((rt) => `<option value="${rt.id}" ${initRuleType === rt.id ? 'selected' : ''}>${escapeHtml(rt.full)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="field">
+              <label class="field__label" for="dp-priority">Priority (lower runs first)</label>
+              <input id="dp-priority" class="field__input" type="number" min="1" name="priority" value="${escapeHtml(existing?.priority ?? 10)}">
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. Filter (qualifying products) -->
+        <section class="admin-card">
+          <div>
+            <h2 class="admin-card__title">2. Filter &mdash; applies to</h2>
+            <p class="admin-card__sub">Choose which products qualify for this discount rule.</p>
+          </div>
+          <div class="field">
+            <label class="field__label" for="dp-filter-type">Target scope</label>
+            <select id="dp-filter-type" class="field__input field__select" name="filterType" data-js="dp-filter-type">
+              <option value="all" ${initFilterType === 'all' ? 'selected' : ''}>All products</option>
+              <option value="categories" ${initFilterType === 'categories' ? 'selected' : ''}>Specific categories</option>
+              <option value="brands" ${initFilterType === 'brands' ? 'selected' : ''}>Specific brands</option>
+              <option value="products" ${initFilterType === 'products' ? 'selected' : ''}>Specific products</option>
+              <option value="tags" ${initFilterType === 'tags' ? 'selected' : ''}>Specific tags</option>
+            </select>
+          </div>
+
+          <div data-js="dp-filter-cats" ${initFilterType === 'categories' ? '' : 'hidden'} class="pf-cat-list" style="max-height:220px;border:1px solid var(--color-stone);border-radius:var(--radius-sm);padding:var(--space-2);">
+            ${catRows.map(({ cat, depth }) => `
+              <label class="pf-cat-item" style="padding-inline-start:${Math.min(depth, 4) * 16}px;">
+                <input type="checkbox" class="checkbox__input" name="filterCats" value="${escapeHtml(cat.id)}" ${initCats.has(cat.id) ? 'checked' : ''}>
+                <span class="pf-cat-item__name">${depth > 0 ? '<span class="pf-cat-item__branch" aria-hidden="true">└</span> ' : ''}${escapeHtml(cat.name)}</span>
+              </label>
+            `).join('')}
+          </div>
+
+          <div data-js="dp-filter-brands" ${initFilterType === 'brands' ? '' : 'hidden'} class="pf-cat-list" style="max-height:220px;border:1px solid var(--color-stone);border-radius:var(--radius-sm);padding:var(--space-2);">
+            ${brands.map((b) => `
+              <label class="pf-cat-item">
+                <input type="checkbox" class="checkbox__input" name="filterBrands" value="${escapeHtml(b.id)}" ${initBrands.has(b.id) ? 'checked' : ''}>
+                <span class="pf-cat-item__name">${escapeHtml(b.name)}</span>
+              </label>
+            `).join('')}
+          </div>
+
+          <div data-js="dp-filter-prods" ${initFilterType === 'products' ? '' : 'hidden'} class="pf-cat-list" style="max-height:240px;border:1px solid var(--color-stone);border-radius:var(--radius-sm);padding:var(--space-2);">
+            ${products.map((prod) => `
+              <label class="pf-cat-item">
+                <input type="checkbox" class="checkbox__input" name="filterProds" value="${escapeHtml(prod.id)}" ${initProds.has(prod.id) ? 'checked' : ''}>
+                <span class="pf-cat-item__name">${escapeHtml(prod.name)}</span>
+              </label>
+            `).join('')}
+          </div>
+
+          <div data-js="dp-filter-tags" ${initFilterType === 'tags' ? '' : 'hidden'} class="field">
+            <label class="field__label" for="dp-tags-inp">Tags (comma separated)</label>
+            <input id="dp-tags-inp" class="field__input" type="text" name="filterTags" value="${escapeHtml(initTags)}" placeholder="e.g. linen, summer, bestseller">
+          </div>
+        </section>
+
+        <!-- 3. Discount setup -->
+        <section class="admin-card">
+          <h2 class="admin-card__title">3. Discount configuration</h2>
+
+          <div data-js="dp-cfg" data-cfg="product" ${initRuleType === 'product' ? '' : 'hidden'}>
+            <div class="editor-grid-2">
+              <div class="field">
+                <label class="field__label" for="dp-prod-type">Adjustment</label>
+                <select id="dp-prod-type" class="field__input field__select" name="prodType">
+                  <option value="percent" ${(existing?.type || 'percent') === 'percent' ? 'selected' : ''}>Percentage discount (%)</option>
+                  <option value="fixed" ${existing?.type === 'fixed' ? 'selected' : ''}>Fixed discount ($ off)</option>
+                  <option value="fixed_price" ${existing?.type === 'fixed_price' ? 'selected' : ''}>Fixed price ($ each)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label class="field__label" for="dp-prod-val">Value</label>
+                <input id="dp-prod-val" class="field__input" type="number" step="0.01" min="0.01" name="prodValue" value="${escapeHtml(existing?.value ?? 30)}" placeholder="30">
+              </div>
+            </div>
+          </div>
+
+          <div data-js="dp-cfg" data-cfg="bulk" ${initRuleType === 'bulk' ? '' : 'hidden'} style="display:flex;flex-direction:column;gap:var(--space-2);">
+            <div class="admin-card__head">
+              <p class="admin-card__sub">Set quantity breaks and corresponding discounts.</p>
+              <button type="button" class="btn btn--secondary btn--sm" data-js="dp-add-tier">${iconSvg('plus', 'icon--sm')}<span>Add tier</span></button>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:var(--space-2);" data-js="dp-tiers-wrap">${renderTierRowsHtml()}</div>
+          </div>
+
+          <div data-js="dp-cfg" data-cfg="cart" ${initRuleType === 'cart' ? '' : 'hidden'} style="display:flex;flex-direction:column;gap:var(--space-3);">
+            <div class="editor-grid-2">
+              <div class="field">
+                <label class="field__label" for="dp-cart-type">Adjustment</label>
+                <select id="dp-cart-type" class="field__input field__select" name="cartType">
+                  <option value="percent" ${(existing?.type || 'percent') === 'percent' ? 'selected' : ''}>Percentage off cart (%)</option>
+                  <option value="fixed" ${existing?.type === 'fixed' ? 'selected' : ''}>Fixed off cart ($)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label class="field__label" for="dp-cart-val">Value</label>
+                <input id="dp-cart-val" class="field__input" type="number" step="0.01" min="0.01" name="cartValue" value="${escapeHtml(existing?.value ?? 10)}" placeholder="10">
+              </div>
+            </div>
+            <div class="editor-grid-2">
+              <div class="field">
+                <label class="field__label" for="dp-cart-minsub">Minimum subtotal ($)</label>
+                <input id="dp-cart-minsub" class="field__input" type="number" step="0.01" min="0" name="minSubtotal" value="${escapeHtml(existing?.minSubtotal ?? '')}" placeholder="e.g. 100">
+              </div>
+              <div class="field">
+                <label class="field__label" for="dp-cart-minqty">Minimum total items</label>
+                <input id="dp-cart-minqty" class="field__input" type="number" min="0" name="minQty" value="${escapeHtml(existing?.minQty ?? '')}" placeholder="e.g. 2">
+              </div>
+            </div>
+          </div>
+
+          <div data-js="dp-cfg" data-cfg="bogo" ${initRuleType === 'bogo' ? '' : 'hidden'}>
+            <div class="editor-grid-3">
+              <div class="field">
+                <label class="field__label" for="dp-buy">Buy qty</label>
+                <input id="dp-buy" class="field__input" type="number" min="1" name="buyQty" value="${escapeHtml(existing?.buyQty ?? 2)}">
+              </div>
+              <div class="field">
+                <label class="field__label" for="dp-get">Get qty</label>
+                <input id="dp-get" class="field__input" type="number" min="1" name="getQty" value="${escapeHtml(existing?.getQty ?? 1)}">
+              </div>
+              <div class="field">
+                <label class="field__label" for="dp-bogo-pct">Discount % (100=Free)</label>
+                <input id="dp-bogo-pct" class="field__input" type="number" min="1" max="100" name="discountPercent" value="${escapeHtml(existing?.discountPercent ?? 100)}">
+              </div>
+            </div>
+          </div>
+
+          <div data-js="dp-cfg" data-cfg="bundle" ${initRuleType === 'bundle' ? '' : 'hidden'}>
+            <div class="editor-grid-2">
+              <div class="field">
+                <label class="field__label" for="dp-bundle-qty">Set quantity</label>
+                <input id="dp-bundle-qty" class="field__input" type="number" min="2" name="bundleQty" value="${escapeHtml(existing?.bundleQty ?? 3)}">
+              </div>
+              <div class="field">
+                <label class="field__label" for="dp-bundle-price">Set price ($)</label>
+                <input id="dp-bundle-price" class="field__input" type="number" step="0.01" min="0.01" name="bundlePrice" value="${escapeHtml(existing?.bundlePrice ?? 150)}">
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. Schedule & options -->
+        <section class="admin-card">
+          <h2 class="admin-card__title">4. Schedule &amp; conditions</h2>
+          <div class="editor-grid-2">
+            <div class="field">
+              <label class="field__label" for="dp-from">Start date (optional)</label>
+              <input id="dp-from" class="field__input" type="date" name="startDate" value="${escapeHtml(existing?.startDate || '')}">
+            </div>
+            <div class="field">
+              <label class="field__label" for="dp-to">End date (optional)</label>
+              <input id="dp-to" class="field__input" type="date" name="endDate" value="${escapeHtml(existing?.endDate || '')}">
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:var(--space-2);">
+            <label class="checkbox">
+              <input type="checkbox" class="checkbox__input" name="exclusive" ${existing?.exclusive ? 'checked' : ''}>
+              <span>Exclusive rule (stop evaluating lower-priority rules if matched)</span>
+            </label>
+            <label class="checkbox">
+              <input type="checkbox" class="checkbox__input" name="active" ${existing?.active !== false ? 'checked' : ''}>
+              <span>Rule is active immediately on Bag &amp; Checkout</span>
+            </label>
+          </div>
+        </section>
+      </div>
+
+      <!-- Sticky Right Sidebar: Live Summary & Actions -->
+      <aside class="product-form-side">
+        <section class="admin-card">
+          <h2 class="admin-card__title">Rule summary</h2>
+          <div style="display:flex;flex-direction:column;gap:var(--space-3);" data-js="dp-live-summary"></div>
+        </section>
+
+        <section class="admin-card" style="gap:var(--space-2);">
+          <button type="submit" class="btn btn--primary btn--lg btn--full">${isEdit ? 'Save changes' : 'Create rule'}</button>
+          <a class="btn btn--ghost btn--full" href="discounts.html">Cancel</a>
+          ${isEdit && existing ? `<button type="button" class="btn btn--ghost btn--full" style="color:var(--color-error);" data-js="dp-delete-rule">${iconSvg('trash', 'icon--sm')}<span>Delete rule</span></button>` : ''}
+        </section>
+      </aside>
+    </form>
+  `;
+
+  const form = qs('[data-js="discount-page-form"]', root);
+  const rtSel = qs('[data-js="dp-rule-type"]', root);
+  const ftSel = qs('[data-js="dp-filter-type"]', root);
+
+  const readCurrentTiers = () =>
+    qsa('[data-tier-row]', root).map((row) => ({
+      minQty: Math.max(1, Number(row.querySelector('[data-tier-min]').value) || 1),
+      maxQty: row.querySelector('[data-tier-max]').value !== '' ? Number(row.querySelector('[data-tier-max]').value) : '',
+      type: row.querySelector('[data-tier-type]').value || 'percent',
+      value: Number(row.querySelector('[data-tier-val]').value) || 0,
+    }));
+
+  const buildDraft = () => {
+    const fd = new FormData(form);
+    const ruleType = String(fd.get('ruleType') || 'product');
+    const draft = {
+      title: String(fd.get('title') || '').trim() || 'Untitled rule',
+      ruleType,
+      priority: Math.max(1, Number(fd.get('priority') || 10)),
+      filterType: String(fd.get('filterType') || 'all'),
+      categories: Array.from(form.querySelectorAll('input[name="filterCats"]:checked')).map((el) => el.value),
+      brands: Array.from(form.querySelectorAll('input[name="filterBrands"]:checked')).map((el) => el.value),
+      products: Array.from(form.querySelectorAll('input[name="filterProds"]:checked')).map((el) => el.value),
+      tags: String(fd.get('filterTags') || '').split(',').map((t) => t.trim()).filter(Boolean),
+      startDate: String(fd.get('startDate') || '').trim(),
+      endDate: String(fd.get('endDate') || '').trim(),
+      exclusive: Boolean(fd.get('exclusive')),
+      active: Boolean(fd.get('active')),
+    };
+    if (ruleType === 'product') {
+      draft.type = String(fd.get('prodType') || 'percent');
+      draft.value = Number(fd.get('prodValue') || 0);
+    } else if (ruleType === 'bulk') {
+      draft.tiers = readCurrentTiers();
+    } else if (ruleType === 'cart') {
+      draft.type = String(fd.get('cartType') || 'percent');
+      draft.value = Number(fd.get('cartValue') || 0);
+      draft.minSubtotal = fd.get('minSubtotal') !== '' ? Number(fd.get('minSubtotal')) : '';
+      draft.minQty = fd.get('minQty') !== '' ? Number(fd.get('minQty')) : '';
+    } else if (ruleType === 'bogo') {
+      draft.buyQty = Math.max(1, Number(fd.get('buyQty') || 2));
+      draft.getQty = Math.max(1, Number(fd.get('getQty') || 1));
+      draft.discountPercent = Math.max(1, Math.min(100, Number(fd.get('discountPercent') || 100)));
+    } else if (ruleType === 'bundle') {
+      draft.bundleQty = Math.max(2, Number(fd.get('bundleQty') || 3));
+      draft.bundlePrice = Number(fd.get('bundlePrice') || 0);
+    }
+    return draft;
+  };
+
+  const syncSummary = () => {
+    const box = qs('[data-js="dp-live-summary"]', root);
+    if (!box || !form) return;
+    const d = buildDraft();
+    const rt = DISCOUNT_RULE_TYPES.find((x) => x.id === d.ruleType) || DISCOUNT_RULE_TYPES[0];
+    const sched = d.startDate || d.endDate ? `${d.startDate || 'Now'} → ${d.endDate || '∞'}` : 'Always on';
+    box.innerHTML = `
+      <div>
+        <span class="status-pill status-pill--${rt.pill}">${escapeHtml(rt.full)}</span>
+        <p class="product-cell__title" style="margin-block-start:var(--space-2);font-size:var(--text-base);">${escapeHtml(d.title)}</p>
+      </div>
+      <div style="display:flex;justify-content:space-between;padding-block-start:var(--space-2);border-block-start:1px solid var(--color-stone);">
+        <span class="admin-card__sub">Discount</span>
+        <strong>${escapeHtml(summarizeDiscountRule(d))}</strong>
+      </div>
+      <div style="display:flex;justify-content:space-between;">
+        <span class="admin-card__sub">Applies to</span>
+        <strong>${escapeHtml(summarizeDiscountFilter(d, cats, brands, products))}</strong>
+      </div>
+      <div style="display:flex;justify-content:space-between;">
+        <span class="admin-card__sub">Priority</span>
+        <strong>#${d.priority}</strong>
+      </div>
+      <div style="display:flex;justify-content:space-between;">
+        <span class="admin-card__sub">Schedule</span>
+        <span>${escapeHtml(sched)}</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;">
+        <span class="admin-card__sub">Status</span>
+        <span class="status-pill ${d.active ? 'status-pill--instock' : 'status-pill--out'}">${d.active ? 'Active' : 'Paused'}</span>
+      </div>
+    `;
+  };
+
+  const syncType = () => {
+    const val = rtSel?.value || 'product';
+    qsa('[data-js="dp-cfg"]', root).forEach((el) => { el.hidden = el.dataset.cfg !== val; });
+    syncSummary();
+  };
+  const syncFilter = () => {
+    const val = ftSel?.value || 'all';
+    qs('[data-js="dp-filter-cats"]', root).hidden = val !== 'categories';
+    qs('[data-js="dp-filter-brands"]', root).hidden = val !== 'brands';
+    qs('[data-js="dp-filter-prods"]', root).hidden = val !== 'products';
+    qs('[data-js="dp-filter-tags"]', root).hidden = val !== 'tags';
+    syncSummary();
+  };
+
+  rtSel?.addEventListener('change', syncType);
+  ftSel?.addEventListener('change', syncFilter);
+  form?.addEventListener('input', syncSummary);
+  form?.addEventListener('change', syncSummary);
+  syncSummary();
+
+  root.addEventListener('click', (ev) => {
+    if (ev.target.closest('[data-js="dp-add-tier"]')) {
+      tierRows = readCurrentTiers();
+      const lastMax = tierRows.length ? Number(tierRows[tierRows.length - 1].maxQty || tierRows[tierRows.length - 1].minQty) : 1;
+      tierRows.push({ minQty: lastMax + 1, maxQty: '', type: 'percent', value: 15 });
+      qs('[data-js="dp-tiers-wrap"]', root).innerHTML = renderTierRowsHtml();
+      syncSummary();
+      return;
+    }
+    const rem = ev.target.closest('[data-js="dr-remove-tier"]');
+    if (rem) {
+      tierRows = readCurrentTiers();
+      tierRows.splice(Number(rem.dataset.idx), 1);
+      if (!tierRows.length) tierRows.push({ minQty: 2, maxQty: '', type: 'percent', value: 10 });
+      qs('[data-js="dp-tiers-wrap"]', root).innerHTML = renderTierRowsHtml();
+      syncSummary();
+      return;
+    }
+    if (ev.target.closest('[data-js="dp-delete-rule"]') && isEdit && existing) {
+      openConfirmModal({
+        title: 'Delete discount rule?',
+        message: `Remove "${existing.title}"? Bag & Checkout will stop applying it immediately.`,
+        confirmLabel: 'Delete',
+        danger: true,
+        onConfirm: () => {
+          saveDiscountRules(rules.filter((r) => r.id !== existing.id));
+          showToast(`Deleted "${existing.title}".`);
+          setTimeout(() => { window.location.href = 'discounts.html'; }, 240);
+        },
+      });
+    }
+  });
+
+  form?.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const draft = buildDraft();
+    const fd = new FormData(form);
+    const title = String(fd.get('title') || '').trim();
+    if (!title) { showToast('Enter a rule title.'); qs('#dp-title', root)?.focus(); return; }
+    if (draft.startDate && draft.endDate && draft.endDate < draft.startDate) {
+      showToast('End date cannot be earlier than start date.');
+      qs('#dp-to', root)?.focus();
+      return;
+    }
+    const record = { ...draft, id: existing?.id || `disc-${Date.now()}`, title };
+    const next = [...rules];
+    if (isEdit && existing) {
+      const idx = next.findIndex((r) => r.id === existing.id);
+      if (idx !== -1) next[idx] = record;
+    } else {
+      next.unshift(record);
+    }
+    saveDiscountRules(next);
+    showToast(isEdit ? `Saved "${title}".` : `Created rule "${title}".`);
+    setTimeout(() => { window.location.href = 'discounts.html'; }, 260);
   });
 }
 
@@ -12624,7 +13053,7 @@ function renderActiveTab() {
   const usersSubTabs = ['customers', 'roles', 'view-user', 'add-user'];
   const analyticsSubTabs = ['analytics', 'analytics-products', 'analytics-orders', 'analytics-revenue', 'analytics-coupons', 'analytics-stock', 'analytics-taxes'];
   const isAnalyticsSection = analyticsSubTabs.includes(state.tab);
-  const promosSubTabs = ['promos', 'discounts'];
+  const promosSubTabs = ['promos', 'discounts', 'add-discount', 'edit-discount'];
   const isPromosSection = promosSubTabs.includes(state.tab);
   const isUsersSection = usersSubTabs.includes(state.tab);
   const settingsSubTabs = ['settings', 'settings-products', 'settings-shipping', 'settings-payments', 'settings-accounts', 'settings-emails', 'settings-integration', 'settings-visibility', 'settings-advanced'];
@@ -12698,7 +13127,7 @@ function renderActiveTab() {
   }
 
   qsa('.admin-nav__subitem').forEach((link) => {
-    const active = link.dataset.tab === ((isSettingsSection || isAnalyticsSection || isPromosSection) ? state.tab : activeSubTab);
+    const active = link.dataset.tab === ((isSettingsSection || isAnalyticsSection) ? state.tab : (isPromosSection ? (state.tab === 'add-discount' || state.tab === 'edit-discount' ? 'discounts' : state.tab) : activeSubTab));
     link.classList.toggle('is-active', active);
     if (active) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
@@ -12731,6 +13160,8 @@ function renderActiveTab() {
   else if (state.tab === 'gallery') renderGalleryView(root);
   else if (state.tab === 'promos') renderPromosView(root);
   else if (state.tab === 'discounts') renderDiscountsView(root);
+  else if (state.tab === 'add-discount') renderDiscountFormView(root, { isEdit: false });
+  else if (state.tab === 'edit-discount') renderDiscountFormView(root, { isEdit: true });
   else if (state.tab === 'analytics') renderAnalyticsView(root, 'overview');
   else if (state.tab.startsWith('analytics-')) renderAnalyticsView(root, state.tab.replace('analytics-', ''));
   else if (state.tab === 'settings') renderSettingsView(root, 'general');
