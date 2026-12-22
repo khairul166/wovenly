@@ -255,6 +255,7 @@ const state = {
   orderSortDir: 'desc',
   orderPage: 1,
   orderPageSize: 5,
+  orderSelected: new Set(),
   customerSortKey: 'totalSpent',
   customerSortDir: 'desc',
   customerRoleFilter: 'all',
@@ -364,6 +365,20 @@ function patchOrder(orderId, patch) {
 
 function updateOrderStatus(orderId, nextStatus) {
   patchOrder(orderId, { status: nextStatus });
+}
+
+function deleteOrdersByIds(idSet) {
+  const realOrders = getOrders();
+  const nextReal = realOrders.filter((o) => !idSet.has(o.id));
+  if (nextReal.length !== realOrders.length) {
+    writeJson(STORAGE_KEYS.ORDERS, nextReal);
+  }
+  const storedDemo = readJson(ADMIN_KEYS.DEMO_ORDERS, SEEDED_DEMO_ORDERS.map((o) => ({ ...o })));
+  const nextDemo = storedDemo.filter((o) => !idSet.has(o.id));
+  if (nextDemo.length !== storedDemo.length) {
+    writeJson(ADMIN_KEYS.DEMO_ORDERS, nextDemo);
+  }
+  syncSidebarCounts();
 }
 
 function getPromosMap() {
@@ -1643,6 +1658,13 @@ function renderOrdersView(root) {
   const rangeEnd = totalOrders ? Math.min(startIdx + pageSize, totalOrders) : 0;
   const pageItems = getPaginationItems(state.orderPage, totalPages);
 
+  const validIds = new Set(getAllOrders().map((o) => o.id));
+  state.orderSelected.forEach((id) => {
+    if (!validIds.has(id)) state.orderSelected.delete(id);
+  });
+  const selectedCount = state.orderSelected.size;
+  const allPageChecked = pagedOrders.length > 0 && pagedOrders.every((o) => state.orderSelected.has(o.id));
+
   root.innerHTML = `
     <div class="admin-toolbar">
       <div class="admin-toolbar__filters">
@@ -1666,10 +1688,39 @@ function renderOrdersView(root) {
       </div>
     </div>
 
+    ${
+      selectedCount
+        ? `
+          <div class="gallery-bulk-bar" role="region" aria-label="Order bulk actions">
+            <div class="gallery-bulk-bar__left">
+              <span class="gallery-bulk-bar__count">${selectedCount} selected</span>
+              <select class="admin-select" data-js="order-bulk-status-select" aria-label="Change status for selected orders" style="height:36px;">
+                <option value="">Change status...</option>
+                ${ORDER_STATUSES.map((st) => `<option value="${st}">${st.charAt(0).toUpperCase() + st.slice(1)}</option>`).join('')}
+              </select>
+              <button type="button" class="btn btn--secondary btn--sm" data-js="order-bulk-status-apply">Apply</button>
+              <button type="button" class="btn btn--secondary btn--sm" data-js="order-bulk-export">
+                ${iconSvg('download', 'icon--sm')}<span>Export selected</span>
+              </button>
+            </div>
+            <div class="gallery-bulk-bar__right">
+              <button type="button" class="btn btn--secondary btn--sm gallery-bulk-delete" data-js="order-bulk-delete">
+                ${iconSvg('trash', 'icon--sm')}<span>Delete selected (${selectedCount})</span>
+              </button>
+              <button type="button" class="btn btn--ghost btn--sm" data-js="order-bulk-clear">Clear</button>
+            </div>
+          </div>
+        `
+        : ''
+    }
+
     <div class="table-scroll">
       <table class="admin-table">
         <thead>
           <tr>
+            <th class="table-check-col">
+              <input type="checkbox" class="table-check" data-js="order-select-all" aria-label="Select all visible orders" ${allPageChecked ? 'checked' : ''}>
+            </th>
             ${renderSortTh('orders', 'id', 'Order', state.orderSortKey, state.orderSortDir)}
             ${renderSortTh('orders', 'date', 'Date', state.orderSortKey, state.orderSortDir)}
             ${renderSortTh('orders', 'customer', 'Customer', state.orderSortKey, state.orderSortDir)}
@@ -1684,9 +1735,13 @@ function renderOrdersView(root) {
           ${
             pagedOrders.length
               ? pagedOrders
-                  .map(
-                    (o) => `
-                  <tr>
+                  .map((o) => {
+                    const isChecked = state.orderSelected.has(o.id);
+                    return `
+                  <tr class="${isChecked ? 'cat-row--selected' : ''}">
+                    <td class="table-check-col">
+                      <input type="checkbox" class="table-check" data-js="order-select-row" value="${escapeHtml(o.id)}" aria-label="Select order ${escapeHtml(o.id)}" ${isChecked ? 'checked' : ''}>
+                    </td>
                     <td class="num-col"><strong>${escapeHtml(o.id)}</strong></td>
                     <td class="num-col">
                       <span>${escapeHtml(formatDate(o.createdAt))}</span>
@@ -1711,10 +1766,10 @@ function renderOrdersView(root) {
                       </div>
                     </td>
                   </tr>
-                `
-                  )
+                `;
+                  })
                   .join('')
-              : `<tr><td colspan="8" style="text-align:center;padding:var(--space-6);" class="text-muted">No orders found.</td></tr>`
+              : `<tr><td colspan="9" style="text-align:center;padding:var(--space-6);" class="text-muted">No orders found.</td></tr>`
           }
         </tbody>
       </table>
@@ -1749,6 +1804,119 @@ function renderOrdersView(root) {
       </div>
     </div>
   `;
+
+  const exportCsv = (rows, filename) => {
+    const header = ['Order ID', 'Date', 'Customer', 'Email', 'Items', 'Payment', 'Status', 'Total'];
+    const csvRows = [header.join(',')];
+    rows.forEach((o) => {
+      const itemsCount = (o.items || []).reduce((s, i) => s + (i.qty || 1), 0);
+      const total = ((o.totals?.total || 0) / 100).toFixed(2);
+      const vals = [
+        o.id,
+        formatDate(o.createdAt),
+        o.customer?.name || o.address?.name || 'Guest',
+        o.customer?.email || o.email || '',
+        String(itemsCount),
+        (o.payment || 'cod').toUpperCase(),
+        o.status || 'processing',
+        total,
+      ].map((v) => `"${String(v).replace(/"/g, '""')}"`);
+      csvRows.push(vals.join(','));
+    });
+    const blob = new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  qs('[data-js="export-orders-csv"]', root)?.addEventListener('click', () => {
+    exportCsv(orders, 'wovenly-orders.csv');
+    showToast(`Exported ${orders.length} orders to CSV.`);
+  });
+
+  qs('[data-js="order-select-all"]', root)?.addEventListener('change', (e) => {
+    if (e.target.checked) pagedOrders.forEach((o) => state.orderSelected.add(o.id));
+    else pagedOrders.forEach((o) => state.orderSelected.delete(o.id));
+    renderActiveTab();
+  });
+
+  qsa('[data-js="order-select-row"]', root).forEach((cb) => {
+    cb.addEventListener('change', () => {
+      if (cb.checked) state.orderSelected.add(cb.value);
+      else state.orderSelected.delete(cb.value);
+      renderActiveTab();
+    });
+  });
+
+  qs('[data-js="order-bulk-clear"]', root)?.addEventListener('click', () => {
+    state.orderSelected.clear();
+    renderActiveTab();
+  });
+
+  qs('[data-js="order-bulk-status-apply"]', root)?.addEventListener('click', () => {
+    const nextStatus = qs('[data-js="order-bulk-status-select"]', root)?.value || '';
+    if (!nextStatus) {
+      showToast('Choose a status first.');
+      return;
+    }
+    const ids = Array.from(state.orderSelected);
+    ids.forEach((id) => updateOrderStatus(id, nextStatus));
+    state.orderSelected.clear();
+    showToast(`Updated ${ids.length} ${ids.length === 1 ? 'order' : 'orders'} to ${nextStatus}.`);
+    renderActiveTab();
+  });
+
+  qs('[data-js="order-bulk-export"]', root)?.addEventListener('click', () => {
+    const selectedOrders = getAllOrders().filter((o) => state.orderSelected.has(o.id));
+    exportCsv(selectedOrders, 'wovenly-orders-selected.csv');
+    showToast(`Exported ${selectedOrders.length} selected orders.`);
+  });
+
+  qs('[data-js="order-bulk-delete"]', root)?.addEventListener('click', () => {
+    const idSet = new Set(state.orderSelected);
+    if (!idSet.size) return;
+    openConfirmModal({
+      title: `Delete ${idSet.size} ${idSet.size === 1 ? 'order' : 'orders'}?`,
+      message: 'Selected orders will be permanently removed from your dashboard.',
+      confirmLabel: 'Delete selected',
+      danger: true,
+      onConfirm: () => {
+        deleteOrdersByIds(idSet);
+        state.orderSelected.clear();
+        showToast(`Deleted ${idSet.size} ${idSet.size === 1 ? 'order' : 'orders'}.`);
+        renderActiveTab();
+      },
+    });
+  });
+
+  qsa('[data-js="order-status-select"]', root).forEach((sel) => {
+    sel.addEventListener('change', () => {
+      updateOrderStatus(sel.dataset.orderId, sel.value);
+      showToast(`Order ${sel.dataset.orderId} marked ${sel.value}.`);
+      renderActiveTab();
+    });
+  });
+
+  qsa('[data-js="order-page"]', root).forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const next = Number(btn.dataset.page || 1);
+      if (next >= 1 && next <= totalPages && next !== state.orderPage) {
+        state.orderPage = next;
+        renderActiveTab();
+      }
+    });
+  });
+
+  qs('[data-js="order-page-size"]', root)?.addEventListener('change', (e) => {
+    state.orderPageSize = Number(e.target.value || 5);
+    state.orderPage = 1;
+    renderActiveTab();
+  });
 }
 
 function renderCustomersView(root) {
