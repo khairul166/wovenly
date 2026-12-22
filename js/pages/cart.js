@@ -1,0 +1,338 @@
+/**
+ * Wovenly — Bag page controller (cart.html).
+ * Renders bag items, smooth free-shipping meter, save-for-later, promo codes (WELCOME10/LINEN15),
+ * and an animated recalculation state on Order summary whenever quantity or promo changes.
+ */
+
+import { PROMO_CODES } from '../config.js';
+import { PRODUCTS, getProduct } from '../data/products.js';
+import { flyToWishlist } from '../animations.js';
+import {
+  cartCount,
+  cartLineKey,
+  cartTotals,
+  getCart,
+  isWished,
+  removeFromCart,
+  toggleWishlist,
+  updateQty,
+} from '../store.js';
+import { announce, escapeHtml, formatPrice, iconSvg, qs, renderProductCard, showToast } from '../ui.js';
+
+let appliedPromo = '';
+let summaryTimer = null;
+
+function renderShippingText(totals) {
+  return totals.remainingForFreeShipping > 0
+    ? `You're ${formatPrice(totals.remainingForFreeShipping)} away from free standard shipping.`
+    : 'You unlocked free standard shipping.';
+}
+
+function renderCartItemMarkup(item) {
+  const p = getProduct(item.productId);
+  if (!p) return '';
+  const colorObj = p.colors.find((c) => c.key === item.color);
+  const colorName = colorObj ? colorObj.name : item.color;
+  const colorHex = colorObj?.hex || '';
+  const key = cartLineKey(item);
+  return `
+    <li class="cart-row-slot" data-cart-slot="${escapeHtml(key)}">
+      <div class="cart-row-slot__inner">
+        <div class="cart-row">
+          <img class="cart-row__thumb" src="assets/img/products/${escapeHtml(p.images[0])}-480.webp" alt="${escapeHtml(p.alt)}" width="112" height="140" loading="lazy" decoding="async">
+          <div class="cart-row__body">
+            <div class="cart-row__top">
+              <div class="cart-row__details">
+                <a class="cart-row__title" href="product.html?id=${encodeURIComponent(p.id)}">${escapeHtml(p.name)}</a>
+                <p class="cart-row__meta">Size: ${escapeHtml(item.size)}</p>
+                <p class="cart-row__meta cart-row__color">
+                  <span>Color: ${escapeHtml(colorName)}</span>
+                  ${colorHex ? `<span class="swatch cart-row__swatch" style="--swatch-color:${escapeHtml(colorHex)}" aria-hidden="true"></span>` : ''}
+                </p>
+                <p class="cart-row__unit">Unit Price: ${escapeHtml(formatPrice(p.price))}</p>
+              </div>
+              <div class="cart-row__pricing">
+                <span class="cart-row__total">Total: <strong>${escapeHtml(formatPrice(p.price * item.qty))}</strong></span>
+              </div>
+            </div>
+            <div class="cart-row__bottom">
+              <div class="qty-stepper" aria-label="Quantity for ${escapeHtml(p.name)}">
+                <button type="button" class="qty-stepper__btn" data-js="cart-dec" data-key="${escapeHtml(key)}" data-qty="${item.qty}" aria-label="Decrease quantity">${iconSvg('minus', 'icon--sm')}</button>
+                <span class="qty-stepper__value">${item.qty}</span>
+                <button type="button" class="qty-stepper__btn" data-js="cart-inc" data-key="${escapeHtml(key)}" data-qty="${item.qty}" aria-label="Increase quantity">${iconSvg('plus', 'icon--sm')}</button>
+              </div>
+              <div class="cart-row__actions">
+                <button type="button" class="btn btn--ghost btn--sm" data-js="save-later" data-key="${escapeHtml(key)}" data-product-id="${escapeHtml(p.id)}">Save for later</button>
+                <button type="button" class="btn btn--ghost btn--sm" data-js="cart-remove" data-key="${escapeHtml(key)}">Remove</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </li>
+  `;
+}
+
+function renderSummaryRowsMarkup(totals, { loading = false } = {}) {
+  const valCls = 'summary-card__value';
+  const skelSm = '<span class="skeleton skeleton--price" aria-hidden="true"></span>';
+  const skelLg = '<span class="skeleton skeleton--price skeleton--price-lg" aria-hidden="true"></span>';
+
+  return `
+    <div class="summary-card__row">
+      <span class="text-muted">Subtotal</span>
+      <span class="${valCls}">${loading ? skelSm : escapeHtml(formatPrice(totals.subtotal))}</span>
+    </div>
+    ${
+      totals.discount > 0
+        ? `<div class="summary-card__row">
+            <span class="text-muted">Discount (${escapeHtml(appliedPromo)})</span>
+            <span class="${valCls}">${loading ? skelSm : `&minus;${escapeHtml(formatPrice(totals.discount))}`}</span>
+          </div>`
+        : ''
+    }
+    <div class="summary-card__row">
+      <span class="text-muted">Estimated shipping</span>
+      <span class="${valCls}">${loading ? skelSm : totals.shipping === 0 ? 'Free' : escapeHtml(formatPrice(totals.shipping))}</span>
+    </div>
+    <div class="summary-card__row">
+      <span class="text-muted">Estimated tax</span>
+      <span class="${valCls}">${loading ? skelSm : escapeHtml(formatPrice(totals.tax))}</span>
+    </div>
+    <div class="summary-card__row summary-card__row--total">
+      <span>Total</span>
+      <span class="${valCls}">${loading ? skelLg : escapeHtml(formatPrice(totals.total))}</span>
+    </div>
+  `;
+}
+
+function updateOrderSummary({ animate = false } = {}) {
+  const card = qs('[data-js="cart-summary-card"]');
+  const rowsEl = qs('[data-js="cart-summary-rows"]');
+  const checkoutBtn = qs('[data-js="cart-checkout-btn"]');
+  const promoFeedback = qs('[data-js="promo-feedback"]');
+  if (!card || !rowsEl) return;
+
+  const totals = cartTotals({ promo: appliedPromo });
+  if (checkoutBtn) {
+    checkoutBtn.href = `checkout.html${appliedPromo ? `?promo=${encodeURIComponent(appliedPromo)}` : ''}`;
+  }
+  if (promoFeedback) {
+    promoFeedback.classList.remove('promo-feedback--error');
+    promoFeedback.textContent =
+      appliedPromo && PROMO_CODES[appliedPromo] ? `${PROMO_CODES[appliedPromo].label} applied.` : '';
+  }
+
+  clearTimeout(summaryTimer);
+
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!animate || reduced) {
+    card.classList.remove('is-updating');
+    card.removeAttribute('aria-busy');
+    rowsEl.innerHTML = renderSummaryRowsMarkup(totals);
+    return;
+  }
+
+  // Show shimmer skeleton & updating indicator while recalculating totals
+  card.classList.add('is-updating');
+  card.setAttribute('aria-busy', 'true');
+  rowsEl.innerHTML = renderSummaryRowsMarkup(totals, { loading: true });
+
+  summaryTimer = setTimeout(() => {
+    const freshTotals = cartTotals({ promo: appliedPromo });
+    card.classList.remove('is-updating');
+    card.removeAttribute('aria-busy');
+    rowsEl.innerHTML = renderSummaryRowsMarkup(freshTotals);
+    announce(`Order summary updated. New total ${formatPrice(freshTotals.total)}.`);
+  }, 420);
+}
+
+function renderCartPage({ animateSummary = false } = {}) {
+  const root = qs('[data-js="cart-root"]');
+  const titleEl = qs('[data-js="cart-title"]');
+  if (!root) return;
+
+  const items = getCart();
+  const count = cartCount();
+  if (titleEl) titleEl.textContent = `Your bag (${count})`;
+
+  if (!items.length) {
+    clearTimeout(summaryTimer);
+    const rec = PRODUCTS.filter((p) => p.tags.includes('bestseller')).slice(0, 4);
+    root.innerHTML = `
+      <div class="empty-state">
+        <div class="empty-state__icon">${iconSvg('bag', 'icon--lg')}</div>
+        <h2>Your bag is empty</h2>
+        <p class="empty-state__text">Add everyday linen, organic cotton, or canvas staples to start your order.</p>
+        <a class="btn btn--primary" href="shop.html">Continue shopping</a>
+      </div>
+      <div class="section">
+        <div class="section-header">
+          <div class="section-header__copy">
+            <h2>Recommended pieces</h2>
+          </div>
+          <a class="section-header__link" href="shop.html">View all</a>
+        </div>
+        <div class="product-grid">
+          ${rec.map((p) => renderProductCard(p, { wishlisted: isWished(p.id) })).join('')}
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  const totals = cartTotals({ promo: appliedPromo });
+  const existingList = qs('[data-js="cart-list"]', root);
+
+  // In-place update keeps layout steady, avoids slide-in replay, and triggers summary shimmer cleanly
+  if (existingList) {
+    existingList.setAttribute('data-no-reveal', '1');
+    existingList.innerHTML = items.map(renderCartItemMarkup).join('');
+    const shipText = qs('[data-js="cart-shipping-text"]', root);
+    const shipFill = qs('[data-js="cart-shipping-fill"]', root);
+    if (shipText) shipText.textContent = renderShippingText(totals);
+    if (shipFill) shipFill.style.transform = `scaleX(${totals.freeShippingProgress})`;
+    updateOrderSummary({ animate: animateSummary });
+    return;
+  }
+
+  root.innerHTML = `
+    <div class="cart-layout">
+      <div>
+        <div class="cart-shipping-banner">
+          <p class="shipping-meter__text" data-js="cart-shipping-text">${escapeHtml(renderShippingText(totals))}</p>
+          <div class="shipping-meter__track">
+            <div class="shipping-meter__fill" data-js="cart-shipping-fill" style="transform:scaleX(${totals.freeShippingProgress})"></div>
+          </div>
+        </div>
+
+        <ul class="cart-list" data-js="cart-list">
+          ${items.map(renderCartItemMarkup).join('')}
+        </ul>
+      </div>
+
+      <aside class="cart-summary-wrap" aria-label="Order summary">
+        <div class="summary-card" data-js="cart-summary-card">
+          <h2>Order summary</h2>
+
+          <form class="stack" style="gap:var(--space-2);" data-js="promo-form">
+            <label class="field__label" for="cart-promo">Promo code (try WELCOME10)</label>
+            <div class="summary-card__promo">
+              <input id="cart-promo" class="field__input" type="text" name="promo" placeholder="Enter code" value="${escapeHtml(appliedPromo)}">
+              <button type="submit" class="btn btn--secondary btn--sm">Apply</button>
+            </div>
+            <p class="promo-feedback" data-js="promo-feedback">${appliedPromo && PROMO_CODES[appliedPromo] ? `${PROMO_CODES[appliedPromo].label} applied.` : ''}</p>
+          </form>
+
+          <div class="summary-card__rows" data-js="cart-summary-rows" aria-live="polite">
+            ${renderSummaryRowsMarkup(totals)}
+          </div>
+
+          <a class="btn btn--primary btn--lg btn--full" data-js="cart-checkout-btn" href="checkout.html${appliedPromo ? `?promo=${encodeURIComponent(appliedPromo)}` : ''}">Checkout</a>
+          <a class="btn btn--secondary btn--full" href="shop.html">Continue shopping</a>
+
+          <div class="summary-card__trust">
+            <span class="summary-card__trust-item">${iconSvg('shield-check', 'icon--sm')} Secure checkout</span>
+            <span class="summary-card__trust-item">${iconSvg('refresh', 'icon--sm')} 30-day returns</span>
+          </div>
+        </div>
+      </aside>
+    </div>
+  `;
+}
+
+function animateExitRow(triggerEl, mode, onComplete) {
+  const slot = triggerEl?.closest('.cart-row-slot');
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!slot || reduced) {
+    onComplete();
+    return;
+  }
+  if (slot.dataset.removing === '1') return;
+  slot.dataset.removing = '1';
+
+  const cls = mode === 'save' ? 'is-saving' : 'is-removing';
+  const collapseDelay = mode === 'save' ? 180 : 140;
+  const finishDelay = mode === 'save' ? 440 : 400;
+
+  slot.classList.add(cls);
+  setTimeout(() => {
+    slot.classList.add('is-collapsing');
+  }, collapseDelay);
+  setTimeout(onComplete, finishDelay);
+}
+
+function bindEvents() {
+  const root = qs('[data-js="cart-root"]');
+  if (!root) return;
+
+  root.addEventListener('click', (e) => {
+    const dec = e.target.closest('[data-js="cart-dec"]');
+    if (dec) {
+      const nextQty = Number(dec.dataset.qty) - 1;
+      if (nextQty <= 0) {
+        animateExitRow(dec, 'remove', () => removeFromCart(dec.dataset.key));
+      } else {
+        updateQty(dec.dataset.key, nextQty);
+      }
+      return;
+    }
+
+    const inc = e.target.closest('[data-js="cart-inc"]');
+    if (inc) {
+      updateQty(inc.dataset.key, Number(inc.dataset.qty) + 1);
+      return;
+    }
+
+    const rem = e.target.closest('[data-js="cart-remove"]');
+    if (rem) {
+      animateExitRow(rem, 'remove', () => {
+        removeFromCart(rem.dataset.key);
+        showToast('Removed item from your bag.');
+      });
+      return;
+    }
+
+    const save = e.target.closest('[data-js="save-later"]');
+    if (save) {
+      const p = getProduct(save.dataset.productId);
+      const thumb = p ? `assets/img/products/${p.images[0]}-480.webp` : '';
+      save.innerHTML = `${iconSvg('heart-filled', 'icon--sm')}<span>Saved</span>`;
+      flyToWishlist(save, thumb);
+      animateExitRow(save, 'save', () => {
+        if (!isWished(save.dataset.productId)) {
+          toggleWishlist(save.dataset.productId);
+        }
+        removeFromCart(save.dataset.key);
+        showToast('Moved item to your wishlist.');
+      });
+    }
+  });
+
+  root.addEventListener('submit', (e) => {
+    const form = e.target.closest('[data-js="promo-form"]');
+    if (!form) return;
+    e.preventDefault();
+    const code = (qs('#cart-promo', form)?.value || '').trim().toUpperCase();
+    const feedback = qs('[data-js="promo-feedback"]', form);
+    if (!code) {
+      appliedPromo = '';
+      updateOrderSummary({ animate: true });
+      return;
+    }
+    if (!PROMO_CODES[code]) {
+      if (feedback) {
+        feedback.textContent = 'Code not recognized. Try WELCOME10.';
+        feedback.classList.add('promo-feedback--error');
+      }
+      return;
+    }
+    appliedPromo = code;
+    updateOrderSummary({ animate: true });
+  });
+
+  document.addEventListener('cart:change', () => renderCartPage({ animateSummary: true }));
+}
+
+bindEvents();
+renderCartPage({ animateSummary: false });

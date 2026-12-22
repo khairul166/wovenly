@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Your account – Wovenly</title>
+  <meta name="description" content="Manage your Wovenly orders, addresses, profile details, and security settings.">
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://wovenly.example/account.html">
+
+  <meta property="og:title" content="Your account – Wovenly">
+  <meta property="og:description" content="Manage your Wovenly orders, addresses, profile details, and security settings.">
+  <meta property="og:image" content="assets/img/brand/og-image.jpg">
+  <meta name="theme-color" content="#F7F7F5">
+
+  <link rel="icon" href="assets/img/brand/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/img/brand/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="assets/img/brand/apple-touch-icon.png">
+  <link rel="manifest" href="site.webmanifest">
+
+  <link rel="preload" href="assets/fonts/bricolage-grotesque-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/instrument-sans-var.woff2" as="font" type="font/woff2" crossorigin>
+
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/pages/account.css">
+</head>
+<body class="page-account">
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <div id="site-header" class="site-header-slot"></div>
+
+  <main id="main">
+    <section class="page-header">
+      <div class="container page-header__inner">
+        <nav aria-label="Breadcrumb">
+          <ol class="breadcrumb">
+            <li><a class="breadcrumb__link" href="index.html">Home</a></li>
+            <li aria-hidden="true"><svg class="icon icon--sm"><use href="assets/icons/sprite.svg#chevron-right"></use></svg></li>
+            <li><span class="breadcrumb__current">Account</span></li>
+          </ol>
+        </nav>
+        <h1 class="page-header__title">Your account</h1>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container account-layout">
+        <nav class="account-nav" aria-label="Account sections">
+          <button type="button" class="account-nav__btn is-active" data-js="account-tab" data-tab="overview">Overview</button>
+          <button type="button" class="account-nav__btn" data-js="account-tab" data-tab="orders">Orders</button>
+          <button type="button" class="account-nav__btn" data-js="account-tab" data-tab="addresses">Addresses</button>
+          <button type="button" class="account-nav__btn" data-js="account-tab" data-tab="profile">Profile</button>
+          <button type="button" class="account-nav__btn" data-js="account-tab" data-tab="security">Security</button>
+          <a class="account-nav__btn" href="wishlist.html">Saved wishlist</a>
+          <button type="button" class="account-nav__btn" data-js="account-logout">Log out</button>
+        </nav>
+
+        <div class="account-panel" data-js="account-panel" aria-live="polite"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Add address modal -->
+  <div id="address-modal" class="modal" data-js="address-modal" role="dialog" aria-modal="true" aria-label="Add new address" aria-hidden="true">
+    <div class="modal__dialog" style="max-width:540px;padding:var(--space-6);">
+      <button type="button" class="btn--icon modal__close" data-js="close-overlay" aria-label="Close modal">
+        <svg class="icon"><use href="assets/icons/sprite.svg#close"></use></svg>
+      </button>
+      <form class="stack" data-js="address-form">
+        <h2>Add address</h2>
+        <div class="form-grid-2">
+          <div class="field">
+            <label class="field__label" for="addr-label">Label</label>
+            <input id="addr-label" class="field__input" type="text" name="label" required placeholder="Studio">
+            <p class="field__error" data-js="field-error" aria-live="polite" hidden></p>
+          </div>
+          <div class="field">
+            <label class="field__label" for="addr-name">Recipient name</label>
+            <input id="addr-name" class="field__input" type="text" name="name" required>
+            <p class="field__error" data-js="field-error" aria-live="polite" hidden></p>
+          </div>
+        </div>
+        <div class="field">
+          <label class="field__label" for="addr-line1">Street address / House &amp; Road</label>
+          <input id="addr-line1" class="field__input" type="text" name="line1" required placeholder="House 14, Road 9/A">
+          <p class="field__error" data-js="field-error" aria-live="polite" hidden></p>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label class="field__label" for="addr-country">Country</label>
+            <select id="addr-country" class="field__input field__select" name="country" required></select>
+            <p class="field__error" data-js="field-error" aria-live="polite" hidden></p>
+          </div>
+          <div class="field" data-js="addr-division-wrap">
+            <label class="field__label" for="addr-division">Division</label>
+            <select id="addr-division" class="field__input field__select" name="division" required></select>
+            <p class="field__error" data-js="field-error" aria-live="polite" hidden></p>
+          </div>
+        </div>
+        <div class="stack" style="gap:var(--space-4);" data-js="addr-bd-fields">
+          <div class="form-grid-2">
+            <div class="field">
+              <label class="field__label" for="addr-area">District</label>
+              <select id="addr-area" class="field__input field__select" name="area" required></select>
+              <p class="field__error" data-js="field-error" aria-live="polite" hidden></p>
+            </div>
+            <div class="field">
+              <label class="field__label" for="addr-city">City / Area</label>
+              <select id="addr-city" class="field__input field__select" name="city" required></select>
+              <p class="field__error" data-js="field-error" aria-live="polite" hidden></p>
+            </div>
+          </div>
+          <div class="field">
+            <label class="field__label" for="addr-postal">Postal code</label>
+            <select id="addr-postal" class="field__input field__select" name="postal" required></select>
+            <p class="field__error" data-js="field-error" aria-live="polite" hidden></p>
+          </div>
+        </div>
+        <div class="stack" style="gap:var(--space-4);" data-js="addr-intl-fields" hidden>
+          <div class="form-grid-2">
+            <div class="field">
+              <label class="field__label" for="addr-intl-city">City</label>
+              <input id="addr-intl-city" class="field__input" type="text" name="city" required disabled>
+              <p class="field__error" data-js="field-error" aria-live="polite" hidden></p>
+            </div>
+            <div class="field">
+              <label class="field__label" for="addr-intl-area">State / Province</label>
+              <input id="addr-intl-area" class="field__input" type="text" name="area" required disabled>
+              <p class="field__error" data-js="field-error" aria-live="polite" hidden></p>
+            </div>
+          </div>
+          <div class="field">
+            <label class="field__label" for="addr-intl-postal">Postal code</label>
+            <input id="addr-intl-postal" class="field__input" type="text" name="postal" required disabled>
+            <p class="field__error" data-js="field-error" aria-live="polite" hidden></p>
+          </div>
+        </div>
+        <button type="submit" class="btn btn--primary btn--full">Save address</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="site-footer" class="site-footer-slot"></div>
+
+  <noscript>Please enable JavaScript to access your account.</noscript>
+  <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/pages/account.js"></script>
+</body>
+</html>

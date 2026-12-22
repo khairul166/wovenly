@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Page not found – Wovenly</title>
+  <meta name="description" content="The page you requested could not be found on Wovenly.">
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://wovenly.example/404.html">
+
+  <meta property="og:title" content="Page not found – Wovenly">
+  <meta property="og:description" content="The page you requested could not be found on Wovenly.">
+  <meta property="og:image" content="assets/img/brand/og-image.jpg">
+  <meta name="theme-color" content="#F7F7F5">
+
+  <link rel="icon" href="assets/img/brand/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/img/brand/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="assets/img/brand/apple-touch-icon.png">
+  <link rel="manifest" href="site.webmanifest">
+
+  <link rel="preload" href="assets/fonts/bricolage-grotesque-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/instrument-sans-var.woff2" as="font" type="font/woff2" crossorigin>
+
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/pages/error.css">
+</head>
+<body class="page-error">
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <div id="site-header" class="site-header-slot"></div>
+
+  <main id="main">
+    <section class="section">
+      <div class="container">
+        <div class="error-wrap">
+          <p class="error-code" aria-hidden="true">404</p>
+          <h1>That page isn't here.</h1>
+          <p class="text-muted">The link may be outdated or mistyped. Search the catalog or jump straight to a category below.</p>
+
+          <form class="error-search" action="shop.html" method="get">
+            <label class="visually-hidden" for="err-search">Search products</label>
+            <input id="err-search" class="field__input" type="search" name="q" placeholder="Search linen, trousers, tote...">
+            <button type="submit" class="btn btn--primary">Search</button>
+          </form>
+
+          <div class="cluster" style="justify-content:center;">
+            <a class="chip" href="shop.html?category=shirts">Shirts</a>
+            <a class="chip" href="shop.html?category=trousers">Trousers</a>
+            <a class="chip" href="shop.html?category=outerwear">Outerwear</a>
+          </div>
+
+          <a class="btn btn--secondary btn--lg" href="index.html">Back to home</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="site-footer" class="site-footer-slot"></div>
+
+  <noscript>Please enable JavaScript for interactive navigation.</noscript>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

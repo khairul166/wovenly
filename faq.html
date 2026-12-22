@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Frequently asked questions – Wovenly</title>
+  <meta name="description" content="Answers to common questions about Wovenly orders, shipping, 30-day returns, payments, and fabric care.">
+  <link rel="canonical" href="https://wovenly.example/faq.html">
+
+  <meta property="og:title" content="Frequently asked questions – Wovenly">
+  <meta property="og:description" content="Answers to common questions about Wovenly orders, shipping, 30-day returns, payments, and fabric care.">
+  <meta property="og:image" content="assets/img/brand/og-image.jpg">
+  <meta name="theme-color" content="#F7F7F5">
+
+  <link rel="icon" href="assets/img/brand/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/img/brand/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="assets/img/brand/apple-touch-icon.png">
+  <link rel="manifest" href="site.webmanifest">
+
+  <link rel="preload" href="assets/fonts/bricolage-grotesque-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/instrument-sans-var.woff2" as="font" type="font/woff2" crossorigin>
+
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/pages/content.css">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "How much does shipping cost?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Standard shipping is $8.00 and free on orders over $75. Express 1-2 day shipping is $18.00, and Studio Pickup is free."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "What is your return and exchange window?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Unworn pieces with original tags can be returned or exchanged within 30 days of delivery for a full refund or free size swap."
+        }
+      }
+    ]
+  }
+  </script>
+</head>
+<body class="page-faq">
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <div id="site-header" class="site-header-slot"></div>
+
+  <main id="main">
+    <section class="page-header">
+      <div class="container page-header__inner">
+        <nav aria-label="Breadcrumb">
+          <ol class="breadcrumb">
+            <li><a class="breadcrumb__link" href="index.html">Home</a></li>
+            <li aria-hidden="true"><svg class="icon icon--sm"><use href="assets/icons/sprite.svg#chevron-right"></use></svg></li>
+            <li><span class="breadcrumb__current">FAQ</span></li>
+          </ol>
+        </nav>
+        <h1 class="page-header__title">Frequently asked questions</h1>
+        <p class="page-header__lead">Straight answers about orders, delivery timelines, returns, and caring for natural fibres.</p>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container container--narrow">
+        <div class="faq-controls">
+          <div class="field faq-search">
+            <label class="field__label" for="faq-search">Search questions</label>
+            <input id="faq-search" class="field__input" type="search" placeholder="Filter by keyword (e.g. shipping, linen, returns)" data-js="faq-search">
+          </div>
+
+          <div class="tabs" role="tablist" aria-label="FAQ categories" data-js="faq-tabs">
+            <button type="button" class="tabs__tab" role="tab" aria-selected="true" data-tab-value="all">All</button>
+            <button type="button" class="tabs__tab" role="tab" aria-selected="false" data-tab-value="orders">Orders</button>
+            <button type="button" class="tabs__tab" role="tab" aria-selected="false" data-tab-value="shipping">Shipping</button>
+            <button type="button" class="tabs__tab" role="tab" aria-selected="false" data-tab-value="returns">Returns</button>
+            <button type="button" class="tabs__tab" role="tab" aria-selected="false" data-tab-value="payments">Payments</button>
+            <button type="button" class="tabs__tab" role="tab" aria-selected="false" data-tab-value="account">Account</button>
+            <span class="tabs__indicator" data-js="tab-indicator" aria-hidden="true"></span>
+          </div>
+        </div>
+
+        <div data-js="faq-list" aria-live="polite"></div>
+
+        <div class="faq-help-card">
+          <div>
+            <h2>Still need help?</h2>
+            <p class="text-muted">Our support team replies 7 days a week.</p>
+          </div>
+          <a class="btn btn--primary" href="contact.html">Contact us</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="site-footer" class="site-footer-slot"></div>
+
+  <noscript>Please enable JavaScript to search and expand FAQ answers.</noscript>
+  <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/pages/faq.js"></script>
+</body>
+</html>

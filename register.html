@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Create account – Wovenly</title>
+  <meta name="description" content="Create a Wovenly account for faster checkout, order tracking, and saved addresses.">
+  <link rel="canonical" href="https://wovenly.example/register.html">
+
+  <meta property="og:title" content="Create account – Wovenly">
+  <meta property="og:description" content="Create a Wovenly account for faster checkout, order tracking, and saved addresses.">
+  <meta property="og:image" content="assets/img/brand/og-image.jpg">
+  <meta name="theme-color" content="#F7F7F5">
+
+  <link rel="icon" href="assets/img/brand/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/img/brand/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="assets/img/brand/apple-touch-icon.png">
+  <link rel="manifest" href="site.webmanifest">
+
+  <link rel="preload" href="assets/fonts/bricolage-grotesque-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/instrument-sans-var.woff2" as="font" type="font/woff2" crossorigin>
+
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/pages/auth.css">
+</head>
+<body class="page-register">
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <div id="site-header" class="site-header-slot"></div>
+
+  <main id="main">
+    <section class="auth-split">
+      <div class="auth-split__media">
+        <img src="assets/img/categories/outerwear-800.webp" alt="Model wearing a deep fern cotton twill chore jacket" width="800" height="1000" loading="lazy" decoding="async">
+      </div>
+
+      <div class="auth-split__panel">
+        <div class="auth-card">
+          <div class="auth-card__head">
+            <h1 class="auth-card__title">Create account</h1>
+            <p class="text-muted">Keep track of orders, save delivery details, and build your wardrobe list.</p>
+          </div>
+
+          <form class="stack" data-js="register-form">
+            <div class="field">
+              <label class="field__label" for="reg-name">Full name</label>
+              <input id="reg-name" class="field__input" type="text" name="name" autocomplete="name" required placeholder="Alex Rivera" data-error-required="Enter your full name." aria-describedby="reg-name-err">
+              <p id="reg-name-err" class="field__error" data-js="field-error" aria-live="polite" hidden></p>
+            </div>
+
+            <div class="field">
+              <label class="field__label" for="reg-email">Email address</label>
+              <input id="reg-email" class="field__input" type="email" name="email" autocomplete="email" required placeholder="name@example.com" data-error-required="Enter your email address." aria-describedby="reg-email-err">
+              <p id="reg-email-err" class="field__error" data-js="field-error" aria-live="polite" hidden></p>
+            </div>
+
+            <div class="field">
+              <label class="field__label" for="reg-password">Password</label>
+              <div class="field__password-wrap">
+                <input id="reg-password" class="field__input" type="password" name="password" autocomplete="new-password" minlength="8" required data-error-required="Create a password with at least 8 characters." aria-describedby="reg-pw-err">
+                <button type="button" class="field__password-toggle" data-js="toggle-password" aria-controls="reg-password" aria-pressed="false" aria-label="Show password">
+                  <svg class="icon icon--sm" aria-hidden="true"><use href="assets/icons/sprite.svg#eye"></use></svg>
+                </button>
+              </div>
+              <div class="pw-meter">
+                <div class="pw-meter__bars" aria-hidden="true">
+                  <span class="pw-meter__bar" data-js="pw-bar"></span>
+                  <span class="pw-meter__bar" data-js="pw-bar"></span>
+                  <span class="pw-meter__bar" data-js="pw-bar"></span>
+                </div>
+                <span class="text-muted" style="font-size:var(--text-xs);" data-js="pw-label"></span>
+                <ul class="pw-rules">
+                  <li class="pw-rules__item" data-rule="length">8+ characters</li>
+                  <li class="pw-rules__item" data-rule="upper">1 uppercase</li>
+                  <li class="pw-rules__item" data-rule="number">1 number</li>
+                </ul>
+              </div>
+              <p id="reg-pw-err" class="field__error" data-js="field-error" aria-live="polite" hidden></p>
+            </div>
+
+            <div class="field">
+              <label class="field__label" for="reg-confirm">Confirm password</label>
+              <input id="reg-confirm" class="field__input" type="password" name="confirmPassword" autocomplete="new-password" required data-match="reg-password" data-error-required="Repeat your password to confirm." aria-describedby="reg-confirm-err">
+              <p id="reg-confirm-err" class="field__error" data-js="field-error" aria-live="polite" hidden></p>
+            </div>
+
+            <div class="field">
+              <label class="checkbox">
+                <input id="reg-terms" class="checkbox__input" type="checkbox" required data-error-required="Accept the terms and privacy policy to continue." aria-describedby="reg-terms-err">
+                <span>I agree to the <a href="terms.html" style="text-decoration:underline;">Terms</a> and <a href="privacy.html" style="text-decoration:underline;">Privacy policy</a>.</span>
+              </label>
+              <p id="reg-terms-err" class="field__error" data-js="field-error" aria-live="polite" hidden></p>
+            </div>
+
+            <label class="checkbox">
+              <input class="checkbox__input" type="checkbox">
+              <span>Send occasional notes on small-batch restocks (optional)</span>
+            </label>
+
+            <button type="submit" class="btn btn--primary btn--lg btn--full">
+              <span class="btn__label">Create account</span>
+            </button>
+          </form>
+
+          <p class="text-muted" style="font-size:var(--text-sm);text-align:center;">
+            Already have an account? <a class="btn btn--ghost btn--sm" href="login.html">Sign in</a>
+          </p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="site-footer" class="site-footer-slot"></div>
+
+  <noscript>Please enable JavaScript to create an account.</noscript>
+  <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/pages/auth.js"></script>
+</body>
+</html>

@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shop all pieces – Wovenly</title>
+  <meta name="description" content="Browse Wovenly's small-batch European linen shirts, tailored trousers, cotton chore jackets, and heavy canvas bags.">
+  <link rel="canonical" href="https://wovenly.example/shop.html">
+
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Shop all pieces – Wovenly">
+  <meta property="og:description" content="Browse Wovenly's small-batch European linen shirts, tailored trousers, cotton chore jackets, and heavy canvas bags.">
+  <meta property="og:image" content="assets/img/brand/og-image.jpg">
+  <meta name="theme-color" content="#F7F7F5">
+
+  <link rel="icon" href="assets/img/brand/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/img/brand/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="assets/img/brand/apple-touch-icon.png">
+  <link rel="manifest" href="site.webmanifest">
+
+  <link rel="preload" href="assets/fonts/bricolage-grotesque-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/instrument-sans-var.woff2" as="font" type="font/woff2" crossorigin>
+
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/pages/shop.css">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://wovenly.example/" },
+      { "@type": "ListItem", "position": 2, "name": "Shop", "item": "https://wovenly.example/shop.html" }
+    ]
+  }
+  </script>
+</head>
+<body class="page-shop">
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <div id="site-header" class="site-header-slot"></div>
+
+  <main id="main">
+    <section class="page-header">
+      <div class="container page-header__inner">
+        <nav aria-label="Breadcrumb">
+          <ol class="breadcrumb">
+            <li><a class="breadcrumb__link" href="index.html">Home</a></li>
+            <li aria-hidden="true"><svg class="icon icon--sm"><use href="assets/icons/sprite.svg#chevron-right"></use></svg></li>
+            <li><span class="breadcrumb__current" data-js="shop-crumb-current">All products</span></li>
+          </ol>
+        </nav>
+        <div class="cluster" style="justify-content: space-between; align-items: baseline;">
+          <h1 class="page-header__title" data-js="shop-title">All products</h1>
+          <span class="text-muted" data-js="shop-count">24 pieces</span>
+        </div>
+        <p class="page-header__lead" data-js="shop-lead">Small-batch shirts, tailored trousers, outerwear, and everyday carry woven from natural fibres.</p>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container shop-layout">
+        <aside class="filters-panel" aria-label="Filter products" data-js="filters-desktop"></aside>
+
+        <div>
+          <div class="shop-toolbar">
+            <div class="shop-toolbar__left">
+              <button type="button" class="btn btn--secondary btn--sm shop-toolbar__filters-btn" data-js="open-filters">
+                <svg class="icon icon--sm" aria-hidden="true"><use href="assets/icons/sprite.svg#filter"></use></svg>
+                <span>Filters</span>
+              </button>
+            </div>
+
+            <div class="shop-toolbar__right">
+              <label class="shop-sort">
+                <span class="text-muted">Sort</span>
+                <select class="field__input field__select shop-sort__select" data-js="shop-sort" aria-label="Sort products">
+                  <option value="featured">Featured</option>
+                  <option value="newest">Newest</option>
+                  <option value="price-asc">Price: low to high</option>
+                  <option value="price-desc">Price: high to low</option>
+                  <option value="rating">Best rated</option>
+                </select>
+              </label>
+
+              <div class="density-toggle" role="group" aria-label="Grid columns">
+                <button type="button" class="density-toggle__btn is-active" data-js="density-btn" data-cols="3" aria-label="3 columns">3</button>
+                <button type="button" class="density-toggle__btn" data-js="density-btn" data-cols="4" aria-label="4 columns">4</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="active-filters" data-js="active-filters" hidden></div>
+
+          <div class="product-grid shop-grid" data-js="shop-grid" aria-live="polite"></div>
+
+          <div class="shop-pagination" data-js="shop-pagination" hidden>
+            <p class="shop-pagination__meta" data-js="shop-showing"></p>
+            <div class="shop-pagination__track">
+              <div class="shop-pagination__fill" data-js="shop-progress"></div>
+            </div>
+            <button type="button" class="btn btn--secondary" data-js="show-more">Show more</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Mobile filters bottom-sheet drawer -->
+  <aside id="filters-drawer" class="drawer drawer--bottom" data-js="filters-drawer" role="dialog" aria-modal="true" aria-label="Filter products" aria-hidden="true">
+    <div class="drawer__header">
+      <h2 class="drawer__title">Filters</h2>
+      <button type="button" class="btn--icon" data-js="close-overlay" aria-label="Close filters">
+        <svg class="icon"><use href="assets/icons/sprite.svg#close"></use></svg>
+      </button>
+    </div>
+    <div class="drawer__body" data-js="filters-mobile"></div>
+    <div class="drawer__footer">
+      <button type="button" class="btn btn--primary btn--full" data-js="mobile-apply-filters">Show results</button>
+      <button type="button" class="btn btn--ghost btn--sm" data-js="clear-filters">Clear all</button>
+    </div>
+  </aside>
+
+  <div id="site-footer" class="site-footer-slot"></div>
+
+  <noscript>Please enable JavaScript to filter and browse products.</noscript>
+  <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/pages/shop.js"></script>
+</body>
+</html>

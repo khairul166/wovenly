@@ -1,0 +1,11667 @@
+/**
+ * Wovenly — Admin Dashboard controller (admin.html).
+ * Manages live storefront products (incl. videos & stock), orders, customers,
+ * promo codes, and store settings persisted in localStorage (wv:admin:*).
+ */
+
+import {
+  ADMIN_KEYS,
+  DEFAULT_PROMOS,
+  DEFAULT_SETTINGS,
+  FREE_SHIPPING_CENTS,
+  PROMO_CODES,
+  SHIPPING_METHODS,
+  STORE_SETTINGS,
+  TAX_RATE,
+} from '../config.js';
+import { initBangladeshAddressSelector } from '../data/bd-locations.js';
+import { CATEGORIES, DEFAULT_PRODUCTS, PRODUCTS } from '../data/products.js';
+import { STORAGE_KEYS, getOrders, getUser } from '../store.js';
+import { escapeHtml, formatPrice, iconSvg, qs, qsa, showToast } from '../ui.js';
+
+const ROOT_BASE = /\/admin(\/|$)/.test(window.location.pathname) || document.body?.dataset?.adminPage ? '../' : '';
+
+function assetUrl(val) {
+  const s = String(val || '').trim();
+  if (!s) return '';
+  if (/^(https?:|data:|blob:|\.\.\/|\/)/i.test(s)) return s;
+  return `${ROOT_BASE}${s}`;
+}
+
+function productImgSrc(val, size = 480) {
+  const s = String(val || '').trim();
+  if (!s) return '';
+  if (/^(https?:|data:|blob:|\/|\.\.\/|assets\/)/i.test(s)) return assetUrl(s);
+  return `${ROOT_BASE}assets/img/products/${s}-${size}.webp`;
+}
+
+function mediaItemProductValue(m) {
+  if (!m) return '';
+  if (String(m.id || '').startsWith('pi-') && m.copyValue) return m.copyValue;
+  return m.src || m.mediaUrl || '';
+}
+
+const ALL_IMAGE_STEMS = [
+  'linen-shirt-sage-front',
+  'linen-shirt-sage-detail',
+  'oxford-shirt-ivory-front',
+  'oxford-shirt-ivory-detail',
+  'chore-jacket-fern-front',
+  'chore-jacket-fern-detail',
+  'pleated-trouser-ink-front',
+  'pleated-trouser-ink-detail',
+  'canvas-tote-oat-front',
+  'canvas-tote-oat-detail',
+  'merino-polo-stone-front',
+  'merino-polo-stone-detail',
+  'camp-shirt-sand-front',
+  'camp-shirt-sand-detail',
+  'wide-trouser-olive-front',
+  'wide-trouser-olive-detail',
+  'merino-scarf-oat-front',
+  'merino-scarf-oat-detail',
+  'linen-overshirt-fern-front',
+  'linen-overshirt-fern-detail',
+  'poplin-shirt-ecru-front',
+  'poplin-shirt-ecru-detail',
+  'weekend-set-sage-front',
+  'weekend-set-sage-detail',
+  'resort-shirt-sage-front',
+  'resort-shirt-sage-detail',
+  'linen-shirt-ink-front',
+  'linen-shirt-ink-detail',
+  'chore-jacket-sand-front',
+  'chore-jacket-sand-detail',
+  'wide-trouser-stone-front',
+  'wide-trouser-stone-detail',
+];
+
+const ORDER_STATUSES = ['processing', 'packed', 'shipped', 'delivered', 'cancelled'];
+const DEFAULT_SIZES = ['XS', 'S', 'M', 'L', 'XL'];
+
+const SEEDED_DEMO_ORDERS = [
+  {
+    id: 'WV-100245',
+    createdAt: '2026-12-17T11:20:00Z',
+    status: 'shipped',
+    payment: 'card',
+    shippingMethod: 'standard',
+    customer: { name: 'Nadia Rahman', email: 'nadia.rahman@example.com', phone: '+880 1711-223344' },
+    address: { name: 'Nadia Rahman', line1: 'House 22, Road 11, Banani', division: 'Dhaka', area: 'Dhaka', city: 'Banani', postal: '1213', country: 'Bangladesh' },
+    items: [
+      { productId: 'relaxed-linen-shirt', size: 'M', color: 'sage', qty: 1, price: 6800 },
+      { productId: 'double-pleated-trouser', size: 'M', color: 'ink', qty: 1, price: 9600 },
+    ],
+    totals: { subtotal: 16400, discount: 0, shipping: 0, tax: 1312, total: 17712 },
+    note: 'Please call before delivery.',
+    _demo: true,
+  },
+  {
+    id: 'WV-100244',
+    createdAt: '2026-12-16T08:45:00Z',
+    status: 'delivered',
+    payment: 'cod',
+    shippingMethod: 'express',
+    customer: { name: 'Tariq Hasan', email: 'tariq.hasan@example.com', phone: '+880 1819-445566' },
+    address: { name: 'Tariq Hasan', line1: 'Flat 4B, Nasirabad Housing', division: 'Chattogram', area: 'Chattogram', city: 'Panchlaish', postal: '4203', country: 'Bangladesh' },
+    items: [{ productId: 'fern-twill-chore-jacket', size: 'L', color: 'fern', qty: 1, price: 12800 }],
+    totals: { subtotal: 12800, discount: 1280, shipping: 1800, tax: 922, total: 14242 },
+    promo: 'WELCOME10',
+    note: '',
+    _demo: true,
+  },
+  {
+    id: 'WV-100243',
+    createdAt: '2026-12-15T15:10:00Z',
+    status: 'processing',
+    payment: 'cod',
+    shippingMethod: 'standard',
+    customer: { name: 'Hannah Lindqvist', email: 'hannah.l@example.com', phone: '+1 555-391-4022' },
+    address: { name: 'Hannah Lindqvist', line1: '814 Pine St, Apt 6', division: '', area: 'WA', city: 'Seattle', postal: '98101', country: 'United States' },
+    items: [
+      { productId: 'heavy-canvas-everyday-tote', size: 'One size', color: 'oat', qty: 1, price: 5400 },
+      { productId: 'organic-oxford-shirt', size: 'S', color: 'ivory', qty: 1, price: 6200 },
+    ],
+    totals: { subtotal: 11600, discount: 0, shipping: 0, tax: 928, total: 12528 },
+    note: 'Gift wrap if available.',
+    _demo: true,
+  },
+  {
+    id: 'WV-100242',
+    createdAt: '2026-12-13T19:02:00Z',
+    status: 'packed',
+    payment: 'card',
+    shippingMethod: 'standard',
+    customer: { name: 'Farhana Karim', email: 'farhana.k@example.com', phone: '+880 1912-778899' },
+    address: { name: 'Farhana Karim', line1: 'House 7, Road 4, Uttara Sector 7', division: 'Dhaka', area: 'Dhaka', city: 'Uttara', postal: '1230', country: 'Bangladesh' },
+    items: [{ productId: 'fine-merino-knit-polo', size: 'M', color: 'stone', qty: 2, price: 7800 }],
+    totals: { subtotal: 15600, discount: 0, shipping: 0, tax: 1248, total: 16848 },
+    note: '',
+    _demo: true,
+  },
+  {
+    id: 'WV-100241',
+    createdAt: '2026-12-11T10:30:00Z',
+    status: 'delivered',
+    payment: 'card',
+    shippingMethod: 'pickup',
+    customer: { name: 'Marcus Delgado', email: 'marcus.d@example.com', phone: '+1 555-782-1190' },
+    address: { name: 'Marcus Delgado', line1: '209 Congress Ave', division: '', area: 'TX', city: 'Austin', postal: '78701', country: 'United States' },
+    items: [{ productId: 'sand-linen-camp-shirt', size: 'L', color: 'sand', qty: 1, price: 5800 }],
+    totals: { subtotal: 5800, discount: 0, shipping: 0, tax: 464, total: 6264 },
+    note: '',
+    _demo: true,
+  },
+];
+
+const TAB_META = {
+  overview: { title: 'Overview', subtitle: 'Store performance, orders, and inventory at a glance.' },
+  products: { title: 'All Products', subtitle: 'Add, edit, price, restock, and attach videos to storefront products.' },
+  'add-product': { title: 'Add product', subtitle: 'Create a new product with photos, videos, variants, and inventory.' },
+  'edit-product': { title: 'Edit product', subtitle: 'Update pricing, photos, videos, variants, and size inventory.' },
+  categories: { title: 'Categories', subtitle: 'Organize Wovenly storefront categories, descriptions, and imagery.' },
+  'add-category': { title: 'Add category', subtitle: 'Create a storefront category with details, images, and SEO metadata.' },
+  'edit-category': { title: 'Edit category', subtitle: 'Update category details, parent hierarchy, images, and SEO metadata.' },
+  brands: { title: 'Brands', subtitle: 'Manage partner mills, labels, and house brands across the catalog.' },
+  'add-brand': { title: 'Add brand', subtitle: 'Create a brand with details, website, parent hierarchy, thumbnail, and country.' },
+  'edit-brand': { title: 'Edit brand', subtitle: 'Update brand details, website, parent brand, thumbnail, and country.' },
+  tags: { title: 'Tags', subtitle: 'Manage merchandising tags such as New, Bestseller, and Sale.' },
+  'add-tag': { title: 'Add tag', subtitle: 'Create a merchandising tag with details, status, and SEO metadata.' },
+  'edit-tag': { title: 'Edit tag', subtitle: 'Update tag details, status, and SEO metadata.' },
+  attributes: { title: 'Attributes', subtitle: 'Manage reusable product attributes including color swatches, sizes, fabrics, and fit.' },
+  reviews: { title: 'Reviews', subtitle: 'Moderate customer ratings, feedback, and product reviews.' },
+  orders: { title: 'Orders', subtitle: 'Review live customer orders, update fulfillment status, and print invoices.' },
+  'create-order': { title: 'Create order', subtitle: 'Manually add a phone, chat, or walk-in customer order.' },
+  'order-details': { title: 'Order details', subtitle: 'Order items, payment summary, shipping address, and fulfillment status.' },
+  customers: { title: 'Users', subtitle: 'Manage customers, staff accounts, roles, and order history.' },
+  roles: { title: 'Roles', subtitle: 'Manage user roles, badge styles, and dashboard permissions.' },
+  'view-user': { title: 'User details', subtitle: 'View profile, assigned role, permissions, and order history.' },
+  'add-user': { title: 'Add user', subtitle: 'Create a new user account with role-based permissions.' },
+  gallery: { title: 'Gallery', subtitle: 'All storefront photos, banners, lookbook imagery, and product videos in one place.' },
+  promos: { title: 'Promotions', subtitle: 'Create and toggle discount codes synced to Cart and Checkout.' },
+  settings: { title: 'General settings', subtitle: 'Store details, announcement bar, currency, and tax configuration.' },
+  'settings-products': { title: 'Products settings', subtitle: 'Configure catalog display, stock thresholds, units, and review rules.' },
+  'settings-shipping': { title: 'Shipping settings', subtitle: 'Manage delivery methods, free shipping threshold, and tracking prefix.' },
+  'settings-payments': { title: 'Payments settings', subtitle: 'Enable and configure COD, Card, bKash, Nagad, and Bank Transfer.' },
+  'settings-accounts': { title: 'Accounts & Privacy', subtitle: 'Control guest checkout, account creation, and privacy policy rules.' },
+  'settings-emails': { title: 'Email settings', subtitle: 'Configure sender identity, email footer, and order notification alerts.' },
+  'settings-integration': { title: 'Integration settings', subtitle: 'Connect Analytics, Meta Pixel, WhatsApp Business, webhooks, and API keys.' },
+  'settings-visibility': { title: 'Site visibility', subtitle: 'Switch between Live, Coming soon, and Password protected storefront modes.' },
+  'settings-advanced': { title: 'Advanced settings', subtitle: 'Manage page endpoints, data exports, cache tools, and factory reset.' },
+};
+
+const TAB_PAGES = {
+  overview: 'index.html',
+  products: 'products.html',
+  'add-product': 'add-product.html',
+  'edit-product': 'edit-product.html',
+  categories: 'categories.html',
+  'add-category': 'add-category.html',
+  'edit-category': 'edit-category.html',
+  brands: 'brands.html',
+  'add-brand': 'add-brand.html',
+  'edit-brand': 'edit-brand.html',
+  tags: 'tags.html',
+  'add-tag': 'add-tag.html',
+  'edit-tag': 'edit-tag.html',
+  attributes: 'attributes.html',
+  reviews: 'reviews.html',
+  orders: 'orders.html',
+  'create-order': 'create-order.html',
+  'order-details': 'order-details.html',
+  customers: 'users.html',
+  roles: 'roles.html',
+  'view-user': 'view-user.html',
+  'add-user': 'add-user.html',
+  gallery: 'gallery.html',
+  promos: 'promos.html',
+  settings: 'settings.html',
+  'settings-products': 'settings-products.html',
+  'settings-shipping': 'settings-shipping.html',
+  'settings-payments': 'settings-payments.html',
+  'settings-accounts': 'settings-accounts.html',
+  'settings-emails': 'settings-emails.html',
+  'settings-integration': 'settings-integration.html',
+  'settings-visibility': 'settings-visibility.html',
+  'settings-advanced': 'settings-advanced.html',
+};
+
+const initialPage = document.body?.dataset?.adminPage;
+const initialSearch = new URLSearchParams(window.location.search).get('q') || '';
+
+const state = {
+  tab: initialPage && TAB_META[initialPage] ? initialPage : 'overview',
+  chartRange: '30d',
+  search: initialSearch,
+  productCategory: 'all',
+  productStockFilter: 'all',
+  productSort: 'newest',
+  productSortKey: 'newest',
+  productSortDir: 'desc',
+  productPage: 1,
+  productPageSize: 10,
+  categoryPage: 1,
+  categoryPageSize: 10,
+  brandPage: 1,
+  brandPageSize: 10,
+  tagPage: 1,
+  tagPageSize: 10,
+  attributePage: 1,
+  attributePageSize: 10,
+  reviewPage: 1,
+  reviewPageSize: 5,
+  orderStatusFilter: 'all',
+  orderSortKey: 'date',
+  orderSortDir: 'desc',
+  orderPage: 1,
+  orderPageSize: 5,
+  customerSortKey: 'totalSpent',
+  customerSortDir: 'desc',
+  customerRoleFilter: 'all',
+  customerPage: 1,
+  customerPageSize: 10,
+  userSelected: new Set(),
+  galleryFilter: 'all',
+  galleryMonth: 'all',
+  galleryAssign: 'all',
+  galleryLimit: 15,
+  gallerySelectMode: false,
+  gallerySelected: new Set(),
+  productSelected: new Set(),
+  categorySelected: new Set(),
+  brandSelected: new Set(),
+  tagSelected: new Set(),
+  reviewStatusFilter: 'all',
+  revenueChart: null,
+  categoryChart: null,
+};
+
+function renderSortTh(table, key, label, activeKey, activeDir) {
+  const isCurrent = activeKey === key;
+  const ariaSort = isCurrent ? (activeDir === 'asc' ? 'ascending' : 'descending') : 'none';
+  return `
+    <th aria-sort="${ariaSort}">
+      <button type="button" class="sort-th-btn" data-js="sort-col" data-table="${table}" data-key="${key}">
+        <span>${escapeHtml(label)}</span>
+        <span class="sort-th-arrows" aria-hidden="true">
+          <svg class="sort-arrow--up"><use href="${ROOT_BASE}assets/icons/sprite.svg#chevron-up"/></svg>
+          <svg class="sort-arrow--down"><use href="${ROOT_BASE}assets/icons/sprite.svg#chevron-down"/></svg>
+        </span>
+      </button>
+    </th>
+  `;
+}
+
+function compareValues(a, b, dir = 'asc') {
+  const mult = dir === 'asc' ? 1 : -1;
+  if (typeof a === 'number' && typeof b === 'number') return (a - b) * mult;
+  return String(a || '').localeCompare(String(b || ''), undefined, { numeric: true, sensitivity: 'base' }) * mult;
+}
+
+/* ---------- Storage helpers ---------- */
+function readJson(key, fallback) {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJson(key, val) {
+  window.localStorage.setItem(key, JSON.stringify(val));
+}
+
+function getProductsList() {
+  const stored = readJson(ADMIN_KEYS.PRODUCTS, null);
+  if (Array.isArray(stored) && stored.length) return stored;
+  return PRODUCTS.map((p) => ({
+    ...p,
+    colors: p.colors.map((c) => ({ ...c })),
+    sizes: [...p.sizes],
+    stock: { ...p.stock },
+    images: [...p.images],
+    tags: [...p.tags],
+    details: [...p.details],
+    ...(p.videos ? { videos: p.videos.map((v) => (typeof v === 'string' ? v : { ...v })) } : {}),
+  }));
+}
+
+function saveProductsList(list) {
+  writeJson(ADMIN_KEYS.PRODUCTS, list);
+  PRODUCTS.splice(0, PRODUCTS.length, ...list);
+  syncSidebarCounts();
+}
+
+function getAllOrders() {
+  const realOrders = getOrders();
+  const demoOrders = readJson(ADMIN_KEYS.DEMO_ORDERS, null);
+  const seeded = Array.isArray(demoOrders) ? demoOrders : SEEDED_DEMO_ORDERS;
+  const byId = new Map();
+  [...realOrders, ...seeded].forEach((o) => {
+    if (o?.id && !byId.has(o.id)) byId.set(o.id, o);
+  });
+  return Array.from(byId.values()).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+}
+
+function patchOrder(orderId, patch) {
+  const realOrders = getOrders();
+  const realIdx = realOrders.findIndex((o) => o.id === orderId);
+  if (realIdx !== -1) {
+    realOrders[realIdx] = { ...realOrders[realIdx], ...patch };
+    writeJson(STORAGE_KEYS.ORDERS, realOrders);
+    return realOrders[realIdx];
+  }
+  const storedDemo = readJson(ADMIN_KEYS.DEMO_ORDERS, SEEDED_DEMO_ORDERS.map((o) => ({ ...o })));
+  const demoIdx = storedDemo.findIndex((o) => o.id === orderId);
+  if (demoIdx !== -1) {
+    storedDemo[demoIdx] = { ...storedDemo[demoIdx], ...patch };
+    writeJson(ADMIN_KEYS.DEMO_ORDERS, storedDemo);
+    return storedDemo[demoIdx];
+  }
+  return null;
+}
+
+function updateOrderStatus(orderId, nextStatus) {
+  patchOrder(orderId, { status: nextStatus });
+}
+
+function getPromosMap() {
+  const stored = readJson(ADMIN_KEYS.PROMOS, null);
+  if (stored && typeof stored === 'object' && !Array.isArray(stored)) return stored;
+  return { ...DEFAULT_PROMOS };
+}
+
+function savePromosMap(map) {
+  writeJson(ADMIN_KEYS.PROMOS, map);
+}
+
+function getSettings() {
+  return { ...DEFAULT_SETTINGS, ...STORE_SETTINGS, ...(readJson(ADMIN_KEYS.SETTINGS, {}) || {}) };
+}
+
+function saveSettings(next) {
+  writeJson(ADMIN_KEYS.SETTINGS, next);
+}
+
+function totalStock(product) {
+  return Object.values(product.stock || {}).reduce((sum, n) => sum + (Number(n) || 0), 0);
+}
+
+function stockBadge(product) {
+  const qty = totalStock(product);
+  if (qty <= 0) return { cls: 'status-pill--out', label: 'Out of stock', qty };
+  if (qty <= 12) return { cls: 'status-pill--low', label: `Low (${qty})`, qty };
+  return { cls: 'status-pill--instock', label: `${qty} in stock`, qty };
+}
+
+function formatDate(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function formatTime(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+}
+
+function formatDateTime(iso) {
+  const date = formatDate(iso);
+  const time = formatTime(iso);
+  return time ? `${date} at ${time}` : date;
+}
+
+function toLocalDateTimeInput(date = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function generateOrderNumber() {
+  return `WV-${Math.floor(100000 + Math.random() * 900000)}`;
+}
+
+function slugify(str) {
+  return String(str || '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+const USER_ROLES = [
+  { id: 'customer', label: 'Customer', pill: 'shipped' },
+  { id: 'administrator', label: 'Administrator', pill: 'active' },
+  { id: 'shop_manager', label: 'Shop Manager', pill: 'instock' },
+  { id: 'editor', label: 'Editor', pill: 'pending' },
+  { id: 'support', label: 'Support', pill: 'low' },
+];
+
+const USER_ROLE_PERMS = {
+  customer: [
+    'Place orders and track deliveries',
+    'Save shipping addresses and wishlist items',
+    'Submit product reviews and ratings',
+  ],
+  administrator: [
+    'Full access to all dashboard sections',
+    'Manage users, roles, and site settings',
+    'Configure payments, shipping, and integrations',
+    'Create, edit, and delete products and orders',
+  ],
+  shop_manager: [
+    'Manage products, categories, brands, and tags',
+    'Process orders, refunds, and user accounts',
+    'Create promotions and view analytics',
+  ],
+  editor: [
+    'Create, edit, and publish catalog content',
+    'Manage gallery photos, videos, and reviews',
+    'Update SEO metadata across categories and tags',
+  ],
+  support: [
+    'View orders and update fulfillment notes',
+    'View user profiles and order history',
+    'Respond to and moderate product reviews',
+  ],
+};
+
+const SEEDED_STAFF_USERS = [
+  {
+    id: 'usr-admin',
+    name: 'Store Admin',
+    username: 'admin',
+    email: 'admin@wovenly.example',
+    phone: '+880 1711-000101',
+    location: 'Dhaka, Bangladesh',
+    role: 'administrator',
+    status: 'active',
+    bio: 'Primary store administrator account.',
+    isCustom: true,
+    createdAt: '2026-09-01',
+  },
+  {
+    id: 'usr-farhana',
+    name: 'Farhana Islam',
+    username: 'farhana.i',
+    email: 'farhana.islam@wovenly.example',
+    phone: '+880 1911-778899',
+    location: 'Dhaka, Bangladesh',
+    role: 'support',
+    status: 'active',
+    bio: 'Customer care and order tracking specialist.',
+    isCustom: true,
+    createdAt: '2026-10-18',
+  },
+];
+
+function getStoredUsers() {
+  const raw = readJson(ADMIN_KEYS.USERS, null);
+  if (Array.isArray(raw)) return raw;
+  return SEEDED_STAFF_USERS.map((u) => ({ ...u }));
+}
+
+function saveStoredUsers(list) {
+  writeJson(ADMIN_KEYS.USERS, list);
+  syncSidebarCounts();
+}
+
+function getUserInitials(name = '') {
+  const parts = String(name).trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return 'U';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function getCustomersList() {
+  const orders = getAllOrders();
+  const map = new Map();
+  const addCustomer = ({ name, email, phone, city, country, address, order, role, status, username, bio, location, isCustom, id, createdAt }) => {
+    const key = (email || name || 'guest').toLowerCase();
+    const existing = map.get(key) || {
+      id: id || `usr-${slugify(key) || 'guest'}`,
+      name: name || 'Guest shopper',
+      username: username || (email ? email.split('@')[0] : slugify(name || 'guest')),
+      email: email || '—',
+      phone: phone || '—',
+      location: location || [city, country].filter(Boolean).join(', ') || '—',
+      role: role || 'customer',
+      status: status || 'active',
+      bio: bio || '',
+      isCustom: Boolean(isCustom),
+      createdAt: createdAt || '',
+      savedAddress: null,
+      orders: [],
+      totalSpent: 0,
+      lastOrderAt: '',
+    };
+    if (order) {
+      existing.orders.push(order);
+      existing.totalSpent += order.totals?.total || 0;
+      if (!existing.lastOrderAt || order.createdAt > existing.lastOrderAt) {
+        existing.lastOrderAt = order.createdAt;
+        if (order.address) existing.savedAddress = { ...order.address };
+      }
+    }
+    if (address && !existing.savedAddress) existing.savedAddress = { ...address };
+    if (existing.phone === '—' && phone) existing.phone = phone;
+    if (existing.location === '—' && (location || city || country)) {
+      existing.location = location || [city, country].filter(Boolean).join(', ');
+    }
+    if (role) existing.role = role;
+    if (status) existing.status = status;
+    if (username) existing.username = username;
+    if (bio) existing.bio = bio;
+    if (isCustom) existing.isCustom = true;
+    if (id) existing.id = id;
+    if (createdAt) existing.createdAt = createdAt;
+    map.set(key, existing);
+  };
+
+  orders.forEach((o) => {
+    addCustomer({
+      name: o.customer?.name || o.address?.name,
+      email: o.customer?.email || o.email,
+      phone: o.customer?.phone || o.phone,
+      city: o.address?.city,
+      country: o.address?.country,
+      address: o.address,
+      order: o,
+    });
+  });
+
+  const activeUser = getUser();
+  if (activeUser?.email) {
+    const def = activeUser.addresses?.find((a) => a.isDefault) || activeUser.addresses?.[0];
+    addCustomer({
+      name: activeUser.name,
+      email: activeUser.email,
+      phone: activeUser.phone,
+      city: def?.city,
+      country: def?.country,
+      address: def,
+    });
+  }
+
+  // Merge saved staff/custom users and any role overrides for order-derived customers
+  getStoredUsers().forEach((u) => {
+    if (!u || (!u.email && !u.name)) return;
+    const key = (u.email || u.name).toLowerCase();
+    const prev = map.get(key);
+    if (prev) {
+      if (u.name) prev.name = u.name;
+      if (u.username) prev.username = u.username;
+      if (u.phone) prev.phone = u.phone;
+      if (u.location) prev.location = u.location;
+      if (u.role) prev.role = u.role;
+      if (u.status) prev.status = u.status;
+      if (u.bio !== undefined) prev.bio = u.bio;
+      if (u.id) prev.id = u.id;
+      prev.isCustom = Boolean(u.isCustom);
+      map.set(key, prev);
+    } else {
+      addCustomer({ ...u, isCustom: u.isCustom !== false });
+    }
+  });
+
+  return Array.from(map.values()).sort((a, b) => b.totalSpent - a.totalSpent);
+}
+
+function getCssVar(name) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+const SITE_MEDIA_ASSETS = [
+  { id: 'site-hero-main', title: 'Hero Main Banner', type: 'photo', folder: 'Site & Lookbook', src: 'assets/img/hero/hero-main-800.webp', createdAt: '2026-09-02', assignedPages: ['Home'] },
+  { id: 'site-hero-secondary', title: 'Hero Secondary', type: 'photo', folder: 'Site & Lookbook', src: 'assets/img/hero/hero-secondary-800.webp', createdAt: '2026-09-02', assignedPages: ['Home'] },
+  { id: 'site-hero-accent', title: 'Hero Accent', type: 'photo', folder: 'Site & Lookbook', src: 'assets/img/hero/hero-accent-800.webp', createdAt: '2026-09-02', assignedPages: ['Home'] },
+  { id: 'site-cat-shirts', title: 'Category — Shirts', type: 'photo', folder: 'Site & Lookbook', src: 'assets/img/categories/shirts-800.webp', createdAt: '2026-09-12', assignedPages: ['Home', 'Shop'] },
+  { id: 'site-cat-trousers', title: 'Category — Trousers', type: 'photo', folder: 'Site & Lookbook', src: 'assets/img/categories/trousers-800.webp', createdAt: '2026-09-12', assignedPages: ['Home', 'Shop'] },
+  { id: 'site-cat-outerwear', title: 'Category — Outerwear', type: 'photo', folder: 'Site & Lookbook', src: 'assets/img/categories/outerwear-800.webp', createdAt: '2026-09-12', assignedPages: ['Home', 'Shop'] },
+  { id: 'site-cat-accessories', title: 'Category — Accessories', type: 'photo', folder: 'Site & Lookbook', src: 'assets/img/categories/accessories-800.webp', createdAt: '2026-09-12', assignedPages: ['Home', 'Shop'] },
+  { id: 'site-editorial-linen', title: 'Editorial — Linen Story', type: 'photo', folder: 'Site & Lookbook', src: 'assets/img/ui/editorial-linen-800.webp', createdAt: '2026-10-06', assignedPages: ['Home', 'About'] },
+  { id: 'site-lookbook-1', title: 'Lookbook 1', type: 'photo', folder: 'Site & Lookbook', src: 'assets/img/ui/lookbook-1-800.webp', createdAt: '2026-11-04', assignedPages: ['Lookbook', 'Home'] },
+  { id: 'site-lookbook-2', title: 'Lookbook 2', type: 'photo', folder: 'Site & Lookbook', src: 'assets/img/ui/lookbook-2-800.webp', createdAt: '2026-11-04', assignedPages: ['Lookbook', 'Home'] },
+  { id: 'site-lookbook-3', title: 'Lookbook 3', type: 'photo', folder: 'Site & Lookbook', src: 'assets/img/ui/lookbook-3-800.webp', createdAt: '2026-11-05', assignedPages: ['Lookbook', 'Home'] },
+  { id: 'site-lookbook-4', title: 'Lookbook 4', type: 'photo', folder: 'Site & Lookbook', src: 'assets/img/ui/lookbook-4-800.webp', createdAt: '2026-11-05', assignedPages: ['Lookbook', 'Home'] },
+  { id: 'site-lookbook-5', title: 'Lookbook 5', type: 'photo', folder: 'Site & Lookbook', src: 'assets/img/ui/lookbook-5-800.webp', createdAt: '2026-11-08', assignedPages: ['Lookbook', 'Home'] },
+  { id: 'site-lookbook-6', title: 'Lookbook 6', type: 'photo', folder: 'Site & Lookbook', src: 'assets/img/ui/lookbook-6-800.webp', createdAt: '2026-11-08', assignedPages: ['Lookbook', 'Home'] },
+];
+
+function getMediaMonthKey(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) {
+    const match = String(iso).match(/^(\d{4}-\d{2})/);
+    return match ? match[1] : '';
+  }
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function formatMonthLabel(ym) {
+  if (!ym || !/^\d{4}-\d{2}$/.test(ym)) return ym || 'Unknown date';
+  const [y, m] = ym.split('-').map(Number);
+  const d = new Date(y, m - 1, 1);
+  return d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+}
+
+function isMediaAssigned(item) {
+  const prodCount = Array.isArray(item.assignedProducts) ? item.assignedProducts.length : 0;
+  const pageCount = Array.isArray(item.assignedPages) ? item.assignedPages.length : 0;
+  return prodCount + pageCount > 0 || (Number(item.usedBy) || 0) > 0;
+}
+
+function getCustomMedia() {
+  const raw = readJson(ADMIN_KEYS.MEDIA, []);
+  return Array.isArray(raw) ? raw : [];
+}
+
+function saveCustomMedia(list) {
+  writeJson(ADMIN_KEYS.MEDIA, list);
+  syncSidebarCounts();
+}
+
+function getMediaMetaMap() {
+  const raw = readJson(ADMIN_KEYS.MEDIA_META, {});
+  return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+}
+
+function saveMediaMetaMap(map) {
+  writeJson(ADMIN_KEYS.MEDIA_META, map);
+}
+
+function getDeletedMediaIds() {
+  const raw = readJson(ADMIN_KEYS.MEDIA_DELETED, []);
+  return Array.isArray(raw) ? raw : [];
+}
+
+function saveDeletedMediaIds(ids) {
+  writeJson(ADMIN_KEYS.MEDIA_DELETED, Array.from(new Set(ids)));
+  syncSidebarCounts();
+}
+
+function applyMediaMeta(item, metaMap) {
+  const override = metaMap[item.id];
+  const baseUrl = item.mediaUrl || item.src || '';
+  const fallbackName = baseUrl.startsWith('data:')
+    ? `${slugify(item.title || item.id) || 'media'}.${item.type === 'video' ? 'mp4' : 'webp'}`
+    : (baseUrl.split('?')[0].split('/').pop() || item.id);
+  const merged = {
+    ...item,
+    fileName: item.fileName || fallbackName,
+    mediaUrl: item.mediaUrl || item.src || '',
+    alt: item.alt ?? (item.type === 'photo' ? item.title : ''),
+    description: item.description || '',
+    tags: Array.isArray(item.tags) ? item.tags : [],
+  };
+  if (override && typeof override === 'object') {
+    if (override.title) merged.title = override.title;
+    if (override.folder) merged.folder = override.folder;
+    if (override.alt !== undefined) merged.alt = override.alt;
+    if (override.poster !== undefined) merged.poster = override.poster;
+    if (override.description !== undefined) merged.description = override.description;
+    if (Array.isArray(override.tags)) merged.tags = override.tags;
+    if (override.dimensions) merged.dimensions = override.dimensions;
+  }
+  return merged;
+}
+
+function getAllMediaItems() {
+  const products = getProductsList();
+  const metaMap = getMediaMetaMap();
+  const custom = getCustomMedia().map((m) => {
+    const matchedProducts = products.filter(
+      (p) =>
+        (Array.isArray(p.videos) && p.videos.some((v) => (typeof v === 'string' ? v : v.src) === m.src || (m.mediaUrl && (typeof v === 'string' ? v : v.src) === m.mediaUrl))) ||
+        p.video === m.src ||
+        (m.mediaUrl && p.video === m.mediaUrl) ||
+        p.images.includes(m.src)
+    );
+    return applyMediaMeta(
+      {
+        ...m,
+        folder: m.folder || 'Custom',
+        isCustom: true,
+        assignedProducts: matchedProducts.map((p) => p.name),
+        assignedPages: Array.isArray(m.assignedPages) ? m.assignedPages : [],
+        usedBy: matchedProducts.length,
+        createdAt: m.createdAt || new Date().toISOString(),
+      },
+      {}
+    );
+  });
+
+  const prodVideos = [];
+  const seenVideoSrc = new Set(custom.filter((m) => m.type === 'video').map((m) => m.src));
+  products.forEach((p) => {
+    const vids = Array.isArray(p.videos) ? p.videos : p.video ? [p.video] : [];
+    vids.forEach((v, i) => {
+      const src = typeof v === 'string' ? v : v?.src;
+      if (!src || seenVideoSrc.has(src)) return;
+      seenVideoSrc.add(src);
+      prodVideos.push(
+        applyMediaMeta(
+          {
+            id: `pv-${p.id}-${i}`,
+            title: (typeof v === 'object' && v?.label) || `${p.name} video`,
+            type: 'video',
+            folder: 'Products',
+            src,
+            mediaUrl: src,
+            poster: (typeof v === 'object' && v?.poster) || `assets/img/products/${p.images[0] || ALL_IMAGE_STEMS[0]}-480.webp`,
+            isCustom: false,
+            assignedProducts: [p.name],
+            assignedPages: [],
+            usedBy: 1,
+            createdAt: p.createdAt || '2026-11-01',
+          },
+          metaMap
+        )
+      );
+    });
+  });
+
+  const prodImages = ALL_IMAGE_STEMS.map((stem) => {
+    const matchedProducts = products.filter((p) => p.images.includes(stem));
+    const earliestDate = matchedProducts
+      .map((p) => p.createdAt)
+      .filter(Boolean)
+      .sort()[0] || '2026-09-15';
+    return applyMediaMeta(
+      {
+        id: `pi-${stem}`,
+        title: stem.replace(/-/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase()),
+        type: 'photo',
+        folder: 'Products',
+        src: `assets/img/products/${stem}-800.webp`,
+        mediaUrl: `assets/img/products/${stem}-800.webp`,
+        thumb: `assets/img/products/${stem}-480.webp`,
+        copyValue: stem,
+        isCustom: false,
+        assignedProducts: matchedProducts.map((p) => p.name),
+        assignedPages: [],
+        usedBy: matchedProducts.length,
+        createdAt: earliestDate,
+      },
+      metaMap
+    );
+  });
+
+  const sitePhotos = SITE_MEDIA_ASSETS.map((s) =>
+    applyMediaMeta(
+      {
+        ...s,
+        mediaUrl: s.src,
+        isCustom: false,
+        assignedProducts: [],
+        assignedPages: Array.isArray(s.assignedPages) ? s.assignedPages : [],
+        usedBy: Array.isArray(s.assignedPages) ? s.assignedPages.length : 0,
+      },
+      metaMap
+    )
+  );
+
+  const deletedIds = new Set(getDeletedMediaIds());
+  return [...custom, ...prodVideos, ...prodImages, ...sitePhotos].filter((item) => !deletedIds.has(item.id));
+}
+
+/* ---------- Catalog taxonomy & reviews helpers ---------- */
+const BRAND_COUNTRIES = [
+  'Bangladesh',
+  'France',
+  'Italy',
+  'Portugal',
+  'United States',
+  'United Kingdom',
+  'Japan',
+  'India',
+  'Turkey',
+  'Germany',
+  'Spain',
+  'Sweden',
+  'Denmark',
+  'Vietnam',
+  'Canada',
+  'Australia',
+];
+
+const DEFAULT_BRANDS = [
+  { id: 'wovenly-studio', name: 'Wovenly Studio', country: 'United States', origin: 'Portland, USA', website: 'https://wovenly.example', parentId: '', thumbnail: '', description: 'In-house seasonal staples and core essentials.', active: true },
+  { id: 'normandy-loom', name: 'Normandy Loom', country: 'France', origin: 'Normandy, France', website: 'https://normandyloom.example', parentId: 'wovenly-studio', thumbnail: '', description: 'Garment-washed European flax linen shirting.', active: true },
+  { id: 'atelier-cotton', name: 'Atelier Cotton', country: 'Portugal', origin: 'Porto, Portugal', website: 'https://ateliercotton.example', parentId: '', thumbnail: '', description: 'GOTS-certified organic cotton oxford and poplin.', active: true },
+  { id: 'nordic-knit', name: 'Nordic Knit', country: 'Italy', origin: 'Biella, Italy', website: 'https://nordicknit.example', parentId: '', thumbnail: '', description: 'Extra-fine merino wool knits and winter scarves.', active: true },
+];
+
+const DEFAULT_REVIEWS = [
+  { id: 'rev-101', productId: 'relaxed-linen-shirt', author: 'Nadia Rahman', rating: 5, title: 'Effortless summer drape', comment: 'Soft right out of the wash and breathes beautifully in humid weather.', status: 'approved', createdAt: '2026-12-14' },
+  { id: 'rev-102', productId: 'fern-twill-chore-jacket', author: 'Tariq Hasan', rating: 5, title: 'Great structured weight', comment: 'Deep pockets, crisp fern color, and layers smoothly over a knit polo.', status: 'approved', createdAt: '2026-12-12' },
+  { id: 'rev-103', productId: 'double-pleated-trouser', author: 'Hannah Lindqvist', rating: 4, title: 'Tailored yet relaxed', comment: 'True to size at the waist. Length needed a slight hem for me.', status: 'pending', createdAt: '2026-12-18' },
+  { id: 'rev-104', productId: 'heavy-canvas-everyday-tote', author: 'Farhana Karim', rating: 5, title: 'Fits my 15" laptop easily', comment: 'Heavy canvas stands upright on its own. Stitching looks built to last.', status: 'approved', createdAt: '2026-12-10' },
+  { id: 'rev-105', productId: 'organic-oxford-shirt', author: 'Marcus Delgado', rating: 4, title: 'Nice everyday collar', comment: 'Slightly heavier than expected, very durable fabric.', status: 'pending', createdAt: '2026-12-19' },
+  { id: 'rev-106', productId: 'fine-merino-knit-polo', author: 'Sadia Ahmed', rating: 3, title: 'Runs slightly slim', comment: 'Great wool feel, would recommend sizing up if between sizes.', status: 'hidden', createdAt: '2026-12-08' },
+];
+
+function getCategoriesList() {
+  const stored = readJson(ADMIN_KEYS.CATEGORIES, null);
+  if (Array.isArray(stored) && stored.length) return stored;
+  return CATEGORIES.map((c) => ({ ...c }));
+}
+
+function saveCategoriesList(list) {
+  writeJson(ADMIN_KEYS.CATEGORIES, list);
+  syncSidebarCounts();
+}
+
+function getBrandsList() {
+  const stored = readJson(ADMIN_KEYS.BRANDS, null);
+  if (Array.isArray(stored) && stored.length) return stored;
+  return DEFAULT_BRANDS.map((b) => ({ ...b }));
+}
+
+function saveBrandsList(list) {
+  writeJson(ADMIN_KEYS.BRANDS, list);
+  syncSidebarCounts();
+}
+
+function getTagsList() {
+  const stored = readJson(ADMIN_KEYS.TAGS, null);
+  if (Array.isArray(stored) && stored.length) return stored;
+  const tagSet = new Set(['new', 'bestseller', 'sale']);
+  getProductsList().forEach((p) => (p.tags || []).forEach((t) => tagSet.add(String(t).toLowerCase())));
+  const descMap = {
+    new: 'Fresh seasonal arrivals featured in New In.',
+    bestseller: 'Top-performing pieces loved by repeat shoppers.',
+    sale: 'Limited-time markdowns and archive offers.',
+  };
+  return Array.from(tagSet).map((id) => ({
+    id,
+    name: id.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+    description: descMap[id] || 'Custom merchandising tag.',
+  }));
+}
+
+function saveTagsList(list) {
+  writeJson(ADMIN_KEYS.TAGS, list);
+  syncSidebarCounts();
+}
+
+function getAttributesList() {
+  const stored = readJson(ADMIN_KEYS.ATTRIBUTES, null);
+  if (Array.isArray(stored) && stored.length) return stored;
+  const colorMap = new Map();
+  const sizeSet = new Set();
+  getProductsList().forEach((p) => {
+    (p.colors || []).forEach((c) => {
+      if (c?.name && !colorMap.has(c.key || slugify(c.name))) {
+        colorMap.set(c.key || slugify(c.name), { label: c.name, hex: c.hex || '' });
+      }
+    });
+    (p.sizes || []).forEach((s) => sizeSet.add(s));
+  });
+  return [
+    { id: 'color', name: 'Color', type: 'swatch', values: Array.from(colorMap.values()) },
+    { id: 'size', name: 'Size', type: 'text', values: Array.from(sizeSet).map((label) => ({ label })) },
+    {
+      id: 'material',
+      name: 'Material',
+      type: 'text',
+      values: ['European Linen', 'Organic Cotton', 'Cotton Twill', 'Merino Wool', 'Heavy Canvas'].map((label) => ({ label })),
+    },
+    {
+      id: 'fit',
+      name: 'Fit',
+      type: 'text',
+      values: ['Relaxed', 'Tailored', 'Regular', 'Boxy'].map((label) => ({ label })),
+    },
+  ];
+}
+
+function saveAttributesList(list) {
+  writeJson(ADMIN_KEYS.ATTRIBUTES, list);
+  syncSidebarCounts();
+}
+
+function getReviewsList() {
+  const stored = readJson(ADMIN_KEYS.REVIEWS, null);
+  if (Array.isArray(stored)) return stored;
+  return DEFAULT_REVIEWS.map((r) => ({ ...r }));
+}
+
+function saveReviewsList(list) {
+  writeJson(ADMIN_KEYS.REVIEWS, list);
+  syncSidebarCounts();
+}
+
+function syncSidebarCounts() {
+  const products = getProductsList();
+  const orders = getAllOrders();
+  const customers = getCustomersList();
+  const media = getAllMediaItems();
+  const categories = getCategoriesList();
+  const brands = getBrandsList();
+  const tags = getTagsList();
+  const attributes = getAttributesList();
+  const reviews = getReviewsList();
+
+  qsa('[data-js="nav-count-products"]').forEach((el) => { el.textContent = String(products.length); });
+  qsa('[data-js="nav-count-categories"]').forEach((el) => { el.textContent = String(categories.length); });
+  qsa('[data-js="nav-count-brands"]').forEach((el) => { el.textContent = String(brands.length); });
+  qsa('[data-js="nav-count-tags"]').forEach((el) => { el.textContent = String(tags.length); });
+  qsa('[data-js="nav-count-attributes"]').forEach((el) => { el.textContent = String(attributes.length); });
+  qsa('[data-js="nav-count-reviews"]').forEach((el) => { el.textContent = String(reviews.length); });
+  qsa('[data-js="nav-count-roles"]').forEach((el) => { el.textContent = String(getRolesList().length); });
+  qsa('[data-js="nav-count-customers"]').forEach((el) => { el.textContent = String(customers.length); });
+  const oEl = qs('[data-js="nav-count-orders"]');
+  const gEl = qs('[data-js="nav-count-gallery"]');
+  if (oEl) oEl.textContent = String(orders.length);
+  if (gEl) gEl.textContent = String(media.length);
+}
+
+/* ---------- Drawer helpers ---------- */
+function openDrawer(name) {
+  qsa('.admin-drawer').forEach((d) => {
+    const open = d.dataset.js === name;
+    d.classList.toggle('is-open', open);
+    d.setAttribute('aria-hidden', String(!open));
+  });
+  document.body.classList.add('is-scroll-locked');
+}
+
+function closeDrawers() {
+  qsa('.admin-drawer').forEach((d) => {
+    d.classList.remove('is-open');
+    d.setAttribute('aria-hidden', 'true');
+  });
+  document.body.classList.remove('is-scroll-locked');
+}
+
+function toggleMobileSidebar(open) {
+  qs('[data-js="admin-sidebar"]')?.classList.toggle('is-open', open);
+  qs('[data-js="admin-backdrop"]')?.classList.toggle('is-open', open);
+}
+
+/* ---------- Charts (Chart.js with clean SVG fallback) ---------- */
+function destroyCharts() {
+  if (state.revenueChart) {
+    state.revenueChart.destroy();
+    state.revenueChart = null;
+  }
+  if (state.categoryChart) {
+    state.categoryChart.destroy();
+    state.categoryChart = null;
+  }
+}
+
+function getSeriesData(range) {
+  if (range === '7d') {
+    return {
+      labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+      revenue: [680, 920, 840, 1290, 1580, 1840, 1410],
+      orders: [8, 11, 9, 14, 18, 22, 16],
+    };
+  }
+  if (range === '90d') {
+    return {
+      labels: ['Oct W1', 'Oct W3', 'Nov W1', 'Nov W3', 'Dec W1', 'Dec W2', 'Dec W3'],
+      revenue: [6200, 7450, 8120, 9400, 10850, 11920, 12640],
+      orders: [68, 79, 86, 102, 118, 129, 138],
+    };
+  }
+  return {
+    labels: ['Nov 20', 'Nov 25', 'Nov 30', 'Dec 5', 'Dec 10', 'Dec 14', 'Dec 18'],
+    revenue: [1850, 2240, 2090, 2780, 3120, 2940, 3680],
+    orders: [19, 24, 21, 30, 34, 31, 39],
+  };
+}
+
+function renderSvgAreaFallback(wrap, labels, values) {
+  const max = Math.max(...values, 1);
+  const w = 520;
+  const h = 210;
+  const pad = 28;
+  const pts = values.map((v, i) => {
+    const x = pad + (i / Math.max(1, values.length - 1)) * (w - pad * 2);
+    const y = h - pad - (v / max) * (h - pad * 2);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  });
+  const area = `${pad},${h - pad} ${pts.join(' ')} ${w - pad},${h - pad}`;
+  wrap.innerHTML = `
+    <svg viewBox="0 0 ${w} ${h}" style="width:100%;height:100%;" aria-label="Revenue trend chart">
+      <polygon points="${area}" fill="${getCssVar('--color-fern-tint')}" opacity="0.85"></polygon>
+      <polyline points="${pts.join(' ')}" fill="none" stroke="${getCssVar('--color-fern')}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></polyline>
+      ${labels
+        .map((l, i) => {
+          const x = pad + (i / Math.max(1, labels.length - 1)) * (w - pad * 2);
+          return `<text x="${x.toFixed(1)}" y="${h - 8}" text-anchor="middle" font-size="11" fill="${getCssVar('--color-muted')}">${escapeHtml(l)}</text>`;
+        })
+        .join('')}
+    </svg>
+  `;
+}
+
+function mountOverviewCharts(products) {
+  destroyCharts();
+  const revWrap = qs('[data-js="chart-revenue-wrap"]');
+  const catWrap = qs('[data-js="chart-category-wrap"]');
+  const series = getSeriesData(state.chartRange);
+
+  const catCounts = CATEGORIES.map((c) => products.filter((p) => p.category === c.id).length);
+  const catLabels = CATEGORIES.map((c) => c.name);
+  const fern = getCssVar('--color-fern');
+  const ink = getCssVar('--color-ink');
+  const marigold = getCssVar('--color-marigold');
+  const muted = getCssVar('--color-muted');
+  const stone = getCssVar('--color-stone');
+  const fernTint = getCssVar('--color-fern-tint');
+
+  if (typeof window.Chart === 'undefined') {
+    if (revWrap) renderSvgAreaFallback(revWrap, series.labels, series.revenue);
+    if (catWrap) {
+      catWrap.innerHTML = `
+        <div class="status-bars" style="width:100%;">
+          ${CATEGORIES.map((c, i) => {
+            const pct = products.length ? Math.round((catCounts[i] / products.length) * 100) : 0;
+            return `
+              <div class="status-bar-row">
+                <div class="status-bar-row__meta"><span>${escapeHtml(c.name)}</span><strong>${catCounts[i]} (${pct}%)</strong></div>
+                <div class="status-bar-track"><div class="status-bar-fill" style="width:${pct}%"></div></div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+    return;
+  }
+
+  const revCanvas = qs('[data-js="chart-revenue"]');
+  if (revCanvas) {
+    state.revenueChart = new window.Chart(revCanvas, {
+      type: 'line',
+      data: {
+        labels: series.labels,
+        datasets: [
+          {
+            label: 'Revenue ($)',
+            data: series.revenue,
+            borderColor: fern,
+            backgroundColor: fernTint,
+            borderWidth: 2.5,
+            fill: true,
+            tension: 0.35,
+            pointRadius: 4,
+            pointBackgroundColor: fern,
+          },
+          {
+            label: 'Orders',
+            data: series.orders,
+            borderColor: marigold,
+            backgroundColor: marigold,
+            borderWidth: 2,
+            borderDash: [4, 4],
+            tension: 0.35,
+            yAxisID: 'y1',
+            pointRadius: 3,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { position: 'bottom', labels: { color: ink, boxWidth: 12, usePointStyle: true } },
+        },
+        scales: {
+          x: { grid: { display: false }, ticks: { color: muted } },
+          y: {
+            beginAtZero: true,
+            grid: { color: stone },
+            ticks: { color: muted, callback: (v) => `$${v}` },
+          },
+          y1: {
+            beginAtZero: true,
+            position: 'right',
+            grid: { display: false },
+            ticks: { color: muted },
+          },
+        },
+      },
+    });
+  }
+
+  const catCanvas = qs('[data-js="chart-category"]');
+  if (catCanvas) {
+    state.categoryChart = new window.Chart(catCanvas, {
+      type: 'doughnut',
+      data: {
+        labels: catLabels,
+        datasets: [
+          {
+            data: catCounts,
+            backgroundColor: [fern, ink, marigold, muted],
+            borderWidth: 2,
+            borderColor: getCssVar('--color-surface'),
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: '66%',
+        plugins: {
+          legend: { position: 'bottom', labels: { color: ink, boxWidth: 10, usePointStyle: true } },
+        },
+      },
+    });
+  }
+}
+
+/* ---------- Views ---------- */
+function renderOverview(root) {
+  const products = getProductsList();
+  const orders = getAllOrders();
+  const customers = getCustomersList();
+  const totalRevenue = orders.filter((o) => o.status !== 'cancelled').reduce((s, o) => s + (o.totals?.total || 0), 0);
+  const lowStockProducts = products.filter((p) => totalStock(p) <= 18).sort((a, b) => totalStock(a) - totalStock(b));
+  const videosCount = products.filter((p) => (Array.isArray(p.videos) && p.videos.length) || p.video).length;
+
+  const statusCounts = ORDER_STATUSES.reduce((acc, st) => {
+    acc[st] = orders.filter((o) => o.status === st).length;
+    return acc;
+  }, {});
+
+  root.innerHTML = `
+    <div class="kpi-grid">
+      <article class="kpi-card">
+        <div class="kpi-card__top">
+          <span class="kpi-card__label">Gross revenue</span>
+          <span class="kpi-card__icon">${iconSvg('dollar', 'icon--sm')}</span>
+        </div>
+        <div class="kpi-card__value">${escapeHtml(formatPrice(totalRevenue))}</div>
+        <div class="kpi-card__foot">
+          <span class="trend-pill">${iconSvg('trending-up', 'icon--sm')} +14.2%</span>
+          <span>from ${orders.length} active orders</span>
+        </div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-card__top">
+          <span class="kpi-card__label">Total orders</span>
+          <span class="kpi-card__icon kpi-card__icon--amber">${iconSvg('bag', 'icon--sm')}</span>
+        </div>
+        <div class="kpi-card__value">${orders.length}</div>
+        <div class="kpi-card__foot">
+          <span class="trend-pill">${statusCounts.processing} pending</span>
+          <span>${statusCounts.delivered} delivered</span>
+        </div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-card__top">
+          <span class="kpi-card__label">Catalog products</span>
+          <span class="kpi-card__icon">${iconSvg('package', 'icon--sm')}</span>
+        </div>
+        <div class="kpi-card__value">${products.length}</div>
+        <div class="kpi-card__foot">
+          <span class="trend-pill">${videosCount} with video</span>
+          <span>across ${CATEGORIES.length} categories</span>
+        </div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-card__top">
+          <span class="kpi-card__label">Customers</span>
+          <span class="kpi-card__icon ${lowStockProducts.length ? 'kpi-card__icon--warn' : ''}">${iconSvg('users', 'icon--sm')}</span>
+        </div>
+        <div class="kpi-card__value">${customers.length}</div>
+        <div class="kpi-card__foot">
+          ${
+            lowStockProducts.length
+              ? `<span class="trend-pill trend-pill--warn">${lowStockProducts.length} low stock</span>`
+              : `<span class="trend-pill">All stocked</span>`
+          }
+          <span>synced with storefront</span>
+        </div>
+      </article>
+    </div>
+
+    <div class="admin-grid-2 admin-grid-2--charts">
+      <section class="admin-card">
+        <div class="admin-card__head">
+          <div>
+            <h2 class="admin-card__title">Revenue &amp; orders</h2>
+            <p class="admin-card__sub">Sample store trajectory combined with live local orders</p>
+          </div>
+          <div class="segmented" role="group" aria-label="Chart date range">
+            ${['7d', '30d', '90d']
+              .map(
+                (r) =>
+                  `<button type="button" class="segmented__btn ${state.chartRange === r ? 'is-active' : ''}" data-js="chart-range" data-range="${r}">${r.toUpperCase()}</button>`
+              )
+              .join('')}
+          </div>
+        </div>
+        <div class="chart-wrap" data-js="chart-revenue-wrap">
+          <canvas data-js="chart-revenue"></canvas>
+        </div>
+      </section>
+
+      <section class="admin-card">
+        <div class="admin-card__head">
+          <div>
+            <h2 class="admin-card__title">Catalog by category</h2>
+            <p class="admin-card__sub">Distribution of active products</p>
+          </div>
+        </div>
+        <div class="chart-wrap chart-wrap--donut" data-js="chart-category-wrap">
+          <canvas data-js="chart-category"></canvas>
+        </div>
+      </section>
+    </div>
+
+    <div class="admin-grid-2 admin-grid-2--equal">
+      <section class="admin-card">
+        <div class="admin-card__head">
+          <div>
+            <h2 class="admin-card__title">Recent orders</h2>
+            <p class="admin-card__sub">Latest customer orders across checkout and demo data</p>
+          </div>
+          <a class="btn btn--ghost btn--sm" href="orders.html">View all</a>
+        </div>
+        <div class="table-scroll">
+          <table class="admin-table">
+            <thead>
+              <tr><th>Order</th><th>Customer</th><th>Status</th><th>Total</th></tr>
+            </thead>
+            <tbody>
+              ${orders
+                .slice(0, 5)
+                .map(
+                  (o) => `
+                  <tr>
+                    <td class="num-col"><a class="product-cell__title" href="order-details.html?order=${encodeURIComponent(o.id)}">${escapeHtml(o.id)}</a></td>
+                    <td>${escapeHtml(o.customer?.name || o.address?.name || 'Guest')}</td>
+                    <td><span class="status-pill status-pill--${escapeHtml(o.status)}">${escapeHtml(o.status)}</span></td>
+                    <td class="num-col"><strong>${escapeHtml(formatPrice(o.totals?.total || 0))}</strong></td>
+                  </tr>
+                `
+                )
+                .join('')}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="admin-card">
+        <div class="admin-card__head">
+          <div>
+            <h2 class="admin-card__title">Inventory alerts</h2>
+            <p class="admin-card__sub">Lowest-stock items ready for restock or editing</p>
+          </div>
+          <a class="btn btn--ghost btn--sm" href="products.html">Manage</a>
+        </div>
+        <div class="alert-list">
+          ${lowStockProducts
+            .slice(0, 4)
+            .map((p) => {
+              const b = stockBadge(p);
+              return `
+                <div class="alert-row">
+                  <div class="alert-row__left">
+                    <img class="alert-row__thumb" src="${escapeHtml(productImgSrc(p.images[0] || ALL_IMAGE_STEMS[0], 480))}" alt="" width="40" height="50">
+                    <div>
+                      <p class="product-cell__title">${escapeHtml(p.name)}</p>
+                      <p class="product-cell__meta">${b.qty} total units across ${Object.keys(p.stock || {}).length} sizes</p>
+                    </div>
+                  </div>
+                  <a class="btn btn--secondary btn--sm" href="edit-product.html?id=${encodeURIComponent(p.id)}">Edit</a>
+                </div>
+              `;
+            })
+            .join('') || '<p class="text-muted">All products are comfortably stocked.</p>'}
+        </div>
+      </section>
+    </div>
+
+    <section class="admin-card">
+      <div class="admin-card__head">
+        <div>
+          <h2 class="admin-card__title">Fulfillment breakdown</h2>
+          <p class="admin-card__sub">Current order pipeline status distribution</p>
+        </div>
+      </div>
+      <div class="status-bars">
+        ${ORDER_STATUSES.map((st) => {
+          const count = statusCounts[st];
+          const pct = orders.length ? Math.round((count / orders.length) * 100) : 0;
+          const fillMod =
+            st === 'processing'
+              ? 'status-bar-fill--amber'
+              : st === 'cancelled'
+                ? 'status-bar-fill--error'
+                : st === 'shipped' || st === 'packed'
+                  ? 'status-bar-fill--ink'
+                  : '';
+          return `
+            <div class="status-bar-row">
+              <div class="status-bar-row__meta">
+                <span style="text-transform:capitalize;font-weight:500;">${escapeHtml(st)}</span>
+                <span><strong>${count}</strong> (${pct}%)</span>
+              </div>
+              <div class="status-bar-track"><div class="status-bar-fill ${fillMod}" style="width:${pct}%"></div></div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </section>
+  `;
+
+  mountOverviewCharts(products);
+}
+
+function renderProductsView(root) {
+  let list = getProductsList();
+  const term = state.search.trim().toLowerCase();
+
+  if (state.productCategory !== 'all') {
+    list = list.filter((p) => p.category === state.productCategory);
+  }
+  if (state.productStockFilter === 'low') {
+    list = list.filter((p) => totalStock(p) > 0 && totalStock(p) <= 12);
+  } else if (state.productStockFilter === 'out') {
+    list = list.filter((p) => totalStock(p) <= 0);
+  } else if (state.productStockFilter === 'video') {
+    list = list.filter((p) => (Array.isArray(p.videos) && p.videos.length) || p.video);
+  }
+  if (term) {
+    list = list.filter(
+      (p) =>
+        p.name.toLowerCase().includes(term) ||
+        p.id.toLowerCase().includes(term) ||
+        p.category.toLowerCase().includes(term)
+    );
+  }
+
+  list.sort((a, b) => {
+    const k = state.productSortKey;
+    const d = state.productSortDir;
+    const payLabel = (p) => String(p.paymentVia || 'Card · COD');
+    if (k === 'name') return compareValues(a.name, b.name, d);
+    if (k === 'category') return compareValues(a.category, b.category, d);
+    if (k === 'price') return compareValues(a.price, b.price, d);
+    if (k === 'stock') return compareValues(totalStock(a), totalStock(b), d);
+    if (k === 'payment') return compareValues(payLabel(a), payLabel(b), d);
+    return compareValues(a.createdAt || '', b.createdAt || '', d);
+  });
+
+  const pg = paginateTable(list, 'product', 'product', 'products', 'Products pagination');
+  list = pg.slice;
+
+  const allProducts = getProductsList();
+  const validProdIds = new Set(allProducts.map((p) => p.id));
+  state.productSelected.forEach((id) => {
+    if (!validProdIds.has(id)) state.productSelected.delete(id);
+  });
+  const selectedProdCount = state.productSelected.size;
+  const visibleProdIds = list.map((p) => p.id);
+  const allProdChecked = visibleProdIds.length > 0 && visibleProdIds.every((id) => state.productSelected.has(id));
+  const someProdChecked = visibleProdIds.some((id) => state.productSelected.has(id));
+  const allCats = getCategoriesList();
+
+  root.innerHTML = `
+    <div class="admin-toolbar">
+      <div class="admin-toolbar__filters">
+        <select class="admin-select" data-js="filter-prod-cat" aria-label="Filter by category">
+          <option value="all" ${state.productCategory === 'all' ? 'selected' : ''}>All categories</option>
+          ${allCats.map((c) => `<option value="${escapeHtml(c.id)}" ${state.productCategory === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+        </select>
+        <select class="admin-select" data-js="filter-prod-stock" aria-label="Filter by stock or media">
+          <option value="all" ${state.productStockFilter === 'all' ? 'selected' : ''}>All statuses</option>
+          <option value="low" ${state.productStockFilter === 'low' ? 'selected' : ''}>Low stock (&le; 12)</option>
+          <option value="out" ${state.productStockFilter === 'out' ? 'selected' : ''}>Out of stock</option>
+          <option value="video" ${state.productStockFilter === 'video' ? 'selected' : ''}>Has video</option>
+        </select>
+        <select class="admin-select" data-js="sort-prod" aria-label="Sort products">
+          <option value="newest" ${state.productSort === 'newest' ? 'selected' : ''}>Newest first</option>
+          <option value="stock-asc" ${state.productSort === 'stock-asc' ? 'selected' : ''}>Lowest stock</option>
+          <option value="price-asc" ${state.productSort === 'price-asc' ? 'selected' : ''}>Price: Low to high</option>
+          <option value="price-desc" ${state.productSort === 'price-desc' ? 'selected' : ''}>Price: High to low</option>
+        </select>
+      </div>
+      <div class="admin-toolbar__actions">
+        <button type="button" class="btn btn--secondary btn--sm" data-js="export-products">
+          ${iconSvg('download', 'icon--sm')}<span>Export JSON</span>
+        </button>
+        <a class="btn btn--primary btn--sm" href="add-product.html">
+          ${iconSvg('plus', 'icon--sm')}<span>Add product</span>
+        </a>
+      </div>
+    </div>
+
+    ${
+      selectedProdCount > 0
+        ? `
+      <div class="gallery-bulk-bar" role="region" aria-label="Product bulk actions">
+        <div class="gallery-bulk-bar__left">
+          <span class="gallery-bulk-bar__count">${selectedProdCount} selected</span>
+          <select class="admin-select" data-js="prod-bulk-cat-select" aria-label="Move selected products to category" style="height:36px;">
+            <option value="">Move to category...</option>
+            ${allCats.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('')}
+          </select>
+          <button type="button" class="btn btn--secondary btn--sm" data-js="prod-bulk-cat-apply">Apply</button>
+          <button type="button" class="btn btn--secondary btn--sm" data-js="prod-bulk-stock" data-mode="restock">Restock +10</button>
+          <button type="button" class="btn btn--secondary btn--sm" data-js="prod-bulk-stock" data-mode="out">Out of stock</button>
+          <button type="button" class="btn btn--secondary btn--sm" data-js="prod-bulk-duplicate">Duplicate</button>
+          <button type="button" class="btn btn--secondary btn--sm" data-js="prod-bulk-clear">Clear</button>
+        </div>
+        <div class="gallery-bulk-bar__right">
+          <button type="button" class="btn btn--secondary btn--sm gallery-bulk-delete" data-js="prod-bulk-delete">
+            ${iconSvg('trash', 'icon--sm')}<span>Delete selected (${selectedProdCount})</span>
+          </button>
+        </div>
+      </div>
+    `
+        : ''
+    }
+
+    <div class="table-scroll">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th class="table-check-col">
+              <input type="checkbox" class="table-check" data-js="prod-select-all" aria-label="Select all products" ${allProdChecked ? 'checked' : ''} ${list.length ? '' : 'disabled'}>
+            </th>
+            ${renderSortTh('products', 'name', 'Product', state.productSortKey, state.productSortDir)}
+            ${renderSortTh('products', 'category', 'Category', state.productSortKey, state.productSortDir)}
+            ${renderSortTh('products', 'price', 'Price', state.productSortKey, state.productSortDir)}
+            ${renderSortTh('products', 'stock', 'Stock', state.productSortKey, state.productSortDir)}
+            ${renderSortTh('products', 'payment', 'Payment via', state.productSortKey, state.productSortDir)}
+            <th style="text-align:end;">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${
+            list.length
+              ? list
+                  .map((p) => {
+                    const b = stockBadge(p);
+                    const payVia = String(p.paymentVia || 'Card · COD');
+                    const isChecked = state.productSelected.has(p.id);
+                    return `
+                      <tr class="${isChecked ? 'cat-row--selected' : ''}">
+                        <td class="table-check-col">
+                          <input type="checkbox" class="table-check" data-js="prod-select-row" value="${escapeHtml(p.id)}" aria-label="Select ${escapeHtml(p.name)}" ${isChecked ? 'checked' : ''}>
+                        </td>
+                        <td>
+                          <div class="product-cell">
+                            <img class="product-cell__thumb" src="${escapeHtml(productImgSrc(p.images[0] || ALL_IMAGE_STEMS[0], 480))}" alt="" width="44" height="55" loading="lazy">
+                            <div>
+                              <p class="product-cell__title">${escapeHtml(p.name)}</p>
+                              <p class="product-cell__meta">${escapeHtml(p.id)}</p>
+                            </div>
+                          </div>
+                        </td>
+                        <td style="text-transform:capitalize;">${escapeHtml(p.category)}</td>
+                        <td class="num-col">
+                          <strong>${escapeHtml(formatPrice(p.price))}</strong>
+                          ${p.comparePrice ? `<span class="product-cell__meta" style="display:block;text-decoration:line-through;">${escapeHtml(formatPrice(p.comparePrice))}</span>` : ''}
+                        </td>
+                        <td><span class="status-pill ${b.cls}">${escapeHtml(b.label)}</span></td>
+                        <td>
+                          <span class="status-pill status-pill--shipped">${escapeHtml(payVia)}</span>
+                        </td>
+                        <td style="text-align:end;">
+                          <div class="row-actions">
+                            <a class="icon-action" href="${ROOT_BASE}product.html?id=${encodeURIComponent(p.id)}" target="_blank" rel="noopener" title="View on storefront" aria-label="View ${escapeHtml(p.name)} on storefront">${iconSvg('external-link', 'icon--sm')}</a>
+                            <a class="icon-action" href="edit-product.html?id=${encodeURIComponent(p.id)}" title="Edit product" aria-label="Edit ${escapeHtml(p.name)}">${iconSvg('edit', 'icon--sm')}</a>
+                            <button type="button" class="icon-action" data-js="duplicate-product" data-product-id="${escapeHtml(p.id)}" title="Duplicate" aria-label="Duplicate ${escapeHtml(p.name)}">${iconSvg('copy', 'icon--sm')}</button>
+                            <button type="button" class="icon-action icon-action--danger" data-js="delete-product" data-product-id="${escapeHtml(p.id)}" title="Delete" aria-label="Delete ${escapeHtml(p.name)}">${iconSvg('trash', 'icon--sm')}</button>
+                          </div>
+                        </td>
+                      </tr>
+                    `;
+                  })
+                  .join('')
+              : `<tr><td colspan="7" style="text-align:center;padding:var(--space-6);" class="text-muted">No products match your filters.</td></tr>`
+          }
+        </tbody>
+      </table>
+    </div>
+    ${pg.barHtml}
+  `;
+
+  const prodSelectAllEl = qs('[data-js="prod-select-all"]', root);
+  if (prodSelectAllEl) prodSelectAllEl.indeterminate = someProdChecked && !allProdChecked;
+}
+
+function paginateTable(list, tableKey, singular, plural, ariaLabel) {
+  const pageKey = `${tableKey}Page`;
+  const sizeKey = `${tableKey}PageSize`;
+  const total = list.length;
+  const pageSize = Number(state[sizeKey]) || 10;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  if (!state[pageKey] || state[pageKey] < 1) state[pageKey] = 1;
+  if (state[pageKey] > totalPages) state[pageKey] = totalPages;
+  const current = state[pageKey];
+  const startIdx = (current - 1) * pageSize;
+  const slice = list.slice(startIdx, startIdx + pageSize);
+  const rangeStart = total ? startIdx + 1 : 0;
+  const rangeEnd = Math.min(startIdx + pageSize, total);
+  const pageItems = getPaginationItems(current, totalPages);
+
+  const barHtml = `
+    <div class="admin-pagination" aria-label="${escapeHtml(ariaLabel)}">
+      <p class="admin-pagination__info">
+        ${total ? `Showing <strong>${rangeStart}&ndash;${rangeEnd}</strong> of <strong>${total}</strong> ${total === 1 ? singular : plural}` : `Showing 0 ${plural}`}
+      </p>
+      <div class="admin-pagination__controls">
+        <label class="admin-pagination__size">
+          <span>Rows</span>
+          <select class="admin-select" data-js="table-page-size" data-table="${escapeHtml(tableKey)}" aria-label="${escapeHtml(plural)} per page">
+            ${[5, 10, 20, 50].map((n) => `<option value="${n}" ${pageSize === n ? 'selected' : ''}>${n}</option>`).join('')}
+          </select>
+        </label>
+        <div class="admin-pagination__pages" role="navigation" aria-label="${escapeHtml(plural)} pages">
+          <button type="button" class="page-btn" data-js="table-page" data-table="${escapeHtml(tableKey)}" data-page="${current - 1}" ${current <= 1 ? 'disabled' : ''} aria-label="Previous page">
+            ${iconSvg('chevron-left', 'icon--sm')}
+          </button>
+          ${pageItems
+            .map((p) =>
+              p === '...'
+                ? '<span class="page-ellipsis" aria-hidden="true">&hellip;</span>'
+                : `<button type="button" class="page-btn ${p === current ? 'is-active' : ''}" data-js="table-page" data-table="${escapeHtml(tableKey)}" data-page="${p}" ${p === current ? 'aria-current="page"' : ''} aria-label="Page ${p}">${p}</button>`
+            )
+            .join('')}
+          <button type="button" class="page-btn" data-js="table-page" data-table="${escapeHtml(tableKey)}" data-page="${current + 1}" ${current >= totalPages ? 'disabled' : ''} aria-label="Next page">
+            ${iconSvg('chevron-right', 'icon--sm')}
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+  return { slice, barHtml };
+}
+
+function getPaginationItems(current, total) {
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+  const items = [1];
+  const start = Math.max(2, current - 1);
+  const end = Math.min(total - 1, current + 1);
+  if (start > 2) items.push('...');
+  for (let i = start; i <= end; i += 1) items.push(i);
+  if (end < total - 1) items.push('...');
+  items.push(total);
+  return items;
+}
+
+function renderOrdersView(root) {
+  let baseOrders = getAllOrders();
+  const term = state.search.trim().toLowerCase();
+  if (term) {
+    baseOrders = baseOrders.filter(
+      (o) =>
+        o.id.toLowerCase().includes(term) ||
+        (o.customer?.name || o.address?.name || '').toLowerCase().includes(term) ||
+        (o.customer?.email || o.email || '').toLowerCase().includes(term)
+    );
+  }
+
+  const statusCounts = { all: baseOrders.length };
+  ORDER_STATUSES.forEach((st) => {
+    statusCounts[st] = baseOrders.filter((o) => o.status === st).length;
+  });
+
+  const orders = (
+    state.orderStatusFilter === 'all'
+      ? [...baseOrders]
+      : baseOrders.filter((o) => o.status === state.orderStatusFilter)
+  ).sort((a, b) => {
+    const k = state.orderSortKey;
+    const d = state.orderSortDir;
+    const itemsA = (a.items || []).reduce((s, i) => s + (i.qty || 1), 0);
+    const itemsB = (b.items || []).reduce((s, i) => s + (i.qty || 1), 0);
+    if (k === 'id') return compareValues(a.id, b.id, d);
+    if (k === 'customer') return compareValues(a.customer?.name || a.address?.name || '', b.customer?.name || b.address?.name || '', d);
+    if (k === 'items') return compareValues(itemsA, itemsB, d);
+    if (k === 'payment') return compareValues(a.payment || 'cod', b.payment || 'cod', d);
+    if (k === 'status') return compareValues(ORDER_STATUSES.indexOf(a.status), ORDER_STATUSES.indexOf(b.status), d);
+    if (k === 'total') return compareValues(a.totals?.total || 0, b.totals?.total || 0, d);
+    return compareValues(a.createdAt || '', b.createdAt || '', d);
+  });
+
+  const totalOrders = orders.length;
+  const pageSize = state.orderPageSize || 5;
+  const totalPages = Math.max(1, Math.ceil(totalOrders / pageSize));
+  state.orderPage = Math.max(1, Math.min(state.orderPage || 1, totalPages));
+  const startIdx = (state.orderPage - 1) * pageSize;
+  const pagedOrders = orders.slice(startIdx, startIdx + pageSize);
+  const rangeStart = totalOrders ? startIdx + 1 : 0;
+  const rangeEnd = totalOrders ? Math.min(startIdx + pageSize, totalOrders) : 0;
+  const pageItems = getPaginationItems(state.orderPage, totalPages);
+
+  root.innerHTML = `
+    <div class="admin-toolbar">
+      <div class="admin-toolbar__filters">
+        <div class="segmented" role="group" aria-label="Filter orders by status">
+          ${['all', ...ORDER_STATUSES]
+            .map(
+              (st) => `
+                <button type="button" class="segmented__btn ${state.orderStatusFilter === st ? 'is-active' : ''}" data-js="filter-order-status" data-status="${st}" style="text-transform:capitalize;">
+                  <span>${escapeHtml(st)}</span>
+                  <span class="segmented__count">${statusCounts[st]}</span>
+                </button>
+              `
+            )
+            .join('')}
+        </div>
+      </div>
+      <div class="admin-toolbar__actions">
+        <button type="button" class="btn btn--secondary btn--sm" data-js="export-orders-csv">
+          ${iconSvg('download', 'icon--sm')}<span>Export CSV</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="table-scroll">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            ${renderSortTh('orders', 'id', 'Order', state.orderSortKey, state.orderSortDir)}
+            ${renderSortTh('orders', 'date', 'Date', state.orderSortKey, state.orderSortDir)}
+            ${renderSortTh('orders', 'customer', 'Customer', state.orderSortKey, state.orderSortDir)}
+            ${renderSortTh('orders', 'items', 'Items', state.orderSortKey, state.orderSortDir)}
+            ${renderSortTh('orders', 'payment', 'Payment', state.orderSortKey, state.orderSortDir)}
+            ${renderSortTh('orders', 'status', 'Status', state.orderSortKey, state.orderSortDir)}
+            ${renderSortTh('orders', 'total', 'Total', state.orderSortKey, state.orderSortDir)}
+            <th style="text-align:end;">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${
+            pagedOrders.length
+              ? pagedOrders
+                  .map(
+                    (o) => `
+                  <tr>
+                    <td class="num-col"><strong>${escapeHtml(o.id)}</strong></td>
+                    <td class="num-col">
+                      <span>${escapeHtml(formatDate(o.createdAt))}</span>
+                      <span class="product-cell__meta" style="display:block;">${escapeHtml(formatTime(o.createdAt))}</span>
+                    </td>
+                    <td>
+                      <p class="product-cell__title">${escapeHtml(o.customer?.name || o.address?.name || 'Guest')}</p>
+                      <p class="product-cell__meta">${escapeHtml(o.customer?.email || o.email || '—')}</p>
+                    </td>
+                    <td class="num-col">${(o.items || []).reduce((s, i) => s + (i.qty || 1), 0)}</td>
+                    <td style="text-transform:uppercase;font-size:var(--text-xs);font-weight:600;">${escapeHtml(o.payment || 'cod')}</td>
+                    <td>
+                      <select class="status-select" data-js="order-status-select" data-order-id="${escapeHtml(o.id)}" aria-label="Status for ${escapeHtml(o.id)}">
+                        ${ORDER_STATUSES.map((st) => `<option value="${st}" ${o.status === st ? 'selected' : ''} style="text-transform:capitalize;">${st.charAt(0).toUpperCase() + st.slice(1)}</option>`).join('')}
+                      </select>
+                    </td>
+                    <td class="num-col"><strong>${escapeHtml(formatPrice(o.totals?.total || 0))}</strong></td>
+                    <td style="text-align:end;">
+                      <div class="row-actions">
+                        <a class="icon-action" href="${ROOT_BASE}track-order.html?order=${encodeURIComponent(o.id)}" target="_blank" rel="noopener" title="Track order">${iconSvg('external-link', 'icon--sm')}</a>
+                        <a class="btn btn--secondary btn--sm" href="order-details.html?order=${encodeURIComponent(o.id)}">Details</a>
+                      </div>
+                    </td>
+                  </tr>
+                `
+                  )
+                  .join('')
+              : `<tr><td colspan="8" style="text-align:center;padding:var(--space-6);" class="text-muted">No orders found.</td></tr>`
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <div class="admin-pagination" aria-label="Orders pagination">
+      <p class="admin-pagination__info">
+        ${totalOrders ? `Showing <strong>${rangeStart}&ndash;${rangeEnd}</strong> of <strong>${totalOrders}</strong> ${totalOrders === 1 ? 'order' : 'orders'}` : 'Showing 0 orders'}
+      </p>
+      <div class="admin-pagination__controls">
+        <label class="admin-pagination__size">
+          <span>Rows</span>
+          <select class="admin-select" data-js="order-page-size" aria-label="Orders per page">
+            ${[5, 10, 20, 50].map((n) => `<option value="${n}" ${pageSize === n ? 'selected' : ''}>${n}</option>`).join('')}
+          </select>
+        </label>
+        <div class="admin-pagination__pages" role="navigation" aria-label="Order pages">
+          <button type="button" class="page-btn" data-js="order-page" data-page="${state.orderPage - 1}" ${state.orderPage <= 1 ? 'disabled' : ''} aria-label="Previous page">
+            ${iconSvg('chevron-left', 'icon--sm')}
+          </button>
+          ${pageItems
+            .map((p) =>
+              p === '...'
+                ? '<span class="page-ellipsis" aria-hidden="true">&hellip;</span>'
+                : `<button type="button" class="page-btn ${p === state.orderPage ? 'is-active' : ''}" data-js="order-page" data-page="${p}" ${p === state.orderPage ? 'aria-current="page"' : ''} aria-label="Page ${p}">${p}</button>`
+            )
+            .join('')}
+          <button type="button" class="page-btn" data-js="order-page" data-page="${state.orderPage + 1}" ${state.orderPage >= totalPages ? 'disabled' : ''} aria-label="Next page">
+            ${iconSvg('chevron-right', 'icon--sm')}
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderCustomersView(root) {
+  const allUsers = getCustomersList();
+  const roleCounts = { all: allUsers.length };
+  USER_ROLES.forEach((r) => {
+    roleCounts[r.id] = allUsers.filter((u) => (u.role || 'customer') === r.id).length;
+  });
+
+  let list = allUsers;
+  if (state.customerRoleFilter && state.customerRoleFilter !== 'all') {
+    list = list.filter((u) => (u.role || 'customer') === state.customerRoleFilter);
+  }
+  const term = state.search.trim().toLowerCase();
+  if (term) {
+    list = list.filter((c) => {
+      const roleLabel = USER_ROLES.find((r) => r.id === (c.role || 'customer'))?.label || c.role || '';
+      return (
+        c.name.toLowerCase().includes(term) ||
+        c.email.toLowerCase().includes(term) ||
+        c.location.toLowerCase().includes(term) ||
+        roleLabel.toLowerCase().includes(term)
+      );
+    });
+  }
+
+  list.sort((a, b) => {
+    const k = state.customerSortKey;
+    const d = state.customerSortDir;
+    if (k === 'name') return compareValues(a.name, b.name, d);
+    if (k === 'role') return compareValues(a.role || 'customer', b.role || 'customer', d);
+    if (k === 'location') return compareValues(a.location, b.location, d);
+    if (k === 'orders') return compareValues(a.orders.length, b.orders.length, d);
+    if (k === 'lastOrder') return compareValues(a.lastOrderAt || '', b.lastOrderAt || '', d);
+    return compareValues(a.totalSpent, b.totalSpent, d);
+  });
+
+  const pg = paginateTable(list, 'customer', 'user', 'users', 'Users pagination');
+  const pageList = pg.slice;
+  const userKey = (u) => (u.email || u.name || '').toLowerCase();
+  const validKeys = new Set(allUsers.map(userKey));
+  state.userSelected.forEach((k) => {
+    if (!validKeys.has(k)) state.userSelected.delete(k);
+  });
+  const selectedCount = state.userSelected.size;
+  const allPageChecked = pageList.length > 0 && pageList.every((u) => state.userSelected.has(userKey(u)));
+
+  root.innerHTML = `
+    <div class="admin-toolbar">
+      <div class="admin-toolbar__filters">
+        <div class="segmented" role="group" aria-label="Filter users by role">
+          <button type="button" class="segmented__btn ${state.customerRoleFilter === 'all' ? 'is-active' : ''}" data-js="user-role-filter" data-role="all">
+            <span>All</span>
+            <span class="segmented__count">${roleCounts.all}</span>
+          </button>
+          ${USER_ROLES.map(
+            (r) => `
+              <button type="button" class="segmented__btn ${state.customerRoleFilter === r.id ? 'is-active' : ''}" data-js="user-role-filter" data-role="${r.id}">
+                <span>${escapeHtml(r.label)}</span>
+                <span class="segmented__count">${roleCounts[r.id] || 0}</span>
+              </button>
+            `
+          ).join('')}
+        </div>
+      </div>
+      <div class="admin-toolbar__actions">
+        <a class="btn btn--primary btn--sm" href="add-user.html">
+          ${iconSvg('plus', 'icon--sm')}<span>Add user</span>
+        </a>
+      </div>
+    </div>
+
+    ${
+      selectedCount
+        ? `
+          <div class="gallery-bulk-bar" role="region" aria-label="User bulk actions">
+            <div class="gallery-bulk-bar__left">
+              <span class="gallery-bulk-bar__count">${selectedCount} selected</span>
+              <select class="admin-select" data-js="user-bulk-role-select" aria-label="Change role for selected users" style="height:36px;">
+                <option value="">Change role...</option>
+                ${USER_ROLES.map((r) => `<option value="${r.id}">${escapeHtml(r.label)}</option>`).join('')}
+              </select>
+              <button type="button" class="btn btn--secondary btn--sm" data-js="user-bulk-role-apply">Apply</button>
+              <button type="button" class="btn btn--secondary btn--sm" data-js="user-bulk-status" data-status="active">Set Active</button>
+              <button type="button" class="btn btn--secondary btn--sm" data-js="user-bulk-status" data-status="suspended">Suspend</button>
+            </div>
+            <div class="gallery-bulk-bar__right">
+              <button type="button" class="btn btn--secondary btn--sm gallery-bulk-delete" data-js="user-bulk-delete">
+                ${iconSvg('trash', 'icon--sm')}<span>Delete selected (${selectedCount})</span>
+              </button>
+              <button type="button" class="btn btn--ghost btn--sm" data-js="user-bulk-clear">Clear</button>
+            </div>
+          </div>
+        `
+        : ''
+    }
+
+    <div class="table-scroll">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th class="table-check-col">
+              <input type="checkbox" class="table-check" data-js="user-select-all" aria-label="Select all visible users" ${allPageChecked ? 'checked' : ''}>
+            </th>
+            ${renderSortTh('customers', 'name', 'User', state.customerSortKey, state.customerSortDir)}
+            ${renderSortTh('customers', 'role', 'Role', state.customerSortKey, state.customerSortDir)}
+            <th>Phone</th>
+            ${renderSortTh('customers', 'location', 'Location', state.customerSortKey, state.customerSortDir)}
+            ${renderSortTh('customers', 'totalSpent', 'Total spent', state.customerSortKey, state.customerSortDir)}
+            ${renderSortTh('customers', 'lastOrder', 'Last order', state.customerSortKey, state.customerSortDir)}
+            <th style="text-align:end;">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${
+            pageList.length
+              ? pageList
+                  .map((c) => {
+                    const key = userKey(c);
+                    const isChecked = state.userSelected.has(key);
+                    const roleDef = USER_ROLES.find((r) => r.id === (c.role || 'customer')) || USER_ROLES[0];
+                    const viewHref = `view-user.html?email=${encodeURIComponent(c.email)}`;
+                    return `
+                      <tr class="${isChecked ? 'cat-row--selected' : ''}">
+                        <td class="table-check-col">
+                          <input type="checkbox" class="table-check" data-js="user-select-row" value="${escapeHtml(key)}" aria-label="Select ${escapeHtml(c.name)}" ${isChecked ? 'checked' : ''}>
+                        </td>
+                        <td>
+                          <div class="product-cell">
+                            <span class="admin-user-chip__avatar" style="flex-shrink:0;" aria-hidden="true">${escapeHtml(getUserInitials(c.name))}</span>
+                            <div>
+                              <p class="product-cell__title">${escapeHtml(c.name)}</p>
+                              <p class="product-cell__meta">${escapeHtml(c.email)}</p>
+                            </div>
+                          </div>
+                        </td>
+                        <td><span class="status-pill status-pill--${escapeHtml(roleDef.pill)}">${escapeHtml(roleDef.label)}</span></td>
+                        <td class="num-col">${escapeHtml(c.phone)}</td>
+                        <td>${escapeHtml(c.location)}</td>
+                        <td class="num-col"><strong>${escapeHtml(formatPrice(c.totalSpent))}</strong></td>
+                        <td class="num-col">${escapeHtml(c.lastOrderAt ? formatDate(c.lastOrderAt) : '—')}</td>
+                        <td style="text-align:end;">
+                          <a class="btn btn--secondary btn--sm" href="${viewHref}">View</a>
+                        </td>
+                      </tr>
+                    `;
+                  })
+                  .join('')
+              : `<tr><td colspan="8" style="text-align:center;padding:var(--space-6);" class="text-muted">No users match your filter.</td></tr>`
+          }
+        </tbody>
+      </table>
+    </div>
+    ${pg.barHtml}
+  `;
+
+  qsa('[data-js="user-role-filter"]', root).forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.customerRoleFilter = btn.dataset.role || 'all';
+      state.customerPage = 1;
+      renderActiveTab();
+    });
+  });
+
+  qs('[data-js="user-select-all"]', root)?.addEventListener('change', (e) => {
+    if (e.target.checked) pageList.forEach((u) => state.userSelected.add(userKey(u)));
+    else pageList.forEach((u) => state.userSelected.delete(userKey(u)));
+    renderActiveTab();
+  });
+
+  qsa('[data-js="user-select-row"]', root).forEach((cb) => {
+    cb.addEventListener('change', () => {
+      if (cb.checked) state.userSelected.add(cb.value);
+      else state.userSelected.delete(cb.value);
+      renderActiveTab();
+    });
+  });
+
+  qs('[data-js="user-bulk-clear"]', root)?.addEventListener('click', () => {
+    state.userSelected.clear();
+    renderActiveTab();
+  });
+
+  const applyBulkOverride = (keys, patch) => {
+    const stored = getStoredUsers();
+    const byKey = new Map(stored.map((u) => [(u.email || u.name || '').toLowerCase(), u]));
+    keys.forEach((k) => {
+      const existingStored = byKey.get(k);
+      if (existingStored) {
+        Object.assign(existingStored, patch);
+      } else {
+        const srcUser = allUsers.find((u) => userKey(u) === k);
+        if (srcUser) {
+          const rec = {
+            id: srcUser.id,
+            name: srcUser.name,
+            username: srcUser.username,
+            email: srcUser.email,
+            phone: srcUser.phone === '—' ? '' : srcUser.phone,
+            location: srcUser.location === '—' ? '' : srcUser.location,
+            role: srcUser.role || 'customer',
+            status: srcUser.status || 'active',
+            bio: srcUser.bio || '',
+            isCustom: Boolean(srcUser.isCustom),
+            ...patch,
+          };
+          stored.push(rec);
+          byKey.set(k, rec);
+        }
+      }
+    });
+    saveStoredUsers(stored);
+  };
+
+  qs('[data-js="user-bulk-role-apply"]', root)?.addEventListener('click', () => {
+    const nextRole = qs('[data-js="user-bulk-role-select"]', root)?.value || '';
+    if (!nextRole) {
+      showToast('Choose a role first.');
+      return;
+    }
+    const keys = Array.from(state.userSelected);
+    applyBulkOverride(keys, { role: nextRole });
+    const roleLabel = USER_ROLES.find((r) => r.id === nextRole)?.label || nextRole;
+    state.userSelected.clear();
+    showToast(`Updated ${keys.length} ${keys.length === 1 ? 'user' : 'users'} to ${roleLabel}.`);
+    renderActiveTab();
+  });
+
+  qsa('[data-js="user-bulk-status"]', root).forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextStatus = btn.dataset.status || 'active';
+      const keys = Array.from(state.userSelected);
+      applyBulkOverride(keys, { status: nextStatus });
+      state.userSelected.clear();
+      showToast(`Updated ${keys.length} ${keys.length === 1 ? 'user' : 'users'} to ${nextStatus}.`);
+      renderActiveTab();
+    });
+  });
+
+  qs('[data-js="user-bulk-delete"]', root)?.addEventListener('click', () => {
+    const keys = new Set(state.userSelected);
+    if (!keys.size) return;
+    openConfirmModal({
+      title: `Delete ${keys.size} ${keys.size === 1 ? 'user' : 'users'}?`,
+      message: 'Custom user accounts will be removed. Order-derived customer records keep their order history.',
+      confirmLabel: 'Delete selected',
+      danger: true,
+      onConfirm: () => {
+        const stored = getStoredUsers().filter((u) => !keys.has((u.email || u.name || '').toLowerCase()));
+        saveStoredUsers(stored);
+        state.userSelected.clear();
+        showToast(`Removed ${keys.size} ${keys.size === 1 ? 'user' : 'users'}.`);
+        renderActiveTab();
+      },
+    });
+  });
+}
+
+function renderViewUserView(root) {
+  const emailParam = (new URLSearchParams(window.location.search).get('email') || '').trim().toLowerCase();
+  const allUsers = getCustomersList();
+  const user = allUsers.find((u) => (u.email || '').toLowerCase() === emailParam);
+
+  if (!user) {
+    root.innerHTML = `
+      <div class="admin-card" style="align-items:center;text-align:center;padding:var(--space-8);gap:var(--space-3);">
+        <h2>User not found</h2>
+        <p class="text-muted">Return to Users to select a valid account.</p>
+        <a class="btn btn--primary btn--sm" href="users.html">Back to users</a>
+      </div>
+    `;
+    return;
+  }
+
+  const roleDef = USER_ROLES.find((r) => r.id === (user.role || 'customer')) || USER_ROLES[0];
+  const titleEl = qs('[data-js="admin-page-title"]');
+  const subEl = qs('[data-js="admin-page-subtitle"]');
+  if (titleEl) titleEl.textContent = user.name;
+  if (subEl) subEl.textContent = `${user.email} · ${roleDef.label}`;
+
+  const renderPermList = (roleKey) =>
+    (USER_ROLE_PERMS[roleKey] || USER_ROLE_PERMS.customer)
+      .map((line) => `<li style="display:flex;align-items:flex-start;gap:6px;font-size:var(--text-xs);color:var(--color-muted);">${iconSvg('check', 'icon--sm')}<span>${escapeHtml(line)}</span></li>`)
+      .join('');
+
+  root.innerHTML = `
+    <div class="product-form-layout">
+      <div style="display:flex;flex-direction:column;gap:var(--space-5);min-width:0;">
+        <section class="admin-card">
+          <div style="display:flex;align-items:center;gap:var(--space-4);flex-wrap:wrap;">
+            <span class="admin-user-chip__avatar" style="width:60px;height:60px;font-size:var(--text-xl);flex-shrink:0;" aria-hidden="true">${escapeHtml(getUserInitials(user.name))}</span>
+            <div style="flex:1;min-width:180px;">
+              <div style="display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap;">
+                <h2 class="admin-card__title" style="margin:0;">${escapeHtml(user.name)}</h2>
+                <span class="status-pill status-pill--${escapeHtml(roleDef.pill)}" data-js="vu-role-pill">${escapeHtml(roleDef.label)}</span>
+                <span class="status-pill ${user.status === 'suspended' ? 'status-pill--out' : user.status === 'invited' ? 'status-pill--low' : 'status-pill--instock'}" style="text-transform:capitalize;">${escapeHtml(user.status || 'active')}</span>
+              </div>
+              <p class="admin-card__sub">${escapeHtml(user.email)}${user.username ? ` · @${escapeHtml(user.username)}` : ''}</p>
+            </div>
+            <a class="btn btn--secondary btn--sm" href="users.html">Back to users</a>
+          </div>
+          <div class="editor-grid-3" style="padding-block-start:var(--space-3);border-block-start:1px solid var(--color-stone);">
+            <div>
+              <p class="admin-card__sub">Phone</p>
+              <p style="font-weight:500;">${escapeHtml(user.phone || '—')}</p>
+            </div>
+            <div>
+              <p class="admin-card__sub">Location</p>
+              <p style="font-weight:500;">${escapeHtml(user.location || '—')}</p>
+            </div>
+            <div>
+              <p class="admin-card__sub">Default address</p>
+              <p style="font-weight:500;">${user.savedAddress ? escapeHtml([user.savedAddress.line1, user.savedAddress.city, user.savedAddress.country].filter(Boolean).join(', ')) : '—'}</p>
+            </div>
+          </div>
+          ${user.bio ? `<p class="admin-card__sub" style="padding-block-start:var(--space-2);border-block-start:1px solid var(--color-stone);">${escapeHtml(user.bio)}</p>` : ''}
+        </section>
+
+        <section class="admin-card">
+          <div class="admin-card__head">
+            <h2 class="admin-card__title">Role &amp; status</h2>
+          </div>
+          <form class="editor-grid-3" style="align-items:end;" data-js="vu-role-form">
+            <div class="field">
+              <label class="field__label" for="vu-role">Assigned role</label>
+              <select id="vu-role" class="field__input field__select" name="role">
+                ${USER_ROLES.map((r) => `<option value="${r.id}" ${(user.role || 'customer') === r.id ? 'selected' : ''}>${escapeHtml(r.label)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="field">
+              <label class="field__label" for="vu-status">Account status</label>
+              <select id="vu-status" class="field__input field__select" name="status">
+                <option value="active" ${(user.status || 'active') === 'active' ? 'selected' : ''}>Active</option>
+                <option value="invited" ${user.status === 'invited' ? 'selected' : ''}>Invited</option>
+                <option value="suspended" ${user.status === 'suspended' ? 'selected' : ''}>Suspended</option>
+              </select>
+            </div>
+            <button type="submit" class="btn btn--primary">Save role</button>
+          </form>
+        </section>
+
+        <section class="admin-card">
+          <div class="admin-card__head">
+            <h2 class="admin-card__title">Order history</h2>
+            <span class="admin-card__sub">${user.orders.length} ${user.orders.length === 1 ? 'order' : 'orders'}</span>
+          </div>
+          <div class="table-scroll">
+            <table class="admin-table">
+              <thead>
+                <tr><th>Order</th><th>Date</th><th>Status</th><th class="num-col">Total</th><th style="text-align:end;">Action</th></tr>
+              </thead>
+              <tbody>
+                ${
+                  user.orders.length
+                    ? user.orders
+                        .map(
+                          (o) => `
+                          <tr>
+                            <td><strong>${escapeHtml(o.id)}</strong></td>
+                            <td class="num-col">${escapeHtml(formatDate(o.createdAt))}</td>
+                            <td><span class="status-pill status-pill--${escapeHtml(o.status || 'processing')}" style="text-transform:capitalize;">${escapeHtml(o.status || 'processing')}</span></td>
+                            <td class="num-col"><strong>${escapeHtml(formatPrice(o.totals?.total || 0))}</strong></td>
+                            <td style="text-align:end;"><a class="btn btn--secondary btn--sm" href="order-details.html?id=${encodeURIComponent(o.id)}">View order</a></td>
+                          </tr>
+                        `
+                        )
+                        .join('')
+                    : `<tr><td colspan="5" style="text-align:center;padding:var(--space-6);" class="text-muted">No orders placed by this user yet.</td></tr>`
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <aside class="product-form-side">
+        <section class="admin-card">
+          <h2 class="admin-card__title">Summary</h2>
+          <div style="display:flex;flex-direction:column;gap:var(--space-3);">
+            <div style="display:flex;justify-content:space-between;"><span class="admin-card__sub">Total orders</span><strong>${user.orders.length}</strong></div>
+            <div style="display:flex;justify-content:space-between;"><span class="admin-card__sub">Total spent</span><strong>${escapeHtml(formatPrice(user.totalSpent))}</strong></div>
+            <div style="display:flex;justify-content:space-between;"><span class="admin-card__sub">Last order</span><strong>${escapeHtml(user.lastOrderAt ? formatDate(user.lastOrderAt) : '—')}</strong></div>
+          </div>
+        </section>
+
+        <section class="admin-card">
+          <h2 class="admin-card__title">Role permissions</h2>
+          <ul style="display:flex;flex-direction:column;gap:var(--space-2);list-style:none;padding:0;margin:0;" data-js="vu-perm-list">
+            ${renderPermList(user.role || 'customer')}
+          </ul>
+        </section>
+
+        ${
+          user.isCustom
+            ? `
+              <section class="admin-card">
+                <button type="button" class="btn btn--ghost btn--full" style="color:var(--color-error);" data-js="vu-delete-user">${iconSvg('trash', 'icon--sm')}<span>Delete user</span></button>
+              </section>
+            `
+            : ''
+        }
+      </aside>
+    </div>
+  `;
+
+  const roleSel = qs('#vu-role', root);
+  roleSel?.addEventListener('change', () => {
+    const pList = qs('[data-js="vu-perm-list"]', root);
+    if (pList) pList.innerHTML = renderPermList(roleSel.value);
+  });
+
+  qs('[data-js="vu-role-form"]', root)?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const nextRole = String(fd.get('role') || 'customer');
+    const nextStatus = String(fd.get('status') || 'active');
+    const stored = getStoredUsers();
+    const idx = stored.findIndex((u) => (u.email || '').toLowerCase() === emailParam);
+    if (idx !== -1) {
+      stored[idx] = { ...stored[idx], role: nextRole, status: nextStatus };
+    } else {
+      stored.push({
+        id: user.id,
+        name: user.name,
+        username: user.username,
+        email: user.email,
+        phone: user.phone === '—' ? '' : user.phone,
+        location: user.location === '—' ? '' : user.location,
+        role: nextRole,
+        status: nextStatus,
+        bio: user.bio || '',
+        isCustom: false,
+      });
+    }
+    saveStoredUsers(stored);
+    const nextDef = USER_ROLES.find((r) => r.id === nextRole) || USER_ROLES[0];
+    const pill = qs('[data-js="vu-role-pill"]', root);
+    if (pill) {
+      pill.textContent = nextDef.label;
+      pill.className = `status-pill status-pill--${nextDef.pill}`;
+    }
+    showToast(`Updated "${user.name}" to ${nextDef.label}.`);
+    renderViewUserView(root);
+  });
+
+  qs('[data-js="vu-delete-user"]', root)?.addEventListener('click', () => {
+    openConfirmModal({
+      title: 'Delete user?',
+      message: `Remove "${user.name}" (${user.email}) from Users?`,
+      confirmLabel: 'Delete user',
+      danger: true,
+      onConfirm: () => {
+        const stored = getStoredUsers().filter((u) => (u.email || '').toLowerCase() !== emailParam);
+        saveStoredUsers(stored);
+        showToast(`Deleted "${user.name}".`);
+        setTimeout(() => { window.location.href = 'users.html'; }, 240);
+      },
+    });
+  });
+}
+
+function renderAddUserView(root) {
+  const renderPermList = (roleKey) =>
+    (USER_ROLE_PERMS[roleKey] || USER_ROLE_PERMS.customer)
+      .map((line) => `<li style="display:flex;align-items:flex-start;gap:6px;font-size:var(--text-xs);color:var(--color-muted);">${iconSvg('check', 'icon--sm')}<span>${escapeHtml(line)}</span></li>`)
+      .join('');
+
+  root.innerHTML = `
+    <form class="product-form-layout" data-js="au-form">
+      <div style="display:flex;flex-direction:column;gap:var(--space-5);min-width:0;">
+        <section class="admin-card">
+          <h2 class="admin-card__title">1. Account details</h2>
+          <div class="editor-grid-2">
+            <div class="field">
+              <label class="field__label" for="au-name">Full name</label>
+              <input id="au-name" class="field__input" type="text" name="name" placeholder="e.g. Ayesha Karim" required>
+            </div>
+            <div class="field">
+              <label class="field__label" for="au-username">Username</label>
+              <input id="au-username" class="field__input" type="text" name="username" placeholder="e.g. ayesha.k" required>
+            </div>
+          </div>
+          <div class="editor-grid-2">
+            <div class="field">
+              <label class="field__label" for="au-email">Email address</label>
+              <input id="au-email" class="field__input" type="email" name="email" placeholder="ayesha@wovenly.example" required>
+            </div>
+            <div class="field">
+              <label class="field__label" for="au-phone">Phone (optional)</label>
+              <input id="au-phone" class="field__input" type="tel" name="phone" placeholder="+880 17XX-XXXXXX">
+            </div>
+          </div>
+          <div class="editor-grid-3">
+            <div class="field">
+              <label class="field__label" for="au-role">Role</label>
+              <select id="au-role" class="field__input field__select" name="role">
+                ${USER_ROLES.map((r) => `<option value="${r.id}">${escapeHtml(r.label)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="field">
+              <label class="field__label" for="au-status">Status</label>
+              <select id="au-status" class="field__input field__select" name="status">
+                <option value="active">Active</option>
+                <option value="invited">Invited</option>
+                <option value="suspended">Suspended</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="field__label" for="au-location">Location</label>
+              <input id="au-location" class="field__input" type="text" name="location" placeholder="Dhaka, Bangladesh">
+            </div>
+          </div>
+          <div class="field">
+            <label class="field__label" for="au-bio">Bio / internal notes</label>
+            <textarea id="au-bio" class="field__input field__input--textarea" style="min-height:88px;" name="bio" placeholder="Optional notes about this user..."></textarea>
+          </div>
+        </section>
+
+        <section class="admin-card">
+          <div class="admin-card__head">
+            <div>
+              <h2 class="admin-card__title">2. Password &amp; access</h2>
+              <p class="admin-card__sub">Set an initial password or generate a strong one.</p>
+            </div>
+            <button type="button" class="btn btn--secondary btn--sm" data-js="au-gen-pw">Generate password</button>
+          </div>
+          <div class="editor-grid-2">
+            <div class="field">
+              <label class="field__label" for="au-pw">Password</label>
+              <input id="au-pw" class="field__input" type="password" name="password" placeholder="Min. 8 characters">
+            </div>
+            <div class="field">
+              <label class="field__label" for="au-pw2">Confirm password</label>
+              <input id="au-pw2" class="field__input" type="password" name="passwordConfirm" placeholder="Repeat password">
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <aside class="product-form-side">
+        <section class="admin-card" style="align-items:center;text-align:center;">
+          <span class="admin-user-chip__avatar" style="width:64px;height:64px;font-size:var(--text-xl);" data-js="au-prev-avatar">NU</span>
+          <div>
+            <p class="product-cell__title" style="font-size:var(--text-base);" data-js="au-prev-name">New user</p>
+            <p class="admin-card__sub" data-js="au-prev-email">email@wovenly.example</p>
+          </div>
+        </section>
+
+        <section class="admin-card">
+          <h2 class="admin-card__title">Role permissions</h2>
+          <ul style="display:flex;flex-direction:column;gap:var(--space-2);list-style:none;padding:0;margin:0;" data-js="au-perm-list">
+            ${renderPermList('customer')}
+          </ul>
+        </section>
+
+        <section class="admin-card" style="gap:var(--space-2);">
+          <button type="submit" class="btn btn--primary btn--lg btn--full">Create user</button>
+          <a class="btn btn--ghost btn--full" href="users.html">Cancel</a>
+        </section>
+      </aside>
+    </form>
+  `;
+
+  const form = qs('[data-js="au-form"]', root);
+  const nameInp = qs('#au-name', root);
+  const userInp = qs('#au-username', root);
+  const emailInp = qs('#au-email', root);
+  const roleSel = qs('#au-role', root);
+  const pwInp = qs('#au-pw', root);
+  const pwConf = qs('#au-pw2', root);
+
+  const syncPrev = () => {
+    const n = nameInp?.value.trim() || 'New user';
+    const em = emailInp?.value.trim() || 'email@wovenly.example';
+    const av = qs('[data-js="au-prev-avatar"]', root);
+    if (av) av.textContent = getUserInitials(n);
+    const ne = qs('[data-js="au-prev-name"]', root);
+    if (ne) ne.textContent = n;
+    const ee = qs('[data-js="au-prev-email"]', root);
+    if (ee) ee.textContent = em;
+  };
+
+  nameInp?.addEventListener('input', () => {
+    if (userInp && !userInp.dataset.manual) userInp.value = slugify(nameInp.value).replace(/-/g, '.');
+    syncPrev();
+  });
+  userInp?.addEventListener('input', () => {
+    if (userInp) userInp.dataset.manual = userInp.value.trim() ? '1' : '';
+  });
+  emailInp?.addEventListener('input', syncPrev);
+  roleSel?.addEventListener('change', () => {
+    const pList = qs('[data-js="au-perm-list"]', root);
+    if (pList) pList.innerHTML = renderPermList(roleSel.value);
+  });
+
+  qs('[data-js="au-gen-pw"]', root)?.addEventListener('click', () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%';
+    let pw = '';
+    for (let i = 0; i < 14; i++) pw += chars[Math.floor(Math.random() * chars.length)];
+    if (pwInp) { pwInp.type = 'text'; pwInp.value = pw; }
+    if (pwConf) { pwConf.type = 'text'; pwConf.value = pw; }
+    showToast('Generated a strong password.');
+  });
+
+  form?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const fd = new FormData(form);
+    const name = String(fd.get('name') || '').trim();
+    const username = String(fd.get('username') || '').trim() || slugify(name).replace(/-/g, '.');
+    const email = String(fd.get('email') || '').trim().toLowerCase();
+    const pw = String(fd.get('password') || '');
+    const pw2 = String(fd.get('passwordConfirm') || '');
+
+    if (!name || !email) {
+      showToast('Enter a valid name and email address.');
+      return;
+    }
+    if (pw && pw !== pw2) {
+      showToast('Passwords do not match.');
+      pwConf?.focus();
+      return;
+    }
+    const existingAll = getCustomersList();
+    if (existingAll.some((u) => (u.email || '').toLowerCase() === email)) {
+      showToast(`A user with "${email}" already exists.`);
+      emailInp?.focus();
+      return;
+    }
+
+    const stored = getStoredUsers();
+    stored.push({
+      id: `usr-${Date.now()}`,
+      name,
+      username,
+      email,
+      phone: String(fd.get('phone') || '').trim(),
+      location: String(fd.get('location') || '').trim(),
+      role: String(fd.get('role') || 'customer'),
+      status: String(fd.get('status') || 'active'),
+      bio: String(fd.get('bio') || '').trim(),
+      isCustom: true,
+      createdAt: new Date().toISOString().slice(0, 10),
+    });
+    saveStoredUsers(stored);
+    showToast(`Created user "${name}".`);
+    setTimeout(() => { window.location.href = 'users.html'; }, 260);
+  });
+}
+
+function renderPromosView(root) {
+  const promos = getPromosMap();
+  const entries = Object.entries(promos);
+
+  root.innerHTML = `
+    <div class="admin-toolbar">
+      <p class="text-muted" style="font-size:var(--text-sm);">Active promo codes work immediately on <strong>cart.html</strong> and <strong>checkout.html</strong>.</p>
+      <button type="button" class="btn btn--primary btn--sm" data-js="open-new-promo">
+        ${iconSvg('plus', 'icon--sm')}<span>Create promo code</span>
+      </button>
+    </div>
+
+    <div class="table-scroll">
+      <table class="admin-table">
+        <thead>
+          <tr><th>Code</th><th>Discount</th><th>Description</th><th>Status</th><th style="text-align:end;">Actions</th></tr>
+        </thead>
+        <tbody>
+          ${
+            entries.length
+              ? entries
+                  .map(([code, rule]) => {
+                    const active = rule.active !== false;
+                    const valueText =
+                      rule.type === 'percent' ? `${rule.value}% off` : `${formatPrice(rule.value)} off`;
+                    return `
+                      <tr>
+                        <td><strong>${escapeHtml(code)}</strong></td>
+                        <td class="num-col">${escapeHtml(valueText)}</td>
+                        <td>${escapeHtml(rule.label || valueText)}</td>
+                        <td><span class="status-pill ${active ? 'status-pill--active' : 'status-pill--paused'}">${active ? 'Active' : 'Paused'}</span></td>
+                        <td style="text-align:end;">
+                          <div class="row-actions">
+                            <button type="button" class="btn btn--secondary btn--sm" data-js="toggle-promo" data-code="${escapeHtml(code)}">${active ? 'Pause' : 'Activate'}</button>
+                            <button type="button" class="icon-action icon-action--danger" data-js="delete-promo" data-code="${escapeHtml(code)}" aria-label="Delete ${escapeHtml(code)}">${iconSvg('trash', 'icon--sm')}</button>
+                          </div>
+                        </td>
+                      </tr>
+                    `;
+                  })
+                  .join('')
+              : `<tr><td colspan="5" style="text-align:center;padding:var(--space-6);" class="text-muted">No promo codes configured.</td></tr>`
+          }
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+const PAYMENT_METHOD_CATALOG = [
+  {
+    key: 'bkash',
+    name: 'bKash',
+    badge: 'bK',
+    sub: 'Merchant wallet & tokenized checkout API.',
+    requiresApi: true,
+    sandboxUrl: 'https://tokenized.sandbox.bka.sh/v1.2.0-beta',
+    liveUrl: 'https://tokenized.pay.bka.sh/v1.2.0-beta',
+    credFields: [
+      { key: 'appKey', label: 'App Key', placeholder: 'e.g. 4f6o0cjiki2rfm34kfdadl1eqq', required: true },
+      { key: 'appSecret', label: 'App Secret', placeholder: 'Enter App Secret', secret: true, required: true },
+      { key: 'username', label: 'Username', placeholder: 'e.g. sandboxTokenizedUser02', required: true },
+      { key: 'password', label: 'Password', placeholder: 'Enter API password', secret: true, required: true },
+      { key: 'baseUrl', label: 'Base URL', placeholder: 'https://tokenized.sandbox.bka.sh/v1.2.0-beta', required: true, isUrl: true },
+    ],
+  },
+  {
+    key: 'nagad',
+    name: 'Nagad',
+    badge: 'NG',
+    sub: 'Mobile financial service gateway API.',
+    requiresApi: true,
+    sandboxUrl: 'https://sandbox.mynagad.com:10080/remote-payment-gateway-1.0/api/dfs',
+    liveUrl: 'https://api.mynagad.com/api/dfs',
+    credFields: [
+      { key: 'merchantId', label: 'Merchant ID', placeholder: 'Enter Nagad Merchant ID', required: true },
+      { key: 'publicKey', label: 'Public Key', placeholder: 'PG Public Key', required: true },
+      { key: 'privateKey', label: 'Private Key', placeholder: 'Merchant Private Key', secret: true, required: true },
+      { key: 'baseUrl', label: 'Base URL', placeholder: 'https://sandbox.mynagad.com:10080/...', required: true, isUrl: true },
+    ],
+  },
+  {
+    key: 'sslcommerz',
+    name: 'SSLCommerz',
+    badge: 'SSL',
+    sub: 'Bangladesh multi-gateway (cards, MFS, banking).',
+    requiresApi: true,
+    sandboxUrl: 'https://sandbox.sslcommerz.com',
+    liveUrl: 'https://securepay.sslcommerz.com',
+    credFields: [
+      { key: 'storeId', label: 'Store ID', placeholder: 'Enter SSLCommerz Store ID', required: true },
+      { key: 'storePassword', label: 'Store Password', placeholder: 'Enter Store Password', secret: true, required: true },
+      { key: 'baseUrl', label: 'Base URL', placeholder: 'https://sandbox.sslcommerz.com', required: true, isUrl: true },
+    ],
+  },
+  {
+    key: 'card',
+    name: 'Credit / Debit Card',
+    badge: 'CD',
+    sub: 'Visa, Mastercard & Amex online card checkout.',
+    requiresApi: true,
+    sandboxUrl: 'https://api.stripe.com/v1',
+    liveUrl: 'https://api.stripe.com/v1',
+    credFields: [
+      { key: 'publishableKey', label: 'Publishable Key', placeholder: 'pk_test_...', required: true },
+      { key: 'secretKey', label: 'Secret Key', placeholder: 'sk_test_...', secret: true, required: true },
+      { key: 'webhookSecret', label: 'Webhook Secret (optional)', placeholder: 'whsec_...', secret: true, required: false },
+      { key: 'baseUrl', label: 'Base URL', placeholder: 'https://api.stripe.com/v1', required: true, isUrl: true },
+    ],
+  },
+  {
+    key: 'cod',
+    name: 'Cash on Delivery (COD)',
+    badge: 'COD',
+    sub: 'Shoppers pay in cash upon parcel arrival.',
+    requiresApi: false,
+    credFields: [],
+  },
+  {
+    key: 'bank',
+    name: 'Direct Bank Transfer',
+    badge: 'BNK',
+    sub: 'Manual bank deposit verified before dispatch.',
+    requiresApi: false,
+    credFields: [],
+  },
+];
+
+const SHIPPING_METHOD_CATALOG = [
+  {
+    key: 'standard',
+    name: 'Standard Shipping',
+    badge: 'STD',
+    sub: 'Regular flat-rate parcel delivery.',
+    defaultEta: '3–5 business days',
+    defaultRate: '8.00',
+    requiresApi: false,
+    credFields: [],
+  },
+  {
+    key: 'express',
+    name: 'Express Shipping',
+    badge: 'EXP',
+    sub: 'Priority 1–2 day courier delivery.',
+    defaultEta: '1–2 business days',
+    defaultRate: '18.00',
+    requiresApi: false,
+    credFields: [],
+  },
+  {
+    key: 'pathao',
+    name: 'Pathao Courier',
+    badge: 'PTH',
+    sub: 'Automated Bangladesh parcel pickup API.',
+    defaultEta: '1–3 business days',
+    defaultRate: '6.00',
+    requiresApi: true,
+    sandboxUrl: 'https://courier-api-sandbox.pathao.com',
+    liveUrl: 'https://api-hermes.pathao.com',
+    credFields: [
+      { key: 'clientId', label: 'Client ID', placeholder: 'Enter Pathao Client ID', required: true },
+      { key: 'clientSecret', label: 'Client Secret', placeholder: 'Enter Client Secret', secret: true, required: true },
+      { key: 'username', label: 'Username / Email', placeholder: 'merchant@domain.com', required: true },
+      { key: 'password', label: 'Password', placeholder: 'Enter API password', secret: true, required: true },
+      { key: 'storeId', label: 'Store ID', placeholder: 'e.g. 14256', required: true },
+      { key: 'baseUrl', label: 'Base URL', placeholder: 'https://courier-api-sandbox.pathao.com', required: true, isUrl: true },
+    ],
+  },
+  {
+    key: 'steadfast',
+    name: 'Steadfast Courier',
+    badge: 'SF',
+    sub: 'Fast nationwide COD courier API.',
+    defaultEta: '1–3 business days',
+    defaultRate: '5.50',
+    requiresApi: true,
+    sandboxUrl: 'https://portal.packzy.com/api/v1',
+    liveUrl: 'https://portal.packzy.com/api/v1',
+    credFields: [
+      { key: 'apiKey', label: 'API Key', placeholder: 'Enter Steadfast API Key', required: true },
+      { key: 'secretKey', label: 'Secret Key', placeholder: 'Enter Secret Key', secret: true, required: true },
+      { key: 'baseUrl', label: 'Base URL', placeholder: 'https://portal.packzy.com/api/v1', required: true, isUrl: true },
+    ],
+  },
+  {
+    key: 'redx',
+    name: 'RedX Logistics',
+    badge: 'RDX',
+    sub: 'API booking & live parcel tracking.',
+    defaultEta: '2–4 business days',
+    defaultRate: '6.00',
+    requiresApi: true,
+    sandboxUrl: 'https://sandbox.redx.com.bd/v1.0.0-beta',
+    liveUrl: 'https://openapi.redx.com.bd/v1.0.0-beta',
+    credFields: [
+      { key: 'accessToken', label: 'Access Token', placeholder: 'Enter JWT Access Token', secret: true, required: true },
+      { key: 'pickupStoreId', label: 'Pickup Store ID', placeholder: 'e.g. 8810', required: true },
+      { key: 'baseUrl', label: 'Base URL', placeholder: 'https://sandbox.redx.com.bd/v1.0.0-beta', required: true, isUrl: true },
+    ],
+  },
+  {
+    key: 'pickup',
+    name: 'Studio Pickup',
+    badge: 'PKP',
+    sub: 'Free in-store pickup at our studio.',
+    defaultEta: 'Ready in 24 hours',
+    defaultRate: '0.00',
+    requiresApi: false,
+    credFields: [],
+  },
+];
+
+function getConfiguredShippingMethods() {
+  const s = getSettings();
+  return Array.isArray(s.shippingMethods) ? s.shippingMethods : [];
+}
+
+function openAddShippingWizard(editingId = null) {
+  const existing = editingId ? getConfiguredShippingMethods().find((m) => m.id === editingId) : null;
+  let modal = qs('#admin-shipping-wizard-modal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'admin-shipping-wizard-modal';
+    modal.className = 'admin-modal';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.setAttribute('aria-labelledby', 'ship-wiz-title');
+    modal.setAttribute('aria-hidden', 'true');
+    modal.innerHTML = `
+      <div class="admin-modal__backdrop" data-js="close-ship-wiz"></div>
+      <div class="admin-modal__dialog admin-modal__dialog--wizard">
+        <div class="admin-drawer__head">
+          <div>
+            <h2 id="ship-wiz-title" data-js="ship-wiz-title">Add shipping method</h2>
+            <p class="admin-card__sub" data-js="ship-wiz-sub">Select a delivery method or courier to configure.</p>
+          </div>
+          <button type="button" class="btn--icon" data-js="close-ship-wiz" aria-label="Close shipping wizard">
+            ${iconSvg('close')}
+          </button>
+        </div>
+        <div class="admin-modal__body" data-js="ship-wiz-body"></div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+    modal.addEventListener('click', (e) => {
+      if (e.target.closest('[data-js="close-ship-wiz"]')) closeShippingWizard();
+    });
+  }
+
+  const titleEl = qs('[data-js="ship-wiz-title"]', modal);
+  const subEl = qs('[data-js="ship-wiz-sub"]', modal);
+  const body = qs('[data-js="ship-wiz-body"]', modal);
+  if (!body) return;
+
+  const draft = {
+    step: existing ? 2 : 1,
+    methodKey: existing?.methodKey || '',
+    config: existing?.config
+      ? { ...existing.config }
+      : {
+          label: '',
+          zone: 'Nationwide',
+          eta: '',
+          rate: '0.00',
+          freeOverThreshold: true,
+          environment: 'sandbox',
+          instructions: '',
+        },
+    credentials: existing?.credentials ? { ...existing.credentials } : {},
+    enabled: existing ? existing.enabled !== false : true,
+  };
+
+  const getCatalog = () => SHIPPING_METHOD_CATALOG.find((m) => m.key === draft.methodKey) || null;
+
+  const ensureDefaultBaseUrl = () => {
+    const cat = getCatalog();
+    if (!cat?.requiresApi) return;
+    const targetUrl = draft.config.environment === 'live' ? cat.liveUrl : cat.sandboxUrl;
+    if (!draft.credentials.baseUrl || draft.credentials.baseUrl === cat.sandboxUrl || draft.credentials.baseUrl === cat.liveUrl) {
+      draft.credentials.baseUrl = targetUrl;
+    }
+  };
+
+  const renderStepper = () => {
+    const steps = ['Method', 'Zone & Rate', 'API / Details', 'Confirm'];
+    return `
+      <div class="wiz-stepper" aria-label="Setup steps">
+        ${steps
+          .map((lbl, idx) => {
+            const num = idx + 1;
+            const cls = draft.step === num ? 'is-active' : draft.step > num ? 'is-done' : '';
+            return `
+              <div class="wiz-step ${cls}">
+                <span class="wiz-step__dot">${draft.step > num ? iconSvg('check', 'icon--sm') : num}</span>
+                <span>${lbl}</span>
+              </div>
+            `;
+          })
+          .join('')}
+      </div>
+    `;
+  };
+
+  const renderStep = () => {
+    const cat = getCatalog();
+    if (titleEl) {
+      titleEl.textContent = existing
+        ? `Configure ${cat?.name || existing.label}`
+        : draft.step === 1
+          ? 'Add shipping method'
+          : draft.step === 2
+            ? `${cat?.name || ''} — Zone & rate`
+            : draft.step === 3
+              ? `${cat?.name || ''} — ${cat?.requiresApi ? 'API credentials' : 'Delivery details'}`
+              : `Confirm ${cat?.name || ''}`;
+    }
+    if (subEl) {
+      subEl.textContent =
+        draft.step === 1
+          ? 'Step 1 of 4 · Choose a shipping method or courier.'
+          : draft.step === 2
+            ? 'Step 2 of 4 · Set delivery zone, ETA, and flat rate.'
+            : draft.step === 3
+              ? cat?.requiresApi
+                ? 'Step 3 of 4 · Enter courier API credentials and endpoint URL.'
+                : 'Step 3 of 4 · Add optional pickup or delivery instructions.'
+              : 'Step 4 of 4 · Review details and add to Shipping methods.';
+    }
+
+    let contentHtml = '';
+    if (draft.step === 1) {
+      contentHtml = `
+        <div class="wiz-step-panel">
+          <div class="pay-method-grid" role="radiogroup" aria-label="Select shipping method">
+            ${SHIPPING_METHOD_CATALOG.map((m) => `
+              <button type="button" class="pay-method-option ${draft.methodKey === m.key ? 'is-selected' : ''}" data-js="swiz-pick" data-key="${escapeHtml(m.key)}" role="radio" aria-checked="${draft.methodKey === m.key ? 'true' : 'false'}">
+                <span class="pay-item-card__badge" aria-hidden="true">${escapeHtml(m.badge)}</span>
+                <span>
+                  <span class="seo-vis-card__title">${escapeHtml(m.name)}</span>
+                  <span class="seo-vis-card__sub">${escapeHtml(m.sub)}</span>
+                </span>
+              </button>
+            `).join('')}
+          </div>
+          <div class="drawer-sticky-actions" style="margin-block-start:var(--space-5);">
+            <button type="button" class="btn btn--secondary" data-js="close-ship-wiz">Cancel</button>
+            <button type="button" class="btn btn--primary" data-js="swiz-next" ${draft.methodKey ? '' : 'disabled'}>Next</button>
+          </div>
+        </div>
+      `;
+    } else if (draft.step === 2 && cat) {
+      contentHtml = `
+        <form class="wiz-step-panel" data-js="swiz-form-step2" style="display:flex;flex-direction:column;gap:var(--space-4);">
+          <div class="editor-grid-2">
+            <div class="field">
+              <label class="field__label" for="swz-label">Display name</label>
+              <input id="swz-label" class="field__input" type="text" name="label" value="${escapeHtml(draft.config.label || cat.name)}" required>
+            </div>
+            <div class="field">
+              <label class="field__label" for="swz-zone">Shipping zone</label>
+              <select id="swz-zone" class="field__input field__select" name="zone">
+                ${['Nationwide', 'Inside Dhaka', 'Outside Dhaka', 'International', 'Local studio'].map((z) => `<option value="${escapeHtml(z)}" ${draft.config.zone === z ? 'selected' : ''}>${escapeHtml(z)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+
+          <div class="editor-grid-2">
+            <div class="field">
+              <label class="field__label" for="swz-eta">Estimated delivery (ETA)</label>
+              <input id="swz-eta" class="field__input" type="text" name="eta" value="${escapeHtml(draft.config.eta || cat.defaultEta)}" placeholder="e.g. 2–4 business days" required>
+            </div>
+            <div class="field">
+              <label class="field__label" for="swz-rate">Flat shipping rate ($)</label>
+              <input id="swz-rate" class="field__input" type="number" step="0.01" min="0" name="rate" value="${escapeHtml(draft.config.rate ?? cat.defaultRate)}" required>
+            </div>
+          </div>
+
+          ${
+            cat.requiresApi
+              ? `<div class="field" style="max-width:260px;">
+                  <label class="field__label" for="swz-env">Environment</label>
+                  <select id="swz-env" class="field__input field__select" name="environment">
+                    <option value="sandbox" ${draft.config.environment !== 'live' ? 'selected' : ''}>Sandbox (Test mode)</option>
+                    <option value="live" ${draft.config.environment === 'live' ? 'selected' : ''}>Live (Production)</option>
+                  </select>
+                </div>`
+              : ''
+          }
+
+          <label class="checkbox">
+            <input type="checkbox" class="checkbox__input" name="freeOverThreshold" ${draft.config.freeOverThreshold ? 'checked' : ''}>
+            <span>Qualifies for free shipping threshold</span>
+          </label>
+
+          <div class="drawer-sticky-actions">
+            ${existing ? `<button type="button" class="btn btn--secondary" data-js="close-ship-wiz">Cancel</button>` : `<button type="button" class="btn btn--secondary" data-js="swiz-back">Back</button>`}
+            <button type="submit" class="btn btn--primary">Next</button>
+          </div>
+        </form>
+      `;
+    } else if (draft.step === 3 && cat) {
+      if (cat.requiresApi) {
+        ensureDefaultBaseUrl();
+        contentHtml = `
+          <form class="wiz-step-panel" data-js="swiz-form-step3" style="display:flex;flex-direction:column;gap:var(--space-4);">
+            ${cat.credFields
+              .map((cf) => {
+                const val = draft.credentials[cf.key] || '';
+                const inputId = `swz-cred-${cf.key}`;
+                if (cf.secret) {
+                  return `
+                    <div class="field">
+                      <label class="field__label" for="${inputId}">${escapeHtml(cf.label)}</label>
+                      <div class="pay-secret-wrap">
+                        <input id="${inputId}" class="field__input" type="password" name="${escapeHtml(cf.key)}" value="${escapeHtml(val)}" placeholder="${escapeHtml(cf.placeholder)}" ${cf.required ? 'required' : ''} autocomplete="off">
+                        <button type="button" class="pay-secret-toggle" data-js="swiz-toggle-secret" data-target="${inputId}">Show</button>
+                      </div>
+                    </div>
+                  `;
+                }
+                return `
+                  <div class="field">
+                    <label class="field__label" for="${inputId}">${escapeHtml(cf.label)}</label>
+                    <input id="${inputId}" class="field__input" type="${cf.isUrl ? 'url' : 'text'}" name="${escapeHtml(cf.key)}" value="${escapeHtml(val)}" placeholder="${escapeHtml(cf.placeholder)}" ${cf.required ? 'required' : ''} autocomplete="off">
+                  </div>
+                `;
+              })
+              .join('')}
+            <div class="drawer-sticky-actions">
+              <button type="button" class="btn btn--secondary" data-js="swiz-back">Back</button>
+              <button type="submit" class="btn btn--primary">Next</button>
+            </div>
+          </form>
+        `;
+      } else {
+        contentHtml = `
+          <form class="wiz-step-panel" data-js="swiz-form-step3" style="display:flex;flex-direction:column;gap:var(--space-4);">
+            <div class="pay-confirm-hero" style="margin-block-end:0;">
+              <span class="pay-confirm-hero__icon" aria-hidden="true">${iconSvg('check')}</span>
+              <strong>No API credentials required</strong>
+              <p class="admin-card__sub">${escapeHtml(cat.name)} works directly without courier API keys.</p>
+            </div>
+            <div class="field">
+              <label class="field__label" for="swz-note">${cat.key === 'pickup' ? 'Pickup location & hours (optional)' : 'Delivery instructions (optional)'}</label>
+              <textarea id="swz-note" class="field__input field__input--textarea" style="min-height:84px;" name="instructions" placeholder="${cat.key === 'pickup' ? 'e.g. 42 Mercer Walk · Daily 9 AM – 7 PM' : 'Optional note shown at checkout...'}">${escapeHtml(draft.config.instructions)}</textarea>
+            </div>
+            <div class="drawer-sticky-actions">
+              <button type="button" class="btn btn--secondary" data-js="swiz-back">Back</button>
+              <button type="submit" class="btn btn--primary">Next</button>
+            </div>
+          </form>
+        `;
+      }
+    } else if (draft.step === 4 && cat) {
+      const rateNum = Number(draft.config.rate || 0);
+      contentHtml = `
+        <div class="wiz-step-panel" style="display:flex;flex-direction:column;gap:var(--space-4);">
+          <div class="pay-confirm-hero">
+            <span class="pay-confirm-hero__icon" aria-hidden="true">${iconSvg('check')}</span>
+            <h3 style="font-size:var(--text-lg);">${existing ? `Update ${escapeHtml(draft.config.label || cat.name)}` : `Ready to add ${escapeHtml(draft.config.label || cat.name)}`}</h3>
+            <p class="admin-card__sub">Verify your setup below before saving to Shipping methods.</p>
+          </div>
+
+          <div class="pay-summary-box">
+            <div class="pay-summary-row"><span class="text-muted">Method / Courier</span><span class="pay-summary-row__val">${escapeHtml(cat.name)}</span></div>
+            <div class="pay-summary-row"><span class="text-muted">Display name</span><span class="pay-summary-row__val">${escapeHtml(draft.config.label || cat.name)}</span></div>
+            <div class="pay-summary-row"><span class="text-muted">Shipping zone</span><span class="pay-summary-row__val">${escapeHtml(draft.config.zone)}</span></div>
+            <div class="pay-summary-row"><span class="text-muted">ETA</span><span class="pay-summary-row__val">${escapeHtml(draft.config.eta || cat.defaultEta)}</span></div>
+            <div class="pay-summary-row"><span class="text-muted">Flat rate</span><span class="pay-summary-row__val">${rateNum <= 0 ? 'Free' : `$${rateNum.toFixed(2)}`}</span></div>
+            ${
+              cat.requiresApi
+                ? `<div class="pay-summary-row"><span class="text-muted">Environment</span><span class="pay-summary-row__val"><span class="status-pill ${draft.config.environment === 'live' ? 'status-pill--instock' : 'status-pill--low'}">${draft.config.environment === 'live' ? 'Live' : 'Sandbox'}</span></span></div>`
+                : ''
+            }
+            ${
+              cat.requiresApi
+                ? cat.credFields
+                    .filter((cf) => draft.credentials[cf.key])
+                    .map((cf) => `<div class="pay-summary-row"><span class="text-muted">${escapeHtml(cf.label)}</span><span class="pay-summary-row__val">${escapeHtml(cf.secret ? maskSecret(draft.credentials[cf.key]) : draft.credentials[cf.key])}</span></div>`)
+                    .join('')
+                : ''
+            }
+          </div>
+
+          <label class="checkbox">
+            <input type="checkbox" class="checkbox__input" data-js="swiz-enabled" ${draft.enabled ? 'checked' : ''}>
+            <span>Enable immediately at checkout</span>
+          </label>
+
+          <div class="drawer-sticky-actions">
+            <button type="button" class="btn btn--secondary" data-js="swiz-back">Back</button>
+            <button type="button" class="btn btn--primary" data-js="swiz-confirm">${existing ? 'Save changes' : `Add ${escapeHtml(cat.name)}`}</button>
+          </div>
+        </div>
+      `;
+    }
+
+    body.innerHTML = `${renderStepper()}${contentHtml}`;
+
+    qsa('[data-js="swiz-pick"]', body).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        draft.methodKey = btn.dataset.key || '';
+        const selectedCat = SHIPPING_METHOD_CATALOG.find((m) => m.key === draft.methodKey);
+        if (selectedCat) {
+          if (!existing) {
+            draft.config.label = selectedCat.name;
+            draft.config.eta = selectedCat.defaultEta;
+            draft.config.rate = selectedCat.defaultRate;
+            draft.config.freeOverThreshold = selectedCat.key !== 'express' && selectedCat.key !== 'pickup';
+          }
+        }
+        renderStep();
+      });
+    });
+
+    qs('[data-js="swiz-next"]', body)?.addEventListener('click', () => {
+      if (draft.step === 1 && !draft.methodKey) return showToast('Select a shipping method first.');
+      draft.step += 1;
+      renderStep();
+    });
+
+    qs('[data-js="swiz-back"]', body)?.addEventListener('click', () => {
+      if (draft.step > (existing ? 2 : 1)) {
+        draft.step -= 1;
+        renderStep();
+      }
+    });
+
+    qs('[data-js="swiz-form-step2"]', body)?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      draft.config.label = String(fd.get('label') || cat?.name || '').trim();
+      draft.config.zone = String(fd.get('zone') || 'Nationwide');
+      draft.config.eta = String(fd.get('eta') || cat?.defaultEta || '').trim();
+      draft.config.rate = String(Math.max(0, Number(fd.get('rate') || 0)).toFixed(2));
+      draft.config.freeOverThreshold = Boolean(fd.get('freeOverThreshold'));
+      if (fd.has('environment')) draft.config.environment = String(fd.get('environment') || 'sandbox');
+      ensureDefaultBaseUrl();
+      draft.step = 3;
+      renderStep();
+    });
+
+    qs('[data-js="swiz-form-step3"]', body)?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      if (cat?.requiresApi) {
+        cat.credFields.forEach((cf) => {
+          draft.credentials[cf.key] = String(fd.get(cf.key) || '').trim();
+        });
+      } else if (fd.has('instructions')) {
+        draft.config.instructions = String(fd.get('instructions') || '').trim();
+      }
+      draft.step = 4;
+      renderStep();
+    });
+
+    qsa('[data-js="swiz-toggle-secret"]', body).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const inp = qs(`#${btn.dataset.target}`, body);
+        if (!inp) return;
+        const show = inp.type === 'password';
+        inp.type = show ? 'text' : 'password';
+        btn.textContent = show ? 'Hide' : 'Show';
+      });
+    });
+
+    qs('[data-js="swiz-enabled"]', body)?.addEventListener('change', (e) => {
+      draft.enabled = Boolean(e.target.checked);
+    });
+
+    qs('[data-js="swiz-confirm"]', body)?.addEventListener('click', () => {
+      const list = getConfiguredShippingMethods().map((item) => ({ ...item }));
+      const rateCents = Math.max(0, Math.round(Number(draft.config.rate || 0) * 100));
+      const record = {
+        id: existing ? existing.id : `sm-${draft.methodKey}-${Date.now()}`,
+        methodKey: draft.methodKey,
+        name: cat?.name || draft.config.label,
+        badge: cat?.badge || 'SHP',
+        label: draft.config.label || cat?.name || 'Shipping',
+        config: { ...draft.config },
+        priceCents: rateCents,
+        eta: draft.config.eta || cat?.defaultEta || '',
+        freeOverThreshold: Boolean(draft.config.freeOverThreshold),
+        credentials: { ...draft.credentials },
+        enabled: draft.enabled,
+        requiresApi: Boolean(cat?.requiresApi),
+        updatedAt: new Date().toISOString(),
+      };
+      if (existing) {
+        const idx = list.findIndex((m) => m.id === existing.id);
+        if (idx !== -1) list[idx] = record;
+      } else {
+        list.push(record);
+      }
+      patchSettings({ shippingMethods: list });
+      closeShippingWizard();
+      showToast(existing ? `Updated ${record.label}.` : `${record.label} added to Shipping methods.`);
+      renderActiveTab();
+    });
+  };
+
+  renderStep();
+  modal.classList.add('is-open');
+  modal.setAttribute('aria-hidden', 'false');
+  document.body.classList.add('is-scroll-locked');
+}
+
+function closeShippingWizard() {
+  const modal = qs('#admin-shipping-wizard-modal');
+  if (!modal) return;
+  modal.classList.remove('is-open');
+  modal.setAttribute('aria-hidden', 'true');
+  const anyOtherOpen = qs('.admin-modal.is-open, .admin-drawer.is-open');
+  if (!anyOtherOpen) document.body.classList.remove('is-scroll-locked');
+}
+
+function getConfiguredPaymentMethods() {
+  const s = getSettings();
+  return Array.isArray(s.paymentMethods) ? s.paymentMethods : [];
+}
+
+function maskSecret(val, keep = 4) {
+  const s = String(val || '');
+  if (!s) return '—';
+  if (s.length <= keep) return '••••';
+  return `${'•'.repeat(Math.min(8, s.length - keep))}${s.slice(-keep)}`;
+}
+
+function openAddPaymentWizard(editingId = null) {
+  const existing = editingId ? getConfiguredPaymentMethods().find((m) => m.id === editingId) : null;
+  let modal = qs('#admin-payment-wizard-modal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'admin-payment-wizard-modal';
+    modal.className = 'admin-modal';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.setAttribute('aria-labelledby', 'pay-wiz-title');
+    modal.setAttribute('aria-hidden', 'true');
+    modal.innerHTML = `
+      <div class="admin-modal__backdrop" data-js="close-pay-wiz"></div>
+      <div class="admin-modal__dialog admin-modal__dialog--wizard">
+        <div class="admin-drawer__head">
+          <div>
+            <h2 id="pay-wiz-title" data-js="pay-wiz-title">Add payment method</h2>
+            <p class="admin-card__sub" data-js="pay-wiz-sub">Select a provider and configure your merchant setup.</p>
+          </div>
+          <button type="button" class="btn--icon" data-js="close-pay-wiz" aria-label="Close payment wizard">
+            ${iconSvg('close')}
+          </button>
+        </div>
+        <div class="admin-modal__body" data-js="pay-wiz-body"></div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+    modal.addEventListener('click', (e) => {
+      if (e.target.closest('[data-js="close-pay-wiz"]')) closePaymentWizard();
+    });
+  }
+
+  const titleEl = qs('[data-js="pay-wiz-title"]', modal);
+  const subEl = qs('[data-js="pay-wiz-sub"]', modal);
+  const body = qs('[data-js="pay-wiz-body"]', modal);
+  if (!body) return;
+
+  const draft = {
+    step: existing ? 2 : 1,
+    methodKey: existing?.methodKey || '',
+    account: existing?.account
+      ? { ...existing.account }
+      : {
+          label: '',
+          merchantAccount: '',
+          accountType: 'merchant',
+          environment: 'sandbox',
+          callbackUrl: '',
+          bankName: '',
+          branchRouting: '',
+          extraFee: '0.00',
+          instructions: '',
+        },
+    credentials: existing?.credentials ? { ...existing.credentials } : {},
+    enabled: existing ? existing.enabled !== false : true,
+  };
+
+  const getCatalog = () => PAYMENT_METHOD_CATALOG.find((m) => m.key === draft.methodKey) || null;
+
+  const ensureDefaultBaseUrl = () => {
+    const cat = getCatalog();
+    if (!cat?.requiresApi) return;
+    const targetUrl = draft.account.environment === 'live' ? cat.liveUrl : cat.sandboxUrl;
+    if (!draft.credentials.baseUrl || draft.credentials.baseUrl === cat.sandboxUrl || draft.credentials.baseUrl === cat.liveUrl) {
+      draft.credentials.baseUrl = targetUrl;
+    }
+  };
+
+  const renderStepper = () => {
+    const steps = ['Method', 'Account', 'Credentials', 'Confirm'];
+    return `
+      <div class="wiz-stepper" aria-label="Setup steps">
+        ${steps
+          .map((lbl, idx) => {
+            const num = idx + 1;
+            const cls = draft.step === num ? 'is-active' : draft.step > num ? 'is-done' : '';
+            return `
+              <div class="wiz-step ${cls}">
+                <span class="wiz-step__dot">${draft.step > num ? iconSvg('check', 'icon--sm') : num}</span>
+                <span>${lbl}</span>
+              </div>
+            `;
+          })
+          .join('')}
+      </div>
+    `;
+  };
+
+  const renderStep = () => {
+    const cat = getCatalog();
+    if (titleEl) {
+      titleEl.textContent = existing
+        ? `Configure ${cat?.name || existing.label}`
+        : draft.step === 1
+          ? 'Add payment method'
+          : draft.step === 2
+            ? `${cat?.name || ''} — Merchant account`
+            : draft.step === 3
+              ? `${cat?.name || ''} — API credentials`
+              : `Confirm ${cat?.name || ''}`;
+    }
+    if (subEl) {
+      subEl.textContent =
+        draft.step === 1
+          ? 'Step 1 of 4 · Choose the payment provider to connect.'
+          : draft.step === 2
+            ? 'Step 2 of 4 · Enter your merchant account details.'
+            : draft.step === 3
+              ? cat?.requiresApi
+                ? 'Step 3 of 4 · Enter your API keys and endpoint URL.'
+                : 'Step 3 of 4 · Review checkout instructions.'
+              : 'Step 4 of 4 · Review details and add to Payment methods.';
+    }
+
+    let contentHtml = '';
+    if (draft.step === 1) {
+      contentHtml = `
+        <div class="wiz-step-panel">
+          <div class="pay-method-grid" role="radiogroup" aria-label="Select payment method">
+            ${PAYMENT_METHOD_CATALOG.map((m) => `
+              <button type="button" class="pay-method-option ${draft.methodKey === m.key ? 'is-selected' : ''}" data-js="wiz-pick-method" data-key="${escapeHtml(m.key)}" role="radio" aria-checked="${draft.methodKey === m.key ? 'true' : 'false'}">
+                <span class="pay-item-card__badge" aria-hidden="true">${escapeHtml(m.badge)}</span>
+                <span>
+                  <span class="seo-vis-card__title">${escapeHtml(m.name)}</span>
+                  <span class="seo-vis-card__sub">${escapeHtml(m.sub)}</span>
+                </span>
+              </button>
+            `).join('')}
+          </div>
+          <div class="drawer-sticky-actions" style="margin-block-start:var(--space-5);">
+            <button type="button" class="btn btn--secondary" data-js="close-pay-wiz">Cancel</button>
+            <button type="button" class="btn btn--primary" data-js="wiz-next" ${draft.methodKey ? '' : 'disabled'}>Next</button>
+          </div>
+        </div>
+      `;
+    } else if (draft.step === 2 && cat) {
+      const isMobileWallet = cat.key === 'bkash' || cat.key === 'nagad';
+      const isBank = cat.key === 'bank';
+      const isCod = cat.key === 'cod';
+      contentHtml = `
+        <form class="wiz-step-panel" data-js="wiz-form-step2" style="display:flex;flex-direction:column;gap:var(--space-4);">
+          <div class="editor-grid-2">
+            <div class="field">
+              <label class="field__label" for="wz-label">Display name</label>
+              <input id="wz-label" class="field__input" type="text" name="label" value="${escapeHtml(draft.account.label || cat.name)}" required>
+            </div>
+            ${
+              cat.requiresApi
+                ? `<div class="field">
+                    <label class="field__label" for="wz-env">Environment</label>
+                    <select id="wz-env" class="field__input field__select" name="environment">
+                      <option value="sandbox" ${draft.account.environment !== 'live' ? 'selected' : ''}>Sandbox (Test mode)</option>
+                      <option value="live" ${draft.account.environment === 'live' ? 'selected' : ''}>Live (Production)</option>
+                    </select>
+                  </div>`
+                : `<div class="field">
+                    <label class="field__label" for="wz-fee">Extra handling fee ($)</label>
+                    <input id="wz-fee" class="field__input" type="number" step="0.01" min="0" name="extraFee" value="${escapeHtml(draft.account.extraFee || '0.00')}">
+                  </div>`
+            }
+          </div>
+
+          ${
+            isMobileWallet
+              ? `<div class="editor-grid-2">
+                  <div class="field">
+                    <label class="field__label" for="wz-acct">${escapeHtml(cat.name)} merchant account number</label>
+                    <input id="wz-acct" class="field__input" type="text" name="merchantAccount" value="${escapeHtml(draft.account.merchantAccount)}" placeholder="e.g. 01711-000000" required>
+                  </div>
+                  <div class="field">
+                    <label class="field__label" for="wz-atype">Account type</label>
+                    <select id="wz-atype" class="field__input field__select" name="accountType">
+                      <option value="merchant" ${draft.account.accountType === 'merchant' ? 'selected' : ''}>Merchant account</option>
+                      <option value="agent" ${draft.account.accountType === 'agent' ? 'selected' : ''}>Agent account</option>
+                      <option value="personal" ${draft.account.accountType === 'personal' ? 'selected' : ''}>Personal account</option>
+                    </select>
+                  </div>
+                </div>`
+              : isBank
+                ? `<div class="editor-grid-2">
+                    <div class="field">
+                      <label class="field__label" for="wz-bank">Bank name</label>
+                      <input id="wz-bank" class="field__input" type="text" name="bankName" value="${escapeHtml(draft.account.bankName)}" placeholder="e.g. Dutch-Bangla Bank" required>
+                    </div>
+                    <div class="field">
+                      <label class="field__label" for="wz-acct">Account number</label>
+                      <input id="wz-acct" class="field__input" type="text" name="merchantAccount" value="${escapeHtml(draft.account.merchantAccount)}" placeholder="e.g. 123.105.004567" required>
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label class="field__label" for="wz-branch">Branch &amp; routing number</label>
+                    <input id="wz-branch" class="field__input" type="text" name="branchRouting" value="${escapeHtml(draft.account.branchRouting)}" placeholder="e.g. Gulshan Branch · Routing 090261726">
+                  </div>`
+                : isCod
+                  ? `<div class="field">
+                      <label class="field__label" for="wz-acct">Account / reference note (optional)</label>
+                      <input id="wz-acct" class="field__input" type="text" name="merchantAccount" value="${escapeHtml(draft.account.merchantAccount)}" placeholder="e.g. Cash collected by courier">
+                    </div>`
+                  : `<div class="field">
+                      <label class="field__label" for="wz-acct">Merchant account ID / email</label>
+                      <input id="wz-acct" class="field__input" type="text" name="merchantAccount" value="${escapeHtml(draft.account.merchantAccount)}" placeholder="e.g. acct_123456 or merchant@domain.com" required>
+                    </div>`
+          }
+
+          ${
+            cat.requiresApi
+              ? `<div class="field">
+                  <label class="field__label" for="wz-cb">Callback URL (optional)</label>
+                  <input id="wz-cb" class="field__input" type="url" name="callbackUrl" value="${escapeHtml(draft.account.callbackUrl)}" placeholder="https://yourstore.com/api/payment/callback">
+                </div>`
+              : `<div class="field">
+                  <label class="field__label" for="wz-inst">Customer checkout instructions</label>
+                  <textarea id="wz-inst" class="field__input field__input--textarea" style="min-height:80px;" name="instructions" placeholder="Shown on checkout and order confirmation...">${escapeHtml(draft.account.instructions)}</textarea>
+                </div>`
+          }
+
+          <div class="drawer-sticky-actions">
+            ${existing ? `<button type="button" class="btn btn--secondary" data-js="close-pay-wiz">Cancel</button>` : `<button type="button" class="btn btn--secondary" data-js="wiz-back">Back</button>`}
+            <button type="submit" class="btn btn--primary">Next</button>
+          </div>
+        </form>
+      `;
+    } else if (draft.step === 3 && cat) {
+      if (cat.requiresApi) {
+        ensureDefaultBaseUrl();
+        contentHtml = `
+          <form class="wiz-step-panel" data-js="wiz-form-step3" style="display:flex;flex-direction:column;gap:var(--space-4);">
+            ${cat.credFields
+              .map((cf) => {
+                const val = draft.credentials[cf.key] || '';
+                const inputId = `wz-cred-${cf.key}`;
+                if (cf.secret) {
+                  return `
+                    <div class="field">
+                      <label class="field__label" for="${inputId}">${escapeHtml(cf.label)}</label>
+                      <div class="pay-secret-wrap">
+                        <input id="${inputId}" class="field__input" type="password" name="${escapeHtml(cf.key)}" value="${escapeHtml(val)}" placeholder="${escapeHtml(cf.placeholder)}" ${cf.required ? 'required' : ''} autocomplete="off">
+                        <button type="button" class="pay-secret-toggle" data-js="wiz-toggle-secret" data-target="${inputId}">Show</button>
+                      </div>
+                    </div>
+                  `;
+                }
+                return `
+                  <div class="field">
+                    <label class="field__label" for="${inputId}">${escapeHtml(cf.label)}</label>
+                    <input id="${inputId}" class="field__input" type="${cf.isUrl ? 'url' : 'text'}" name="${escapeHtml(cf.key)}" value="${escapeHtml(val)}" placeholder="${escapeHtml(cf.placeholder)}" ${cf.required ? 'required' : ''} autocomplete="off">
+                  </div>
+                `;
+              })
+              .join('')}
+            <div class="drawer-sticky-actions">
+              <button type="button" class="btn btn--secondary" data-js="wiz-back">Back</button>
+              <button type="submit" class="btn btn--primary">Next</button>
+            </div>
+          </form>
+        `;
+      } else {
+        contentHtml = `
+          <form class="wiz-step-panel" data-js="wiz-form-step3" style="display:flex;flex-direction:column;gap:var(--space-4);">
+            <div class="pay-confirm-hero" style="margin-block-end:0;">
+              <span class="pay-confirm-hero__icon" aria-hidden="true">${iconSvg('check')}</span>
+              <strong>No API credentials required</strong>
+              <p class="admin-card__sub">${escapeHtml(cat.name)} works manually without gateway API keys.</p>
+            </div>
+            <div class="field">
+              <label class="field__label" for="wz-extra-note">Internal verification note (optional)</label>
+              <textarea id="wz-extra-note" class="field__input field__input--textarea" style="min-height:80px;" name="instructions" placeholder="Optional note for staff handling orders...">${escapeHtml(draft.account.instructions)}</textarea>
+            </div>
+            <div class="drawer-sticky-actions">
+              <button type="button" class="btn btn--secondary" data-js="wiz-back">Back</button>
+              <button type="submit" class="btn btn--primary">Next</button>
+            </div>
+          </form>
+        `;
+      }
+    } else if (draft.step === 4 && cat) {
+      contentHtml = `
+        <div class="wiz-step-panel" style="display:flex;flex-direction:column;gap:var(--space-4);">
+          <div class="pay-confirm-hero">
+            <span class="pay-confirm-hero__icon" aria-hidden="true">${iconSvg('check')}</span>
+            <h3 style="font-size:var(--text-lg);">${existing ? `Update ${escapeHtml(draft.account.label || cat.name)}` : `Ready to add ${escapeHtml(draft.account.label || cat.name)}`}</h3>
+            <p class="admin-card__sub">Verify your setup below before saving to Payment methods.</p>
+          </div>
+
+          <div class="pay-summary-box">
+            <div class="pay-summary-row">
+              <span class="text-muted">Payment method</span>
+              <span class="pay-summary-row__val">${escapeHtml(cat.name)}</span>
+            </div>
+            <div class="pay-summary-row">
+              <span class="text-muted">Display name</span>
+              <span class="pay-summary-row__val">${escapeHtml(draft.account.label || cat.name)}</span>
+            </div>
+            ${
+              cat.requiresApi
+                ? `<div class="pay-summary-row">
+                    <span class="text-muted">Environment</span>
+                    <span class="pay-summary-row__val"><span class="status-pill ${draft.account.environment === 'live' ? 'status-pill--instock' : 'status-pill--low'}">${draft.account.environment === 'live' ? 'Live' : 'Sandbox'}</span></span>
+                  </div>`
+                : ''
+            }
+            ${
+              draft.account.merchantAccount
+                ? `<div class="pay-summary-row">
+                    <span class="text-muted">Merchant account</span>
+                    <span class="pay-summary-row__val">${escapeHtml(draft.account.merchantAccount)}</span>
+                  </div>`
+                : ''
+            }
+            ${
+              cat.requiresApi
+                ? cat.credFields
+                    .filter((cf) => draft.credentials[cf.key])
+                    .map((cf) => `
+                      <div class="pay-summary-row">
+                        <span class="text-muted">${escapeHtml(cf.label)}</span>
+                        <span class="pay-summary-row__val">${escapeHtml(cf.secret ? maskSecret(draft.credentials[cf.key]) : draft.credentials[cf.key])}</span>
+                      </div>
+                    `)
+                    .join('')
+                : `<div class="pay-summary-row">
+                    <span class="text-muted">Extra fee</span>
+                    <span class="pay-summary-row__val">$${escapeHtml(Number(draft.account.extraFee || 0).toFixed(2))}</span>
+                  </div>`
+            }
+          </div>
+
+          <label class="checkbox">
+            <input type="checkbox" class="checkbox__input" data-js="wiz-enabled" ${draft.enabled ? 'checked' : ''}>
+            <span>Enable immediately in Payment methods list</span>
+          </label>
+
+          <div class="drawer-sticky-actions">
+            <button type="button" class="btn btn--secondary" data-js="wiz-back">Back</button>
+            <button type="button" class="btn btn--primary" data-js="wiz-confirm">${existing ? 'Save changes' : `Add ${escapeHtml(cat.name)}`}</button>
+          </div>
+        </div>
+      `;
+    }
+
+    body.innerHTML = `${renderStepper()}${contentHtml}`;
+
+    // Bind current step events
+    qsa('[data-js="wiz-pick-method"]', body).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        draft.methodKey = btn.dataset.key || '';
+        const selectedCat = PAYMENT_METHOD_CATALOG.find((m) => m.key === draft.methodKey);
+        if (selectedCat && !draft.account.label) draft.account.label = selectedCat.name;
+        renderStep();
+      });
+    });
+
+    qs('[data-js="wiz-next"]', body)?.addEventListener('click', () => {
+      if (draft.step === 1 && !draft.methodKey) return showToast('Select a payment method first.');
+      const selectedCat = getCatalog();
+      if (selectedCat && !draft.account.label) draft.account.label = selectedCat.name;
+      draft.step += 1;
+      renderStep();
+    });
+
+    qs('[data-js="wiz-back"]', body)?.addEventListener('click', () => {
+      if (draft.step > (existing ? 2 : 1)) {
+        draft.step -= 1;
+        renderStep();
+      }
+    });
+
+    qs('[data-js="wiz-form-step2"]', body)?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      draft.account.label = String(fd.get('label') || cat?.name || '').trim();
+      if (fd.has('environment')) draft.account.environment = String(fd.get('environment') || 'sandbox');
+      if (fd.has('merchantAccount')) draft.account.merchantAccount = String(fd.get('merchantAccount') || '').trim();
+      if (fd.has('accountType')) draft.account.accountType = String(fd.get('accountType') || 'merchant');
+      if (fd.has('callbackUrl')) draft.account.callbackUrl = String(fd.get('callbackUrl') || '').trim();
+      if (fd.has('bankName')) draft.account.bankName = String(fd.get('bankName') || '').trim();
+      if (fd.has('branchRouting')) draft.account.branchRouting = String(fd.get('branchRouting') || '').trim();
+      if (fd.has('extraFee')) draft.account.extraFee = String(fd.get('extraFee') || '0.00');
+      if (fd.has('instructions')) draft.account.instructions = String(fd.get('instructions') || '').trim();
+      ensureDefaultBaseUrl();
+      draft.step = 3;
+      renderStep();
+    });
+
+    qs('[data-js="wiz-form-step3"]', body)?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      if (cat?.requiresApi) {
+        cat.credFields.forEach((cf) => {
+          draft.credentials[cf.key] = String(fd.get(cf.key) || '').trim();
+        });
+      } else if (fd.has('instructions')) {
+        draft.account.instructions = String(fd.get('instructions') || '').trim();
+      }
+      draft.step = 4;
+      renderStep();
+    });
+
+    qsa('[data-js="wiz-toggle-secret"]', body).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const inp = qs(`#${btn.dataset.target}`, body);
+        if (!inp) return;
+        const show = inp.type === 'password';
+        inp.type = show ? 'text' : 'password';
+        btn.textContent = show ? 'Hide' : 'Show';
+      });
+    });
+
+    qs('[data-js="wiz-enabled"]', body)?.addEventListener('change', (e) => {
+      draft.enabled = Boolean(e.target.checked);
+    });
+
+    qs('[data-js="wiz-confirm"]', body)?.addEventListener('click', () => {
+      const list = getConfiguredPaymentMethods().map((item) => ({ ...item }));
+      const record = {
+        id: existing ? existing.id : `pm-${draft.methodKey}-${Date.now()}`,
+        methodKey: draft.methodKey,
+        name: cat?.name || draft.account.label,
+        badge: cat?.badge || 'PAY',
+        label: draft.account.label || cat?.name || 'Payment',
+        account: { ...draft.account },
+        credentials: { ...draft.credentials },
+        enabled: draft.enabled,
+        requiresApi: Boolean(cat?.requiresApi),
+        updatedAt: new Date().toISOString(),
+      };
+      if (existing) {
+        const idx = list.findIndex((m) => m.id === existing.id);
+        if (idx !== -1) list[idx] = record;
+      } else {
+        list.push(record);
+      }
+      patchSettings({ paymentMethods: list });
+      closePaymentWizard();
+      showToast(existing ? `Updated ${record.label}.` : `${record.label} added to Payment methods.`);
+      renderActiveTab();
+    });
+  };
+
+  renderStep();
+  modal.classList.add('is-open');
+  modal.setAttribute('aria-hidden', 'false');
+  document.body.classList.add('is-scroll-locked');
+}
+
+function closePaymentWizard() {
+  const modal = qs('#admin-payment-wizard-modal');
+  if (!modal) return;
+  modal.classList.remove('is-open');
+  modal.setAttribute('aria-hidden', 'true');
+  const anyOtherOpen = qs('.admin-modal.is-open, .admin-drawer.is-open');
+  if (!anyOtherOpen) document.body.classList.remove('is-scroll-locked');
+}
+
+const AUDIENCE_ROLE_OPTIONS = [
+  { value: 'anyone', label: 'Anyone (Guests & Customers)' },
+  { value: 'registered', label: 'Registered customers' },
+  { value: 'verified-owners', label: 'Verified owners (bought this product)' },
+  { value: 'verified-buyers', label: 'Verified buyers (any order)' },
+  { value: 'repeat-customers', label: 'Repeat / VIP customers' },
+  { value: 'admin', label: 'Admin / Staff' },
+];
+
+const STOREFRONT_PAGE_OPTIONS = [
+  { value: 'index.html', label: 'Home' },
+  { value: 'shop.html', label: 'Shop' },
+  { value: 'product.html', label: 'Product Detail' },
+  { value: 'cart.html', label: 'Cart / Bag' },
+  { value: 'checkout.html', label: 'Checkout' },
+  { value: 'order-confirmation.html', label: 'Order Confirmation' },
+  { value: 'order-failed.html', label: 'Payment Unsuccessful' },
+  { value: 'payment-gateway.html', label: 'Payment Gateway' },
+  { value: 'track-order.html', label: 'Order Tracking' },
+  { value: 'wishlist.html', label: 'Wishlist' },
+  { value: 'account.html', label: 'Account' },
+  { value: 'login.html', label: 'Login' },
+  { value: 'register.html', label: 'Register' },
+  { value: 'forgot-password.html', label: 'Forgot Password' },
+  { value: 'about.html', label: 'About Us' },
+  { value: 'contact.html', label: 'Contact' },
+  { value: 'faq.html', label: 'FAQ' },
+  { value: 'shipping-returns.html', label: 'Shipping & Returns' },
+  { value: 'privacy.html', label: 'Privacy Policy' },
+  { value: 'terms.html', label: 'Terms of Service' },
+];
+
+function initSearchableSelect(wrapEl, { name, options = [], value = '', placeholder = 'Select a page...' } = {}) {
+  if (!wrapEl) return;
+  let current = value || '';
+  let search = '';
+
+  const render = () => {
+    const selectedOpt = options.find((o) => o.value === current);
+    const term = search.trim().toLowerCase();
+    const filtered = options.filter(
+      (o) => !term || o.label.toLowerCase().includes(term) || o.value.toLowerCase().includes(term)
+    );
+    const wasOpen = wrapEl.classList.contains('is-open');
+    const prevFocusSearch =
+      document.activeElement?.matches('.ms-search-input') && wrapEl.contains(document.activeElement);
+
+    wrapEl.innerHTML = `
+      <input type="hidden" name="${escapeHtml(name)}" value="${escapeHtml(current)}">
+      <div class="ms-trigger" tabindex="0" role="combobox" aria-haspopup="listbox" aria-expanded="${wasOpen ? 'true' : 'false'}" data-js="ss-trigger">
+        ${
+          selectedOpt
+            ? `<span style="font-size:var(--text-sm);color:var(--color-ink);font-weight:500;">${escapeHtml(selectedOpt.label)} <span class="text-muted" style="font-weight:400;font-size:var(--text-xs);">(${escapeHtml(selectedOpt.value)})</span></span>`
+            : `<span class="ms-trigger__placeholder">${escapeHtml(placeholder)}</span>`
+        }
+        <span class="ms-trigger__chevron" aria-hidden="true">${iconSvg('chevron-down', 'icon--sm')}</span>
+      </div>
+      <div class="ms-panel" role="listbox">
+        <div class="ms-search-wrap">
+          <input type="search" class="ms-search-input" data-js="ss-search" value="${escapeHtml(search)}" placeholder="Search pages..." aria-label="Search pages">
+        </div>
+        <div class="ms-list">
+          ${
+            filtered.length
+              ? filtered
+                  .map(
+                    (o) => `
+                  <button type="button" class="ms-option ${o.value === current ? 'is-checked' : ''}" data-js="ss-pick" data-val="${escapeHtml(o.value)}" role="option" aria-selected="${o.value === current ? 'true' : 'false'}" style="justify-content:space-between;text-align:start;">
+                    <span>${escapeHtml(o.label)} <span class="text-muted" style="font-size:var(--text-xs);">(${escapeHtml(o.value)})</span></span>
+                    ${o.value === current ? `<span style="color:var(--color-fern);display:inline-flex;">${iconSvg('check', 'icon--sm')}</span>` : ''}
+                  </button>`
+                  )
+                  .join('')
+              : `<p class="ms-empty">No matching pages found.</p>`
+          }
+        </div>
+      </div>
+    `;
+
+    if (prevFocusSearch) {
+      const inp = qs('[data-js="ss-search"]', wrapEl);
+      if (inp) {
+        inp.focus();
+        inp.setSelectionRange(inp.value.length, inp.value.length);
+      }
+    }
+  };
+
+  render();
+
+  wrapEl.addEventListener('click', (e) => {
+    const pick = e.target.closest('[data-js="ss-pick"]');
+    if (pick) {
+      current = pick.dataset.val || '';
+      search = '';
+      wrapEl.classList.remove('is-open');
+      render();
+      return;
+    }
+    if (e.target.closest('[data-js="ss-trigger"]')) {
+      const nextOpen = !wrapEl.classList.contains('is-open');
+      qsa('.ms-wrap.is-open').forEach((other) => {
+        if (other !== wrapEl) other.classList.remove('is-open');
+      });
+      wrapEl.classList.toggle('is-open', nextOpen);
+      qs('[data-js="ss-trigger"]', wrapEl)?.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+      if (nextOpen) {
+        setTimeout(() => qs('[data-js="ss-search"]', wrapEl)?.focus(), 20);
+      }
+    }
+  });
+
+  wrapEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      wrapEl.classList.remove('is-open');
+      qs('[data-js="ss-trigger"]', wrapEl)?.setAttribute('aria-expanded', 'false');
+    } else if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-js="ss-trigger"]')) {
+      e.preventDefault();
+      e.target.click();
+    }
+  });
+
+  wrapEl.addEventListener('input', (e) => {
+    if (e.target.matches('[data-js="ss-search"]')) {
+      search = e.target.value;
+      render();
+    }
+  });
+}
+
+function initSearchableMultiSelect(wrapEl, { options = [], initial = [], placeholder = 'Select options...', onChange = null } = {}) {
+  if (!wrapEl) return { getValues: () => [] };
+  const selected = new Set(Array.isArray(initial) ? initial.filter((v) => options.some((o) => o.value === v)) : []);
+  let search = '';
+
+  const render = () => {
+    const chosen = options.filter((o) => selected.has(o.value));
+    const term = search.trim().toLowerCase();
+    const filtered = options.filter((o) => !term || o.label.toLowerCase().includes(term) || o.value.toLowerCase().includes(term));
+    const wasOpen = wrapEl.classList.contains('is-open');
+    const prevFocusSearch = document.activeElement?.matches('.ms-search-input') && wrapEl.contains(document.activeElement);
+
+    wrapEl.innerHTML = `
+      <div class="ms-trigger" tabindex="0" role="button" aria-haspopup="listbox" aria-expanded="${wasOpen ? 'true' : 'false'}" data-js="ms-trigger">
+        ${
+          chosen.length
+            ? chosen
+                .map(
+                  (o) => `
+                <span class="ms-chip">
+                  <span>${escapeHtml(o.label)}</span>
+                  <button type="button" class="ms-chip__x" data-js="ms-remove" data-val="${escapeHtml(o.value)}" aria-label="Remove ${escapeHtml(o.label)}">&times;</button>
+                </span>`
+                )
+                .join('')
+            : `<span class="ms-trigger__placeholder">${escapeHtml(placeholder)}</span>`
+        }
+        <span class="ms-trigger__chevron" aria-hidden="true">${iconSvg('chevron-down', 'icon--sm')}</span>
+      </div>
+      <div class="ms-panel" role="listbox" aria-multiselectable="true">
+        <div class="ms-search-wrap">
+          <input type="search" class="ms-search-input" data-js="ms-search" value="${escapeHtml(search)}" placeholder="Search..." aria-label="Search options">
+        </div>
+        <div class="ms-panel__bar">
+          <span>${selected.size} selected</span>
+          <span class="ms-panel__actions">
+            <button type="button" class="ms-panel__link" data-js="ms-select-all">Select all</button>
+            <button type="button" class="ms-panel__link" data-js="ms-clear-all">Clear</button>
+          </span>
+        </div>
+        <div class="ms-list">
+          ${
+            filtered.length
+              ? filtered
+                  .map(
+                    (o) => `
+                  <label class="ms-option ${selected.has(o.value) ? 'is-checked' : ''}">
+                    <input type="checkbox" value="${escapeHtml(o.value)}" ${selected.has(o.value) ? 'checked' : ''} data-js="ms-check">
+                    <span>${escapeHtml(o.label)}</span>
+                  </label>`
+                  )
+                  .join('')
+              : `<p class="ms-empty">No matching options found.</p>`
+          }
+        </div>
+      </div>
+    `;
+
+    if (prevFocusSearch) {
+      const inp = qs('[data-js="ms-search"]', wrapEl);
+      if (inp) {
+        inp.focus();
+        inp.setSelectionRange(inp.value.length, inp.value.length);
+      }
+    }
+  };
+
+  render();
+
+  wrapEl.addEventListener('click', (e) => {
+    const remBtn = e.target.closest('[data-js="ms-remove"]');
+    if (remBtn) {
+      e.stopPropagation();
+      selected.delete(remBtn.dataset.val);
+      render();
+      if (typeof onChange === 'function') onChange(Array.from(selected));
+      return;
+    }
+    if (e.target.closest('[data-js="ms-select-all"]')) {
+      options.forEach((o) => selected.add(o.value));
+      render();
+      if (typeof onChange === 'function') onChange(Array.from(selected));
+      return;
+    }
+    if (e.target.closest('[data-js="ms-clear-all"]')) {
+      selected.clear();
+      render();
+      if (typeof onChange === 'function') onChange(Array.from(selected));
+      return;
+    }
+    if (e.target.closest('[data-js="ms-trigger"]')) {
+      const nextOpen = !wrapEl.classList.contains('is-open');
+      qsa('.ms-wrap.is-open').forEach((other) => {
+        if (other !== wrapEl) other.classList.remove('is-open');
+      });
+      wrapEl.classList.toggle('is-open', nextOpen);
+      qs('[data-js="ms-trigger"]', wrapEl)?.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+      if (nextOpen) {
+        setTimeout(() => qs('[data-js="ms-search"]', wrapEl)?.focus(), 20);
+      }
+    }
+  });
+
+  wrapEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      wrapEl.classList.remove('is-open');
+      qs('[data-js="ms-trigger"]', wrapEl)?.setAttribute('aria-expanded', 'false');
+    } else if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-js="ms-trigger"]')) {
+      e.preventDefault();
+      e.target.click();
+    }
+  });
+
+  wrapEl.addEventListener('input', (e) => {
+    if (e.target.matches('[data-js="ms-search"]')) {
+      search = e.target.value;
+      render();
+    }
+  });
+
+  wrapEl.addEventListener('change', (e) => {
+    if (e.target.matches('[data-js="ms-check"]')) {
+      if (e.target.checked) selected.add(e.target.value);
+      else selected.delete(e.target.value);
+      render();
+      if (typeof onChange === 'function') onChange(Array.from(selected));
+    }
+  });
+
+  return {
+    getValues: () => Array.from(selected),
+  };
+}
+
+function renderSwitchRow({ name, label, sub, checked }) {
+  const isOn = Boolean(checked);
+  return `
+    <div class="setting-switch-row">
+      <div class="setting-switch-row__text">
+        <span class="setting-switch-row__title">${escapeHtml(label)}</span>
+        ${sub ? `<span class="setting-switch-row__sub">${escapeHtml(sub)}</span>` : ''}
+      </div>
+      <span class="pay-switch-wrap ${isOn ? 'is-on' : ''}">
+        <span class="pay-switch-label">${isOn ? 'Enabled' : 'Disabled'}</span>
+        <input type="checkbox" class="visually-hidden" name="${escapeHtml(name)}" ${isOn ? 'checked' : ''} data-js="switch-input">
+        <button type="button" class="pay-switch ${isOn ? 'is-on' : ''}" role="switch" aria-checked="${isOn ? 'true' : 'false'}" aria-label="${escapeHtml(label)}" data-js="switch-btn"></button>
+      </span>
+    </div>
+  `;
+}
+
+function patchSettings(partial) {
+  const merged = { ...getSettings(), ...partial };
+  saveSettings(merged);
+  return merged;
+}
+
+function renderSettingsView(root, section = 'general') {
+  const s = getSettings();
+
+  if (section === 'products') {
+    const p = s.products || {};
+    const placeholderImg = p.placeholderImage || '';
+    const whoReview = Array.isArray(p.whoCanReview) ? p.whoCanReview : ['registered', 'verified-owners'];
+    const whoRate = Array.isArray(p.whoCanRate) ? p.whoCanRate : ['verified-owners'];
+    const enableReviews = p.enableReviews !== false;
+    const enableRatings = p.enableStarRatings !== false;
+
+    root.innerHTML = `
+      <form class="settings-card-max" style="display:flex;flex-direction:column;gap:var(--space-5);" data-js="settings-products-form">
+        <!-- 1. Catalog & Placeholder Image -->
+        <section class="admin-card">
+          <div class="admin-card__head">
+            <div>
+              <h2 class="admin-card__title">Catalog &amp; placeholder image</h2>
+              <p class="admin-card__sub">Control product listing defaults, stock alerts, and fallback product imagery.</p>
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field__label" for="sp-placeholder-input">Placeholder image</label>
+            <div class="placeholder-picker">
+              <div class="placeholder-picker__thumb" data-js="sp-ph-stage">
+                ${
+                  placeholderImg
+                    ? `<img src="${escapeHtml(assetUrl(placeholderImg))}" alt="Placeholder preview">`
+                    : iconSvg('image', 'icon--lg')
+                }
+              </div>
+              <div class="placeholder-picker__controls">
+                <input id="sp-placeholder-input" class="field__input" type="text" name="placeholderImage" data-js="sp-ph-input" value="${escapeHtml(placeholderImg)}" placeholder="assets/img/products/... or https://...">
+                <div class="cat-media-slot__actions">
+                  <button type="button" class="btn btn--secondary btn--sm" data-js="sp-ph-gallery">Choose from gallery</button>
+                  <label class="btn btn--secondary btn--sm" style="cursor:pointer;">
+                    Upload
+                    <input type="file" accept="image/*" class="visually-hidden" data-js="sp-ph-upload">
+                  </label>
+                  <button type="button" class="btn btn--ghost btn--sm" data-js="sp-ph-clear" ${placeholderImg ? '' : 'hidden'}>Remove</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="editor-grid-2">
+            <div class="field">
+              <label class="field__label" for="sp-per-page">Products per page (Shop)</label>
+              <input id="sp-per-page" class="field__input" type="number" min="4" max="60" name="itemsPerPage" value="${escapeHtml(p.itemsPerPage ?? 12)}">
+            </div>
+            <div class="field">
+              <label class="field__label" for="sp-sort">Default sorting</label>
+              <select id="sp-sort" class="field__input field__select" name="defaultSort">
+                <option value="featured" ${p.defaultSort === 'featured' ? 'selected' : ''}>Featured</option>
+                <option value="newest" ${p.defaultSort === 'newest' ? 'selected' : ''}>Newest arrivals</option>
+                <option value="price-asc" ${p.defaultSort === 'price-asc' ? 'selected' : ''}>Price: Low to high</option>
+                <option value="price-desc" ${p.defaultSort === 'price-desc' ? 'selected' : ''}>Price: High to low</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field" style="max-width:260px;">
+            <label class="field__label" for="sp-low-stock">Low stock threshold</label>
+            <input id="sp-low-stock" class="field__input" type="number" min="1" max="100" name="lowStockThreshold" value="${escapeHtml(p.lowStockThreshold ?? 12)}">
+          </div>
+
+          ${renderSwitchRow({
+            name: 'hideOutOfStock',
+            label: 'Hide out-of-stock products',
+            sub: 'Temporarily hide items with zero stock across storefront listings.',
+            checked: Boolean(p.hideOutOfStock),
+          })}
+        </section>
+
+        <!-- 2. Measurements -->
+        <section class="admin-card">
+          <div class="admin-card__head">
+            <div>
+              <h2 class="admin-card__title">Measurements</h2>
+              <p class="admin-card__sub">Units used for product specifications and shipping weight calculations.</p>
+            </div>
+          </div>
+          <div class="editor-grid-2">
+            <div class="field">
+              <label class="field__label" for="sp-weight">Weight unit</label>
+              <select id="sp-weight" class="field__input field__select" name="weightUnit">
+                <option value="kg" ${p.weightUnit === 'kg' ? 'selected' : ''}>Kilograms (kg)</option>
+                <option value="g" ${(p.weightUnit || 'g') === 'g' ? 'selected' : ''}>Grams (g)</option>
+                <option value="lbs" ${p.weightUnit === 'lbs' ? 'selected' : ''}>Pounds (lbs)</option>
+                <option value="oz" ${p.weightUnit === 'oz' ? 'selected' : ''}>Ounces (oz)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="field__label" for="sp-dim">Dimensions unit</label>
+              <select id="sp-dim" class="field__input field__select" name="dimensionsUnit">
+                <option value="cm" ${(p.dimensionsUnit || 'cm') === 'cm' ? 'selected' : ''}>Centimeters (cm)</option>
+                <option value="m" ${p.dimensionsUnit === 'm' ? 'selected' : ''}>Meters (m)</option>
+                <option value="mm" ${p.dimensionsUnit === 'mm' ? 'selected' : ''}>Millimeters (mm)</option>
+                <option value="in" ${p.dimensionsUnit === 'in' ? 'selected' : ''}>Inches (in)</option>
+                <option value="yd" ${p.dimensionsUnit === 'yd' ? 'selected' : ''}>Yards (yd)</option>
+              </select>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. Reviews -->
+        <section class="admin-card">
+          <div class="admin-card__head">
+            <div>
+              <h2 class="admin-card__title">Reviews</h2>
+              <p class="admin-card__sub">Control whether shoppers can post written product reviews and who is eligible.</p>
+            </div>
+          </div>
+
+          ${renderSwitchRow({
+            name: 'enableReviews',
+            label: 'Enable product reviews',
+            sub: 'Allow customers to submit written reviews on product pages.',
+            checked: enableReviews,
+          })}
+
+          <div class="field">
+            <label class="field__label">Who can leave a review</label>
+            <div class="ms-wrap" data-js="ms-who-review"></div>
+          </div>
+
+          ${renderSwitchRow({
+            name: 'verifiedBadge',
+            label: 'Show "Verified buyer" badge',
+            sub: 'Highlight approved reviews submitted by verified customers.',
+            checked: p.verifiedBadge !== false,
+          })}
+        </section>
+
+        <!-- 4. Product Ratings -->
+        <section class="admin-card">
+          <div class="admin-card__head">
+            <div>
+              <h2 class="admin-card__title">Product ratings</h2>
+              <p class="admin-card__sub">Configure star ratings on reviews and restrict who can rate products.</p>
+            </div>
+          </div>
+
+          ${renderSwitchRow({
+            name: 'enableStarRatings',
+            label: 'Enable star rating on reviews',
+            sub: 'Display a 1–5 star rating input alongside product review forms.',
+            checked: enableRatings,
+          })}
+
+          <div class="field">
+            <label class="field__label">Who can leave a rating</label>
+            <div class="ms-wrap" data-js="ms-who-rate"></div>
+          </div>
+
+          <div class="drawer-sticky-actions">
+            <button type="submit" class="btn btn--primary">Save product settings</button>
+          </div>
+        </section>
+      </form>
+    `;
+
+    const form = qs('[data-js="settings-products-form"]', root);
+    const phInput = qs('[data-js="sp-ph-input"]', form);
+    const phStage = qs('[data-js="sp-ph-stage"]', form);
+    const phClear = qs('[data-js="sp-ph-clear"]', form);
+
+    const updatePhStage = (val) => {
+      const clean = String(val || '').trim();
+      if (phClear) phClear.hidden = !clean;
+      if (phStage) {
+        phStage.innerHTML = clean
+          ? `<img src="${escapeHtml(assetUrl(clean))}" alt="Placeholder preview" onerror="this.style.opacity='0.3'">`
+          : iconSvg('image', 'icon--lg');
+      }
+    };
+
+    phInput?.addEventListener('input', () => updatePhStage(phInput.value));
+    phClear?.addEventListener('click', () => {
+      if (phInput) phInput.value = '';
+      updatePhStage('');
+    });
+
+    qs('[data-js="sp-ph-gallery"]', form)?.addEventListener('click', () => {
+      const photos = getAllMediaItems().filter((m) => m.type === 'photo');
+      openCatalogModal({
+        title: 'Choose placeholder image',
+        subtitle: 'Select a fallback image from your Gallery.',
+        bodyHtml: photos.length
+          ? `<div class="cat-gallery-picker">
+              ${photos
+                .map(
+                  (m) => `
+                  <button type="button" class="cat-gallery-picker__item" data-js="sp-pick-ph" data-src="${escapeHtml(m.src)}" title="${escapeHtml(m.title)}">
+                    <img src="${escapeHtml(assetUrl(m.thumb || m.src))}" alt="${escapeHtml(m.title)}" loading="lazy">
+                  </button>`
+                )
+                .join('')}
+            </div>`
+          : `<p class="text-muted">No photos available in your Gallery yet.</p>`,
+        onMount: (body) => {
+          body.addEventListener('click', (ev) => {
+            const tile = ev.target.closest('[data-js="sp-pick-ph"]');
+            if (!tile) return;
+            const val = tile.dataset.src || '';
+            if (phInput) phInput.value = val;
+            updatePhStage(val);
+            closeCatalogModal();
+          });
+        },
+      });
+    });
+
+    qs('[data-js="sp-ph-upload"]', form)?.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      if (!file.type.startsWith('image/')) return showToast('Please select an image file.');
+      if (file.size > 1.5 * 1024 * 1024) return showToast('Choose an image under 1.5 MB for local storage persistence.');
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = String(reader.result || '');
+        if (phInput) phInput.value = dataUrl;
+        updatePhStage(dataUrl);
+        showToast('Placeholder image loaded.');
+      };
+      reader.readAsDataURL(file);
+    });
+
+    const msReview = initSearchableMultiSelect(qs('[data-js="ms-who-review"]', form), {
+      options: AUDIENCE_ROLE_OPTIONS,
+      initial: whoReview,
+      placeholder: 'Select who can leave a review...',
+    });
+
+    const msRate = initSearchableMultiSelect(qs('[data-js="ms-who-rate"]', form), {
+      options: AUDIENCE_ROLE_OPTIONS,
+      initial: whoRate,
+      placeholder: 'Select who can leave a rating...',
+    });
+
+    form?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const fd = new FormData(form);
+      patchSettings({
+        products: {
+          placeholderImage: String(fd.get('placeholderImage') || '').trim(),
+          itemsPerPage: Math.max(4, Number(fd.get('itemsPerPage')) || 12),
+          defaultSort: String(fd.get('defaultSort') || 'featured'),
+          lowStockThreshold: Math.max(1, Number(fd.get('lowStockThreshold')) || 12),
+          hideOutOfStock: Boolean(fd.get('hideOutOfStock')),
+          weightUnit: String(fd.get('weightUnit') || 'g'),
+          dimensionsUnit: String(fd.get('dimensionsUnit') || 'cm'),
+          enableReviews: Boolean(fd.get('enableReviews')),
+          whoCanReview: msReview.getValues(),
+          verifiedBadge: Boolean(fd.get('verifiedBadge')),
+          enableStarRatings: Boolean(fd.get('enableStarRatings')),
+          whoCanRate: msRate.getValues(),
+        },
+      });
+      showToast('Saved product settings.');
+    });
+    return;
+  }
+
+  if (section === 'shipping') {
+    const sh = s.shipping || {};
+    const configured = getConfiguredShippingMethods();
+    root.innerHTML = `
+      <div class="settings-card-max" style="display:flex;flex-direction:column;gap:var(--space-5);">
+        <div class="admin-card">
+          <div class="admin-card__head">
+            <div>
+              <h2 class="admin-card__title">Shipping methods</h2>
+              <p class="admin-card__sub">Connect delivery couriers and flat-rate options available at checkout.</p>
+            </div>
+            ${
+              configured.length
+                ? `<button type="button" class="btn btn--primary btn--sm" data-js="open-add-shipping">
+                    ${iconSvg('plus', 'icon--sm')}<span>Add shipping method</span>
+                  </button>`
+                : ''
+            }
+          </div>
+
+          ${
+            configured.length
+              ? `<div class="pay-list">
+                  ${configured
+                    .map((m) => {
+                      const isOn = m.enabled !== false;
+                      const isLive = m.config?.environment === 'live';
+                      const rateText = (Number(m.priceCents) || 0) <= 0 ? 'Free' : `$${((Number(m.priceCents) || 0) / 100).toFixed(2)}`;
+                      const subtitle = [m.config?.zone || 'Nationwide', m.eta || m.config?.eta || '', rateText].filter(Boolean).join(' · ');
+                      return `
+                        <article class="pay-item-card ${isOn ? '' : 'is-disabled'}" data-ship-card-id="${escapeHtml(m.id)}">
+                          <div class="pay-item-card__left">
+                            <span class="pay-item-card__badge" aria-hidden="true">${escapeHtml(m.badge || 'SHP')}</span>
+                            <div class="pay-item-card__meta">
+                              <div class="pay-item-card__title-row">
+                                <strong>${escapeHtml(m.label || m.name)}</strong>
+                                ${
+                                  m.requiresApi
+                                    ? `<span class="status-pill ${isLive ? 'status-pill--instock' : 'status-pill--low'}">${isLive ? 'Live' : 'Sandbox'}</span>`
+                                    : `<span class="status-pill status-pill--shipped">Manual</span>`
+                                }
+                              </div>
+                              <span class="admin-card__sub">${escapeHtml(subtitle)}</span>
+                            </div>
+                          </div>
+                          <div class="pay-item-card__actions">
+                            <span class="pay-switch-wrap ${isOn ? 'is-on' : ''}">
+                              <span class="pay-switch-label">${isOn ? 'Active' : 'Disabled'}</span>
+                              <button type="button" class="pay-switch ${isOn ? 'is-on' : ''}" role="switch" aria-checked="${isOn ? 'true' : 'false'}" aria-label="${isOn ? 'Disable' : 'Enable'} ${escapeHtml(m.label || m.name)}" data-js="toggle-shipping-method" data-id="${escapeHtml(m.id)}"></button>
+                            </span>
+                            <button type="button" class="icon-action" data-js="edit-shipping-method" data-id="${escapeHtml(m.id)}" aria-label="Configure ${escapeHtml(m.label || m.name)}">${iconSvg('edit', 'icon--sm')}</button>
+                            <button type="button" class="icon-action icon-action--danger" data-js="delete-shipping-method" data-id="${escapeHtml(m.id)}" aria-label="Remove ${escapeHtml(m.label || m.name)}">${iconSvg('trash', 'icon--sm')}</button>
+                          </div>
+                        </article>
+                      `;
+                    })
+                    .join('')}
+                </div>`
+              : `<div class="pay-empty-state">
+                  <span class="pay-empty-state__icon" aria-hidden="true">${iconSvg('package')}</span>
+                  <strong style="font-size:var(--text-lg);">No shipping methods added yet</strong>
+                  <p class="admin-card__sub" style="max-width:42ch;">Add Standard Shipping, Express, Pathao, Steadfast, RedX, or Studio Pickup to offer delivery options at checkout.</p>
+                  <button type="button" class="btn btn--primary" data-js="open-add-shipping" style="margin-block-start:var(--space-1);">
+                    ${iconSvg('plus', 'icon--sm')}<span>Add shipping method</span>
+                  </button>
+                </div>`
+          }
+        </div>
+
+        <form class="admin-card" data-js="settings-section-form" data-section="shipping">
+          <div class="admin-card__head">
+            <div>
+              <h2 class="admin-card__title">Global shipping defaults</h2>
+              <p class="admin-card__sub">Shared threshold, tracking prefix, and default country.</p>
+            </div>
+          </div>
+          <div class="editor-grid-2">
+            <div class="field">
+              <label class="field__label" for="ss-free">Free shipping threshold ($)</label>
+              <input id="ss-free" class="field__input" type="number" step="0.01" min="0" name="freeShippingDollars" value="${escapeHtml(((s.freeShippingCents ?? 7500) / 100).toFixed(2))}">
+            </div>
+            <div class="field">
+              <label class="field__label" for="ss-prefix">Tracking reference prefix</label>
+              <input id="ss-prefix" class="field__input" type="text" name="trackingPrefix" value="${escapeHtml(sh.trackingPrefix || 'WV-')}">
+            </div>
+          </div>
+          <div class="field" style="max-width:340px;">
+            <label class="field__label" for="ss-country">Default shipping country</label>
+            <input id="ss-country" class="field__input" type="text" name="defaultCountry" value="${escapeHtml(sh.defaultCountry || 'Bangladesh')}">
+          </div>
+          <div class="drawer-sticky-actions">
+            <button type="submit" class="btn btn--primary">Save defaults</button>
+          </div>
+        </form>
+      </div>
+    `;
+    return;
+  }
+
+  if (section === 'payments') {
+    const configured = getConfiguredPaymentMethods();
+    root.innerHTML = `
+      <div class="admin-card settings-card-max">
+        <div class="admin-card__head">
+          <div>
+            <h2 class="admin-card__title">Payment methods</h2>
+            <p class="admin-card__sub">Connect and manage payment gateways available at checkout.</p>
+          </div>
+          ${
+            configured.length
+              ? `<button type="button" class="btn btn--primary btn--sm" data-js="open-add-payment">
+                  ${iconSvg('plus', 'icon--sm')}<span>Add payment method</span>
+                </button>`
+              : ''
+          }
+        </div>
+
+        ${
+          configured.length
+            ? `<div class="pay-list">
+                ${configured
+                  .map((m) => {
+                    const isLive = m.account?.environment === 'live';
+                    const subtitle = m.account?.merchantAccount
+                      ? `${m.name} · ${m.account.merchantAccount}`
+                      : m.name;
+                    const isOn = m.enabled !== false;
+                    return `
+                      <article class="pay-item-card ${isOn ? '' : 'is-disabled'}" data-pay-card-id="${escapeHtml(m.id)}">
+                        <div class="pay-item-card__left">
+                          <span class="pay-item-card__badge" aria-hidden="true">${escapeHtml(m.badge || 'PAY')}</span>
+                          <div class="pay-item-card__meta">
+                            <div class="pay-item-card__title-row">
+                              <strong>${escapeHtml(m.label || m.name)}</strong>
+                              ${
+                                m.requiresApi
+                                  ? `<span class="status-pill ${isLive ? 'status-pill--instock' : 'status-pill--low'}">${isLive ? 'Live' : 'Sandbox'}</span>`
+                                  : `<span class="status-pill status-pill--shipped">Manual</span>`
+                              }
+                            </div>
+                            <span class="admin-card__sub">${escapeHtml(subtitle)}</span>
+                          </div>
+                        </div>
+                        <div class="pay-item-card__actions">
+                          <span class="pay-switch-wrap ${isOn ? 'is-on' : ''}">
+                            <span class="pay-switch-label">${isOn ? 'Active' : 'Disabled'}</span>
+                            <button type="button" class="pay-switch ${isOn ? 'is-on' : ''}" role="switch" aria-checked="${isOn ? 'true' : 'false'}" aria-label="${isOn ? 'Disable' : 'Enable'} ${escapeHtml(m.label || m.name)}" data-js="toggle-payment-method" data-id="${escapeHtml(m.id)}"></button>
+                          </span>
+                          <button type="button" class="icon-action" data-js="edit-payment-method" data-id="${escapeHtml(m.id)}" aria-label="Configure ${escapeHtml(m.label || m.name)}">${iconSvg('edit', 'icon--sm')}</button>
+                          <button type="button" class="icon-action icon-action--danger" data-js="delete-payment-method" data-id="${escapeHtml(m.id)}" aria-label="Remove ${escapeHtml(m.label || m.name)}">${iconSvg('trash', 'icon--sm')}</button>
+                        </div>
+                      </article>
+                    `;
+                  })
+                  .join('')}
+              </div>`
+            : `<div class="pay-empty-state">
+                <span class="pay-empty-state__icon" aria-hidden="true">${iconSvg('dollar')}</span>
+                <strong style="font-size:var(--text-lg);">No payment methods added yet</strong>
+                <p class="admin-card__sub" style="max-width:40ch;">Connect bKash, Nagad, SSLCommerz, Credit / Debit Card, Cash on Delivery, or Bank Transfer to start accepting payments.</p>
+                <button type="button" class="btn btn--primary" data-js="open-add-payment" style="margin-block-start:var(--space-1);">
+                  ${iconSvg('plus', 'icon--sm')}<span>Add payment method</span>
+                </button>
+              </div>`
+        }
+      </div>
+    `;
+    return;
+  }
+
+  if (section === 'accounts') {
+    const ac = s.accounts || {};
+    root.innerHTML = `
+      <form class="admin-card settings-card-max" data-js="settings-section-form" data-section="accounts">
+        <div class="admin-card__head">
+          <div>
+            <h2 class="admin-card__title">Accounts &amp; privacy</h2>
+            <p class="admin-card__sub">Manage guest checkout, registration rules, and data retention.</p>
+          </div>
+        </div>
+        <label class="checkbox">
+          <input class="checkbox__input" type="checkbox" name="guestCheckout" ${ac.guestCheckout !== false ? 'checked' : ''}>
+          <span>Allow customers to place orders without an account (Guest checkout)</span>
+        </label>
+        <label class="checkbox">
+          <input class="checkbox__input" type="checkbox" name="createAtCheckout" ${ac.createAtCheckout !== false ? 'checked' : ''}>
+          <span>Offer &ldquo;Create account&rdquo; option during guest checkout</span>
+        </label>
+        <label class="checkbox">
+          <input class="checkbox__input" type="checkbox" name="loginForReviews" ${ac.loginForReviews ? 'checked' : ''}>
+          <span>Require signed-in account to submit product reviews</span>
+        </label>
+        <div class="editor-grid-2">
+          <div class="field">
+            <label class="field__label">Privacy policy page</label>
+            <div class="ms-wrap" data-js="ss-privacy-page"></div>
+          </div>
+          <div class="field">
+            <label class="field__label" for="sa-retention">Retain inactive accounts (days)</label>
+            <input id="sa-retention" class="field__input" type="number" min="30" max="3650" name="retentionDays" value="${escapeHtml(ac.retentionDays ?? 365)}">
+          </div>
+        </div>
+        <div class="drawer-sticky-actions">
+          <button type="submit" class="btn btn--primary">Save account settings</button>
+        </div>
+      </form>
+    `;
+    initSearchableSelect(qs('[data-js="ss-privacy-page"]', root), {
+      name: 'privacyPage',
+      options: STOREFRONT_PAGE_OPTIONS,
+      value: ac.privacyPage || 'privacy.html',
+      placeholder: 'Select privacy policy page...',
+    });
+    return;
+  }
+
+  if (section === 'emails') {
+    const em = s.emails || {};
+    root.innerHTML = `
+      <form class="admin-card settings-card-max" data-js="settings-section-form" data-section="emails">
+        <div class="admin-card__head">
+          <div>
+            <h2 class="admin-card__title">Email sender &amp; notifications</h2>
+            <p class="admin-card__sub">Configure transactional email sender details and automated alerts.</p>
+          </div>
+        </div>
+        <div class="editor-grid-2">
+          <div class="field">
+            <label class="field__label" for="se-name">From name</label>
+            <input id="se-name" class="field__input" type="text" name="fromName" value="${escapeHtml(em.fromName || 'Wovenly')}">
+          </div>
+          <div class="field">
+            <label class="field__label" for="se-addr">From email</label>
+            <input id="se-addr" class="field__input" type="email" name="fromEmail" value="${escapeHtml(em.fromEmail || s.email || 'hello@wovenly.example')}">
+          </div>
+        </div>
+        <div class="field">
+          <label class="field__label" for="se-footer">Email footer text</label>
+          <textarea id="se-footer" class="field__input field__input--textarea" style="min-height:80px;" name="footerText">${escapeHtml(em.footerText || 'Wovenly — Everyday pieces, made to last.')}</textarea>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:var(--space-2);">
+          <strong style="font-size:var(--text-sm);">Automated notifications</strong>
+          <label class="checkbox"><input class="checkbox__input" type="checkbox" name="notifyNewOrder" ${em.notifyNewOrder !== false ? 'checked' : ''}><span>New order placed (Admin &amp; Customer)</span></label>
+          <label class="checkbox"><input class="checkbox__input" type="checkbox" name="notifyProcessing" ${em.notifyProcessing !== false ? 'checked' : ''}><span>Order processing confirmation</span></label>
+          <label class="checkbox"><input class="checkbox__input" type="checkbox" name="notifyShipped" ${em.notifyShipped !== false ? 'checked' : ''}><span>Order shipped with tracking link</span></label>
+          <label class="checkbox"><input class="checkbox__input" type="checkbox" name="notifyDelivered" ${em.notifyDelivered !== false ? 'checked' : ''}><span>Order delivered follow-up</span></label>
+          <label class="checkbox"><input class="checkbox__input" type="checkbox" name="notifyLowStock" ${em.notifyLowStock !== false ? 'checked' : ''}><span>Low stock alert (Admin)</span></label>
+        </div>
+        <div class="drawer-sticky-actions">
+          <button type="submit" class="btn btn--primary">Save email settings</button>
+        </div>
+      </form>
+    `;
+    return;
+  }
+
+  if (section === 'integration') {
+    const ig = s.integration || {};
+    root.innerHTML = `
+      <form class="admin-card settings-card-max" data-js="settings-section-form" data-section="integration">
+        <div class="admin-card__head">
+          <div>
+            <h2 class="admin-card__title">Analytics &amp; integrations</h2>
+            <p class="admin-card__sub">Connect third-party tracking, messaging widgets, and webhooks.</p>
+          </div>
+        </div>
+        <div class="editor-grid-2">
+          <div class="field">
+            <label class="field__label" for="si-ga">Google Analytics (GA4) ID</label>
+            <input id="si-ga" class="field__input" type="text" name="gaId" value="${escapeHtml(ig.gaId || '')}" placeholder="G-XXXXXXXXXX">
+          </div>
+          <div class="field">
+            <label class="field__label" for="si-pixel">Meta / Facebook Pixel ID</label>
+            <input id="si-pixel" class="field__input" type="text" name="metaPixelId" value="${escapeHtml(ig.metaPixelId || '')}" placeholder="e.g. 123456789012345">
+          </div>
+        </div>
+        <div class="editor-grid-2">
+          <div class="field">
+            <label class="field__label" for="si-wa">WhatsApp Business number</label>
+            <input id="si-wa" class="field__input" type="text" name="whatsappNumber" value="${escapeHtml(ig.whatsappNumber || '')}" placeholder="+880 17XX-XXXXXX">
+          </div>
+          <div class="field">
+            <label class="field__label" for="si-webhook">Order webhook URL</label>
+            <input id="si-webhook" class="field__input" type="url" name="webhookUrl" value="${escapeHtml(ig.webhookUrl || '')}" placeholder="https://example.com/webhooks/orders">
+          </div>
+        </div>
+        <label class="checkbox">
+          <input class="checkbox__input" type="checkbox" name="enableApi" ${ig.enableApi ? 'checked' : ''}>
+          <span>Enable REST API access (connect external ERP / courier apps)</span>
+        </label>
+        <div class="drawer-sticky-actions">
+          <button type="submit" class="btn btn--primary">Save integrations</button>
+        </div>
+      </form>
+    `;
+    return;
+  }
+
+  if (section === 'visibility') {
+    const vis = s.visibility || {};
+    const mode = vis.mode || 'live';
+    root.innerHTML = `
+      <form class="admin-card settings-card-max" data-js="settings-section-form" data-section="visibility">
+        <div class="admin-card__head">
+          <div>
+            <h2 class="admin-card__title">Storefront visibility</h2>
+            <p class="admin-card__sub">Control whether shoppers and search engines can access your store.</p>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:var(--space-2);">
+          <label class="seo-vis-card ${mode === 'live' ? 'is-selected' : ''}">
+            <input type="radio" name="mode" value="live" ${mode === 'live' ? 'checked' : ''}>
+            <span>
+              <span class="seo-vis-card__title">Live</span>
+              <span class="seo-vis-card__sub">Your store is open and visible to all visitors.</span>
+            </span>
+          </label>
+          <label class="seo-vis-card ${mode === 'coming-soon' ? 'is-selected' : ''}">
+            <input type="radio" name="mode" value="coming-soon" ${mode === 'coming-soon' ? 'checked' : ''}>
+            <span>
+              <span class="seo-vis-card__title">Coming soon / Maintenance</span>
+              <span class="seo-vis-card__sub">Show a launch notice while updating collections.</span>
+            </span>
+          </label>
+          <label class="seo-vis-card ${mode === 'password' ? 'is-selected' : ''}">
+            <input type="radio" name="mode" value="password" ${mode === 'password' ? 'checked' : ''}>
+            <span>
+              <span class="seo-vis-card__title">Password protected</span>
+              <span class="seo-vis-card__sub">Restrict storefront preview to visitors with a passcode.</span>
+            </span>
+          </label>
+        </div>
+        <div class="field">
+          <label class="field__label" for="sv-msg">Coming soon message</label>
+          <input id="sv-msg" class="field__input" type="text" name="noticeMessage" value="${escapeHtml(vis.noticeMessage || 'We are preparing a fresh seasonal drop. Check back soon!')}">
+        </div>
+        <div class="field">
+          <label class="field__label" for="sv-pass">Preview password (optional)</label>
+          <input id="sv-pass" class="field__input" type="text" name="previewPassword" value="${escapeHtml(vis.previewPassword || '')}" placeholder="Set passcode for private review">
+        </div>
+        <label class="checkbox">
+          <input class="checkbox__input" type="checkbox" name="allowIndexing" ${vis.allowIndexing !== false ? 'checked' : ''}>
+          <span>Allow search engines (Google, Bing) to index storefront pages</span>
+        </label>
+        <div class="drawer-sticky-actions">
+          <button type="submit" class="btn btn--primary">Save visibility</button>
+        </div>
+      </form>
+    `;
+    return;
+  }
+
+  if (section === 'advanced') {
+    const ad = s.advanced || {};
+    root.innerHTML = `
+      <div class="settings-card-max" style="display:flex;flex-direction:column;gap:var(--space-5);">
+        <form class="admin-card" data-js="settings-section-form" data-section="advanced">
+          <div class="admin-card__head">
+            <div>
+              <h2 class="admin-card__title">Page endpoints</h2>
+              <p class="admin-card__sub">Configure core storefront route targets for links and redirects.</p>
+            </div>
+          </div>
+          <div class="editor-grid-2">
+            <div class="field">
+              <label class="field__label">Cart / Bag page</label>
+              <div class="ms-wrap" data-js="ss-cart-page"></div>
+            </div>
+            <div class="field">
+              <label class="field__label">Checkout page</label>
+              <div class="ms-wrap" data-js="ss-checkout-page"></div>
+            </div>
+          </div>
+          <div class="editor-grid-2">
+            <div class="field">
+              <label class="field__label">Order tracking page</label>
+              <div class="ms-wrap" data-js="ss-track-page"></div>
+            </div>
+            <div class="field">
+              <label class="field__label">Terms page</label>
+              <div class="ms-wrap" data-js="ss-terms-page"></div>
+            </div>
+          </div>
+          <div class="drawer-sticky-actions">
+            <button type="submit" class="btn btn--primary">Save endpoints</button>
+          </div>
+        </form>
+
+        <section class="admin-card">
+          <div class="admin-card__head">
+            <div>
+              <h2 class="admin-card__title">Backup &amp; export</h2>
+              <p class="admin-card__sub">Download a full JSON snapshot of products, categories, brands, tags, orders, and settings.</p>
+            </div>
+            <button type="button" class="btn btn--secondary btn--sm" data-js="export-products">${iconSvg('download', 'icon--sm')}<span>Export catalog JSON</span></button>
+          </div>
+        </section>
+
+        <section class="admin-card danger-zone">
+          <div class="admin-card__head">
+            <div>
+              <h2 class="admin-card__title">Reset demo data</h2>
+              <p class="admin-card__sub">Restore factory catalog products, categories, brands, gallery, promo codes, orders, and all settings.</p>
+            </div>
+            <button type="button" class="btn btn--secondary btn--sm gallery-bulk-delete" data-js="reset-all-admin">Reset to defaults</button>
+          </div>
+        </section>
+      </div>
+    `;
+    initSearchableSelect(qs('[data-js="ss-cart-page"]', root), { name: 'cartPage', options: STOREFRONT_PAGE_OPTIONS, value: ad.cartPage || 'cart.html' });
+    initSearchableSelect(qs('[data-js="ss-checkout-page"]', root), { name: 'checkoutPage', options: STOREFRONT_PAGE_OPTIONS, value: ad.checkoutPage || 'checkout.html' });
+    initSearchableSelect(qs('[data-js="ss-track-page"]', root), { name: 'trackPage', options: STOREFRONT_PAGE_OPTIONS, value: ad.trackPage || 'track-order.html' });
+    initSearchableSelect(qs('[data-js="ss-terms-page"]', root), { name: 'termsPage', options: STOREFRONT_PAGE_OPTIONS, value: ad.termsPage || 'terms.html' });
+    return;
+  }
+
+  // Default: General settings
+  root.innerHTML = `
+    <div class="settings-card-max" style="display:flex;flex-direction:column;gap:var(--space-5);">
+      <form class="admin-card" data-js="settings-form">
+        <div class="admin-card__head">
+          <div>
+            <h2 class="admin-card__title">General store settings</h2>
+            <p class="admin-card__sub">Changes persist locally and update the live storefront header, footer, cart, and checkout.</p>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="set-announcement">Announcement bar message</label>
+          <input id="set-announcement" class="field__input" type="text" name="announcementMessage" value="${escapeHtml(s.announcementMessage)}" required>
+        </div>
+
+        <div class="editor-grid-2">
+          <div class="field">
+            <label class="field__label" for="set-freeship">Free shipping threshold ($)</label>
+            <input id="set-freeship" class="field__input" type="number" step="0.01" min="0" name="freeShippingDollars" value="${escapeHtml((s.freeShippingCents / 100).toFixed(2))}" required>
+          </div>
+          <div class="field">
+            <label class="field__label" for="set-tax">Tax rate (%)</label>
+            <input id="set-tax" class="field__input" type="number" step="0.1" min="0" max="50" name="taxPercent" value="${escapeHtml(((s.taxRate ?? 0.08) * 100).toFixed(1))}" required>
+          </div>
+        </div>
+
+        <div class="editor-grid-2">
+          <div class="field">
+            <label class="field__label" for="set-email">Support email</label>
+            <input id="set-email" class="field__input" type="email" name="email" value="${escapeHtml(s.email)}" required>
+          </div>
+          <div class="field">
+            <label class="field__label" for="set-phone">Support phone</label>
+            <input id="set-phone" class="field__input" type="text" name="phone" value="${escapeHtml(s.phone)}" required>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="set-address">Studio address</label>
+          <input id="set-address" class="field__input" type="text" name="address" value="${escapeHtml(s.address)}" required>
+        </div>
+
+        <label class="checkbox">
+          <input class="checkbox__input" type="checkbox" name="autoOpenBag" ${s.autoOpenBag ? 'checked' : ''}>
+          <span>Automatically open mini-bag drawer when adding an item</span>
+        </label>
+
+        <div class="drawer-sticky-actions">
+          <button type="submit" class="btn btn--primary">Save settings</button>
+        </div>
+      </form>
+    </div>
+  `;
+}
+
+function renderCreateOrderView(root) {
+  const products = getProductsList();
+  if (!products.length) {
+    root.innerHTML = `<div class="admin-card"><p class="text-muted">Add at least one product before creating an order.</p><a class="btn btn--primary btn--sm" href="products.html">Go to products</a></div>`;
+    return;
+  }
+
+  let lines = [];
+  let shippingMethod = 'standard';
+  let appliedPromo = '';
+  const defaultOrderId = generateOrderNumber();
+  const defaultOrderTime = toLocalDateTimeInput();
+
+  const getProd = (id) => products.find((p) => p.id === id) || products[0];
+
+  const computeTotals = () => {
+    const subtotal = lines.reduce((sum, ln) => sum + getProd(ln.productId).price * Math.max(1, ln.qty), 0);
+    const promos = getPromosMap();
+    const rule = appliedPromo ? promos[appliedPromo] || PROMO_CODES[appliedPromo] : null;
+    let discount = 0;
+    if (rule && rule.active !== false && subtotal > 0) {
+      discount = rule.type === 'percent' ? Math.round(subtotal * (rule.value / 100)) : rule.value;
+    }
+    const discounted = Math.max(0, subtotal - discount);
+    const shipObj = SHIPPING_METHODS.find((m) => m.id === shippingMethod) || SHIPPING_METHODS[0];
+    const shipping =
+      discounted > 0 ? (shipObj.freeOverThreshold && discounted >= FREE_SHIPPING_CENTS ? 0 : shipObj.priceCents) : 0;
+    const tax = Math.round(discounted * TAX_RATE);
+    return { subtotal, discount, shipping, tax, total: discounted + shipping + tax };
+  };
+
+  const renderLineRows = () => {
+    if (!lines.length) {
+      return `
+        <div class="order-items-empty">
+          <p>No items added yet. Search by product name or SKU to add items to this order.</p>
+          <button type="button" class="btn btn--secondary btn--sm" data-js="co-add-item">
+            ${iconSvg('search', 'icon--sm')}<span>Search &amp; add product</span>
+          </button>
+        </div>
+      `;
+    }
+
+    return lines
+      .map((ln) => {
+        const p = getProd(ln.productId);
+        const lineTotal = p.price * Math.max(1, ln.qty);
+        return `
+          <div class="order-builder-item" data-line-uid="${escapeHtml(ln.uid)}">
+            <div class="order-builder-item__product">
+              <img class="order-builder-item__thumb" src="${ROOT_BASE}assets/img/products/${escapeHtml(p.images[0] || ALL_IMAGE_STEMS[0])}-480.webp" alt="" width="48" height="60">
+              <div class="order-builder-item__info">
+                <p class="order-builder-item__name">${escapeHtml(p.name)}</p>
+                <p class="order-builder-item__sku">SKU: ${escapeHtml(p.id)}</p>
+              </div>
+            </div>
+            <div class="field">
+              <label class="field__label">Color</label>
+              <select class="admin-select" data-co-color aria-label="Color for ${escapeHtml(p.name)}">
+                ${p.colors.map((c) => `<option value="${escapeHtml(c.key)}" ${c.key === ln.color ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="field">
+              <label class="field__label">Size</label>
+              <select class="admin-select" data-co-size aria-label="Size for ${escapeHtml(p.name)}">
+                ${p.sizes.map((s) => `<option value="${escapeHtml(s)}" ${s === ln.size ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="field">
+              <label class="field__label">Qty</label>
+              <input class="admin-input" type="number" min="1" max="20" value="${ln.qty}" data-co-qty aria-label="Quantity for ${escapeHtml(p.name)}">
+            </div>
+            <button type="button" class="icon-action icon-action--danger" data-co-remove aria-label="Remove ${escapeHtml(p.name)}">
+              ${iconSvg('trash', 'icon--sm')}
+            </button>
+            <div class="order-builder-item__meta">
+              <span>Unit: ${escapeHtml(formatPrice(p.price))}</span>
+              <span>Line total: <strong>${escapeHtml(formatPrice(lineTotal))}</strong></span>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  };
+
+  let coSummaryTimer = null;
+
+  const renderCoTotalsMarkup = (totals, itemCount, { loading = false } = {}) => {
+    const skelSm = '<span class="skeleton skeleton--price" aria-hidden="true"></span>';
+    const skelLg = '<span class="skeleton skeleton--price skeleton--price-lg" aria-hidden="true"></span>';
+    return `
+      <div class="summary-card__row">
+        <span class="text-muted">Subtotal (${itemCount} ${itemCount === 1 ? 'item' : 'items'})</span>
+        <span class="summary-card__value">${loading ? skelSm : escapeHtml(formatPrice(totals.subtotal))}</span>
+      </div>
+      ${
+        totals.discount > 0
+          ? `<div class="summary-card__row">
+              <span class="text-muted">Discount (${escapeHtml(appliedPromo)})</span>
+              <span class="summary-card__value">${loading ? skelSm : `&minus;${escapeHtml(formatPrice(totals.discount))}`}</span>
+            </div>`
+          : ''
+      }
+      <div class="summary-card__row">
+        <span class="text-muted">Shipping</span>
+        <span class="summary-card__value">${loading ? skelSm : totals.shipping === 0 ? 'Free' : escapeHtml(formatPrice(totals.shipping))}</span>
+      </div>
+      <div class="summary-card__row">
+        <span class="text-muted">Tax</span>
+        <span class="summary-card__value">${loading ? skelSm : escapeHtml(formatPrice(totals.tax))}</span>
+      </div>
+      <div class="summary-card__row summary-card__row--total">
+        <span>Total</span>
+        <span class="summary-card__value">${loading ? skelLg : escapeHtml(formatPrice(totals.total))}</span>
+      </div>
+    `;
+  };
+
+  const updateSummary = ({ animate = false } = {}) => {
+    const card = qs('[data-js="co-summary-card"]', root);
+    const wrap = qs('[data-js="co-summary-rows"]', root);
+    const submitBtn = qs('[data-js="co-submit-btn"]', root);
+    if (!wrap) return;
+
+    const totals = computeTotals();
+    const itemCount = lines.reduce((s, l) => s + l.qty, 0);
+    clearTimeout(coSummaryTimer);
+
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!animate || reduced) {
+      card?.classList.remove('is-updating');
+      card?.removeAttribute('aria-busy');
+      if (submitBtn) submitBtn.disabled = false;
+      wrap.innerHTML = renderCoTotalsMarkup(totals, itemCount);
+      return;
+    }
+
+    card?.classList.add('is-updating');
+    card?.setAttribute('aria-busy', 'true');
+    if (submitBtn) submitBtn.disabled = true;
+    wrap.innerHTML = renderCoTotalsMarkup(totals, itemCount, { loading: true });
+
+    coSummaryTimer = setTimeout(() => {
+      const fresh = computeTotals();
+      const freshCount = lines.reduce((s, l) => s + l.qty, 0);
+      card?.classList.remove('is-updating');
+      card?.removeAttribute('aria-busy');
+      if (submitBtn) submitBtn.disabled = false;
+      wrap.innerHTML = renderCoTotalsMarkup(fresh, freshCount);
+    }, 420);
+  };
+
+  root.innerHTML = `
+    <form class="create-order-layout" data-js="create-order-form">
+      <div style="display:flex;flex-direction:column;gap:var(--space-5);min-width:0;">
+        <!-- 1. Customer & Shipping Address -->
+        <section class="admin-card">
+          <div class="admin-card__head">
+            <div>
+              <h2 class="admin-card__title">1. Customer &amp; shipping address</h2>
+              <p class="admin-card__sub">Choose a guest shopper or look up a registered customer to auto-fill their details</p>
+            </div>
+            <div class="segmented" role="group" aria-label="Customer type">
+              <button type="button" class="segmented__btn is-active" data-js="co-cust-mode" data-mode="guest">Guest</button>
+              <button type="button" class="segmented__btn" data-js="co-cust-mode" data-mode="registered">Registered customer</button>
+            </div>
+          </div>
+
+          <div class="customer-lookup-wrap" data-js="co-cust-lookup" hidden>
+            <div class="item-picker-search">
+              <svg class="icon icon--sm item-picker-search__icon" aria-hidden="true"><use href="${ROOT_BASE}assets/icons/sprite.svg#search"/></svg>
+              <input type="search" class="field__input item-picker-search__input" data-js="co-cust-search" placeholder="Search registered customer by name, email, or phone..." autocomplete="off" aria-label="Search registered customer">
+              <span class="item-picker-search__spinner" data-js="co-cust-spinner" aria-hidden="true" hidden></span>
+            </div>
+            <ul class="customer-lookup-results" data-js="co-cust-results"></ul>
+          </div>
+
+          <div class="customer-selected-card" data-js="co-cust-selected" hidden></div>
+
+          <div class="editor-grid-3">
+            <div class="field">
+              <label class="field__label" for="co-name">Full name</label>
+              <input id="co-name" class="field__input" type="text" name="name" required placeholder="Nadia Rahman">
+            </div>
+            <div class="field">
+              <label class="field__label" for="co-email">Email</label>
+              <input id="co-email" class="field__input" type="email" name="email" required placeholder="customer@example.com">
+            </div>
+            <div class="field">
+              <label class="field__label" for="co-phone">Phone</label>
+              <input id="co-phone" class="field__input" type="tel" name="phone" required placeholder="+880 17XX-XXXXXX">
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field__label" for="co-street">Street address / House &amp; Road</label>
+            <input id="co-street" class="field__input" type="text" name="street" required placeholder="House 14, Road 9/A">
+          </div>
+
+          <div class="editor-grid-2">
+            <div class="field">
+              <label class="field__label" for="co-country">Country</label>
+              <select id="co-country" class="field__input field__select" name="country" required></select>
+            </div>
+            <div class="field" data-js="co-division-wrap">
+              <label class="field__label" for="co-division">Division</label>
+              <select id="co-division" class="field__input field__select" name="division" required></select>
+            </div>
+          </div>
+
+          <div class="co-address-group" data-js="co-bd-fields">
+            <div class="editor-grid-2">
+              <div class="field">
+                <label class="field__label" for="co-district">District</label>
+                <select id="co-district" class="field__input field__select" name="area" required></select>
+              </div>
+              <div class="field">
+                <label class="field__label" for="co-city">City / Area (Upazila / Thana)</label>
+                <select id="co-city" class="field__input field__select" name="city" required></select>
+              </div>
+            </div>
+            <div class="field">
+              <label class="field__label" for="co-postal">Postal code</label>
+              <select id="co-postal" class="field__input field__select" name="postal" required></select>
+            </div>
+          </div>
+
+          <div class="co-address-group" data-js="co-intl-fields" hidden>
+            <div class="editor-grid-2">
+              <div class="field">
+                <label class="field__label" for="co-intl-city">City</label>
+                <input id="co-intl-city" class="field__input" type="text" name="city" disabled required>
+              </div>
+              <div class="field">
+                <label class="field__label" for="co-intl-area">State / Province</label>
+                <input id="co-intl-area" class="field__input" type="text" name="area" disabled required>
+              </div>
+            </div>
+            <div class="field">
+              <label class="field__label" for="co-intl-postal">Postal code</label>
+              <input id="co-intl-postal" class="field__input" type="text" name="postal" disabled required>
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field__label" for="co-note">Order note (optional)</label>
+            <textarea id="co-note" class="field__input field__input--textarea" style="min-height:80px;" name="note" maxlength="250" placeholder="Delivery instructions, landmark, or gift note..."></textarea>
+          </div>
+        </section>
+
+        <!-- 2. Items -->
+        <section class="admin-card">
+          <div class="admin-card__head">
+            <div>
+              <h2 class="admin-card__title">2. Order items</h2>
+              <p class="admin-card__sub">Select products, variants, and quantities for this order</p>
+            </div>
+            <button type="button" class="btn btn--secondary btn--sm" data-js="co-add-item">
+              ${iconSvg('plus', 'icon--sm')}<span>Add item</span>
+            </button>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:var(--space-3);" data-js="co-items-wrap">
+            ${renderLineRows()}
+          </div>
+        </section>
+
+        <!-- 3. Order Info, Fulfillment & Payment -->
+        <section class="admin-card">
+          <div class="admin-card__head">
+            <div>
+              <h2 class="admin-card__title">3. Order details, shipping &amp; payment</h2>
+              <p class="admin-card__sub">Customize order number, timestamp, channel, courier tracking, and payment status</p>
+            </div>
+          </div>
+
+          <div class="editor-grid-3">
+            <div class="field">
+              <label class="field__label" for="co-order-id">Order number</label>
+              <div class="locked-field">
+                <input id="co-order-id" class="field__input locked-field__input" type="text" name="orderId" value="${escapeHtml(defaultOrderId)}" readonly aria-readonly="true">
+                <span class="locked-field__icon" aria-hidden="true">${iconSvg('lock', 'icon--sm')}</span>
+              </div>
+            </div>
+            <div class="field">
+              <label class="field__label" for="co-order-time">Order date &amp; time</label>
+              <input id="co-order-time" class="field__input" type="datetime-local" name="orderTime" value="${escapeHtml(defaultOrderTime)}" required>
+            </div>
+            <div class="field">
+              <label class="field__label" for="co-channel">Order source</label>
+              <select id="co-channel" class="field__input field__select" name="channel">
+                <option value="Phone">Phone</option>
+                <option value="WhatsApp">WhatsApp</option>
+                <option value="Facebook / Messenger">Facebook / Messenger</option>
+                <option value="Instagram">Instagram</option>
+                <option value="Walk-in studio">Walk-in studio</option>
+                <option value="Website">Website</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="editor-grid-3">
+            <div class="field">
+              <label class="field__label" for="co-shipping">Shipping method</label>
+              <select id="co-shipping" class="field__input field__select" name="shippingMethod">
+                ${SHIPPING_METHODS.map((m) => `<option value="${m.id}">${escapeHtml(m.label)} (${m.priceCents ? formatPrice(m.priceCents) : 'Free'})</option>`).join('')}
+              </select>
+            </div>
+            <div class="field">
+              <label class="field__label" for="co-payment">Payment method</label>
+              <select id="co-payment" class="field__input field__select" name="payment">
+                <option value="cod">Cash on delivery</option>
+                <option value="card">Credit or debit card</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="field__label" for="co-pay-status">Payment status</label>
+              <select id="co-pay-status" class="field__input field__select" name="paymentStatus">
+                <option value="unpaid">Unpaid</option>
+                <option value="paid">Paid</option>
+                <option value="partial">Partial</option>
+                <option value="refunded">Refunded</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="editor-grid-2">
+            <div class="field">
+              <label class="field__label" for="co-status">Fulfillment status</label>
+              <select id="co-status" class="field__input field__select" name="status">
+                ${ORDER_STATUSES.map((st) => `<option value="${st}">${st.charAt(0).toUpperCase() + st.slice(1)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="field">
+              <label class="field__label" for="co-tracking">Courier / tracking ref (optional)</label>
+              <input id="co-tracking" class="field__input" type="text" name="trackingRef" placeholder="e.g. STDF-88412 or Pathao ID">
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Sticky Summary -->
+      <aside class="create-order-summary-wrap" aria-label="Order summary">
+        <div class="admin-card summary-card" data-js="co-summary-card">
+          <div class="admin-card__head">
+            <div>
+              <h2 class="admin-card__title">Order summary</h2>
+              <p class="admin-card__sub" style="font-variant-numeric:tabular-nums;" data-js="co-summary-meta">${escapeHtml(defaultOrderId)} &middot; ${escapeHtml(formatDateTime(new Date().toISOString()))}</p>
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field__label" for="co-promo">Promo code (optional)</label>
+            <div class="promo-inline">
+              <input id="co-promo" class="field__input" type="text" placeholder="e.g. WELCOME10" style="text-transform:uppercase;">
+              <button type="button" class="btn btn--secondary btn--sm" data-js="co-apply-promo">Apply</button>
+            </div>
+            <p class="admin-card__sub" data-js="co-promo-msg" aria-live="polite"></p>
+          </div>
+
+          <div class="summary-card__rows" data-js="co-summary-rows" aria-live="polite"></div>
+
+          <button type="submit" class="btn btn--primary btn--lg btn--full" data-js="co-submit-btn">Create order</button>
+          <a class="btn btn--secondary btn--full" href="orders.html">Cancel</a>
+        </div>
+      </aside>
+    </form>
+  `;
+
+  updateSummary();
+
+  const applyAddressSelector = (initial = { country: 'Bangladesh' }) => {
+    initBangladeshAddressSelector({
+      countryEl: qs('#co-country', root),
+      divisionWrap: qs('[data-js="co-division-wrap"]', root),
+      divisionEl: qs('#co-division', root),
+      districtEl: qs('#co-district', root),
+      cityEl: qs('#co-city', root),
+      postalEl: qs('#co-postal', root),
+      intlCityEl: qs('#co-intl-city', root),
+      intlDistrictEl: qs('#co-intl-area', root),
+      intlPostalEl: qs('#co-intl-postal', root),
+      bdFieldsWrap: qs('[data-js="co-bd-fields"]', root),
+      intlFieldsWrap: qs('[data-js="co-intl-fields"]', root),
+      initial,
+    });
+  };
+
+  applyAddressSelector({ country: 'Bangladesh' });
+
+  // Guest / Registered customer toggle & AJAX lookup
+  const allCustomers = getCustomersList().filter((c) => c.email && c.email !== '—');
+  let customerMode = 'guest';
+  let selectedRegistered = null;
+  let custSearchTimer = null;
+
+  const lookupWrap = qs('[data-js="co-cust-lookup"]', root);
+  const custSearchInput = qs('[data-js="co-cust-search"]', root);
+  const custSpinner = qs('[data-js="co-cust-spinner"]', root);
+  const custResults = qs('[data-js="co-cust-results"]', root);
+  const custSelectedCard = qs('[data-js="co-cust-selected"]', root);
+
+  const renderCustomerResults = (term = '') => {
+    if (!custResults) return;
+    const q = term.trim().toLowerCase();
+    const matches = q
+      ? allCustomers.filter(
+          (c) =>
+            c.name.toLowerCase().includes(q) ||
+            c.email.toLowerCase().includes(q) ||
+            c.phone.toLowerCase().includes(q)
+        )
+      : allCustomers.slice(0, 6);
+
+    if (!matches.length) {
+      custResults.innerHTML = `<li class="admin-card__sub" style="padding:var(--space-2);">No registered customer found for "${escapeHtml(term.trim())}".</li>`;
+      return;
+    }
+
+    custResults.innerHTML = matches
+      .map(
+        (c) => `
+          <li>
+            <button type="button" class="customer-lookup-item" data-js="co-pick-customer" data-email="${escapeHtml(c.email)}">
+              <div class="customer-lookup-item__main">
+                <p class="customer-lookup-item__name">${escapeHtml(c.name)}</p>
+                <p class="customer-lookup-item__meta">${escapeHtml(c.email)} &middot; ${escapeHtml(c.phone !== '—' ? c.phone : c.location)}</p>
+              </div>
+              <span class="status-pill status-pill--active">${c.orders.length} order${c.orders.length === 1 ? '' : 's'}</span>
+            </button>
+          </li>
+        `
+      )
+      .join('');
+  };
+
+  const setCustomerMode = (mode) => {
+    customerMode = mode;
+    qsa('[data-js="co-cust-mode"]', root).forEach((b) => b.classList.toggle('is-active', b.dataset.mode === mode));
+    if (mode === 'registered') {
+      if (lookupWrap) lookupWrap.hidden = Boolean(selectedRegistered);
+      if (custSelectedCard) custSelectedCard.hidden = !selectedRegistered;
+      if (!selectedRegistered) {
+        renderCustomerResults(custSearchInput?.value || '');
+        requestAnimationFrame(() => custSearchInput?.focus());
+      }
+    } else {
+      selectedRegistered = null;
+      if (lookupWrap) lookupWrap.hidden = true;
+      if (custSelectedCard) custSelectedCard.hidden = true;
+    }
+  };
+
+  const selectRegisteredCustomer = (c) => {
+    selectedRegistered = c;
+    const addr = c.savedAddress || {};
+    const nameEl = qs('#co-name', root);
+    const emailEl = qs('#co-email', root);
+    const phoneEl = qs('#co-phone', root);
+    const streetEl = qs('#co-street', root);
+    if (nameEl) nameEl.value = c.name || '';
+    if (emailEl) emailEl.value = c.email !== '—' ? c.email : '';
+    if (phoneEl) phoneEl.value = c.phone !== '—' ? c.phone : '';
+    if (streetEl) streetEl.value = addr.line1 || '';
+
+    const country = addr.country || 'Bangladesh';
+    const intlCity = qs('#co-intl-city', root);
+    const intlArea = qs('#co-intl-area', root);
+    const intlPostal = qs('#co-intl-postal', root);
+    if (country !== 'Bangladesh') {
+      if (intlCity) intlCity.value = addr.city || '';
+      if (intlArea) intlArea.value = addr.area || '';
+      if (intlPostal) intlPostal.value = addr.postal || '';
+    }
+    applyAddressSelector({
+      country,
+      division: addr.division || '',
+      area: addr.area || '',
+      city: addr.city || '',
+      postal: addr.postal || '',
+    });
+
+    if (custSelectedCard) {
+      custSelectedCard.innerHTML = `
+        <div class="customer-selected-card__info">
+          <div class="customer-selected-card__head">
+            <span class="status-pill status-pill--active">Registered customer</span>
+            <strong>${escapeHtml(c.name)}</strong>
+          </div>
+          <span>${escapeHtml(c.email)} &middot; ${c.orders.length} order${c.orders.length === 1 ? '' : 's'} &middot; ${escapeHtml(formatPrice(c.totalSpent))} spent</span>
+        </div>
+        <button type="button" class="btn btn--secondary btn--sm" data-js="co-change-customer">Change</button>
+      `;
+      custSelectedCard.hidden = false;
+    }
+    if (lookupWrap) lookupWrap.hidden = true;
+    showToast(`Loaded "${c.name}" and auto-filled saved address.`);
+  };
+
+  root.addEventListener('click', (e) => {
+    const modeBtn = e.target.closest('[data-js="co-cust-mode"]');
+    if (modeBtn) {
+      setCustomerMode(modeBtn.dataset.mode);
+      return;
+    }
+    const pickCust = e.target.closest('[data-js="co-pick-customer"]');
+    if (pickCust) {
+      const match = allCustomers.find((c) => c.email === pickCust.dataset.email);
+      if (match) selectRegisteredCustomer(match);
+      return;
+    }
+    if (e.target.closest('[data-js="co-change-customer"]')) {
+      selectedRegistered = null;
+      if (custSelectedCard) custSelectedCard.hidden = true;
+      if (lookupWrap) lookupWrap.hidden = false;
+      renderCustomerResults(custSearchInput?.value || '');
+      requestAnimationFrame(() => custSearchInput?.focus());
+    }
+  });
+
+  if (custSearchInput) {
+    custSearchInput.addEventListener('input', (e) => {
+      const val = e.target.value;
+      clearTimeout(custSearchTimer);
+      if (custSpinner) custSpinner.hidden = false;
+      custSearchTimer = setTimeout(() => {
+        renderCustomerResults(val);
+        if (custSpinner) custSpinner.hidden = true;
+      }, 180);
+    });
+  }
+
+  const itemsWrap = qs('[data-js="co-items-wrap"]', root);
+
+  const refreshItems = () => {
+    if (itemsWrap) itemsWrap.innerHTML = renderLineRows();
+    updateSummary({ animate: true });
+  };
+
+  const pickerModal = qs('[data-js="item-picker-modal"]');
+  const pickerInput = qs('[data-js="item-picker-input"]');
+  const pickerResults = qs('[data-js="item-picker-results"]');
+  const pickerCount = qs('[data-js="item-picker-count"]');
+  const pickerSpinner = qs('[data-js="item-picker-spinner"]');
+  let searchTimer = null;
+
+  const renderPickerResults = (term = '') => {
+    if (!pickerResults) return;
+    const clean = term.trim().toLowerCase();
+    const matches = clean
+      ? products.filter(
+          (p) =>
+            p.name.toLowerCase().includes(clean) ||
+            p.id.toLowerCase().includes(clean) ||
+            p.category.toLowerCase().includes(clean)
+        )
+      : products.slice(0, 12);
+
+    if (pickerCount) {
+      pickerCount.textContent = clean
+        ? `${matches.length} ${matches.length === 1 ? 'product' : 'products'} found for "${term.trim()}"`
+        : `Showing ${matches.length} of ${products.length} catalog products`;
+    }
+
+    if (!matches.length) {
+      pickerResults.innerHTML = `<li class="item-picker-empty">No products match "${escapeHtml(term.trim())}". Try a different name or SKU.</li>`;
+      return;
+    }
+
+    pickerResults.innerHTML = matches
+      .map(
+        (p) => `
+          <li class="item-picker-row">
+            <img class="item-picker-row__thumb" src="${ROOT_BASE}assets/img/products/${escapeHtml(p.images[0] || ALL_IMAGE_STEMS[0])}-480.webp" alt="" width="48" height="60" loading="lazy">
+            <div class="item-picker-row__info">
+              <p class="item-picker-row__title">${escapeHtml(p.name)}</p>
+              <p class="item-picker-row__meta">SKU: ${escapeHtml(p.id)} &middot; <strong>${escapeHtml(formatPrice(p.price))}</strong></p>
+            </div>
+            <button type="button" class="btn btn--secondary btn--sm" data-js="picker-add-product" data-product-id="${escapeHtml(p.id)}">
+              ${iconSvg('plus', 'icon--sm')}<span>Add</span>
+            </button>
+          </li>
+        `
+      )
+      .join('');
+  };
+
+  const openItemPicker = () => {
+    if (!pickerModal) return;
+    if (pickerInput) pickerInput.value = '';
+    renderPickerResults('');
+    pickerModal.classList.add('is-open');
+    pickerModal.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('is-scroll-locked');
+    requestAnimationFrame(() => pickerInput?.focus());
+  };
+
+  const closeItemPicker = () => {
+    if (!pickerModal) return;
+    pickerModal.classList.remove('is-open');
+    pickerModal.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('is-scroll-locked');
+  };
+
+  root.addEventListener('click', (e) => {
+    if (e.target.closest('[data-js="co-add-item"]')) {
+      openItemPicker();
+    }
+  });
+
+  if (pickerModal) {
+    pickerModal.onclick = (e) => {
+      if (e.target.closest('[data-js="close-item-picker"]')) {
+        closeItemPicker();
+        return;
+      }
+      const addBtn = e.target.closest('[data-js="picker-add-product"]');
+      if (!addBtn) return;
+      const p = getProd(addBtn.dataset.productId);
+      if (!p) return;
+      lines.push({
+        uid: `ln-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        productId: p.id,
+        color: p.colors[0]?.key || 'default',
+        size: p.sizes[0] || 'One size',
+        qty: 1,
+      });
+      refreshItems();
+      addBtn.classList.remove('btn--secondary');
+      addBtn.classList.add('btn--primary');
+      addBtn.innerHTML = `${iconSvg('check', 'icon--sm')}<span>Added</span>`;
+      showToast(`Added "${p.name}". Select color, size & qty below.`);
+      setTimeout(() => {
+        addBtn.classList.remove('btn--primary');
+        addBtn.classList.add('btn--secondary');
+        addBtn.innerHTML = `${iconSvg('plus', 'icon--sm')}<span>Add</span>`;
+      }, 900);
+    };
+  }
+
+  if (pickerInput) {
+    pickerInput.addEventListener('input', (e) => {
+      const q = e.target.value;
+      clearTimeout(searchTimer);
+      if (pickerSpinner) pickerSpinner.hidden = false;
+      searchTimer = setTimeout(() => {
+        renderPickerResults(q);
+        if (pickerSpinner) pickerSpinner.hidden = true;
+      }, 180);
+    });
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && pickerModal?.classList.contains('is-open')) {
+      closeItemPicker();
+    }
+  });
+
+  itemsWrap?.addEventListener('change', (e) => {
+    const row = e.target.closest('[data-line-uid]');
+    if (!row) return;
+    const ln = lines.find((x) => x.uid === row.dataset.lineUid);
+    if (!ln) return;
+    if (e.target.matches('[data-co-color]')) {
+      ln.color = e.target.value;
+    } else if (e.target.matches('[data-co-size]')) {
+      ln.size = e.target.value;
+    } else if (e.target.matches('[data-co-qty]')) {
+      ln.qty = Math.max(1, Math.min(20, Number(e.target.value) || 1));
+      refreshItems();
+    }
+  });
+
+  itemsWrap?.addEventListener('click', (e) => {
+    const rem = e.target.closest('[data-co-remove]');
+    if (!rem) return;
+    const row = rem.closest('[data-line-uid]');
+    lines = lines.filter((x) => x.uid !== row?.dataset.lineUid);
+    refreshItems();
+  });
+
+  qs('#co-shipping', root)?.addEventListener('change', (e) => {
+    shippingMethod = e.target.value;
+    updateSummary({ animate: true });
+  });
+
+  qs('[data-js="co-apply-promo"]', root)?.addEventListener('click', () => {
+    const input = qs('#co-promo', root);
+    const msg = qs('[data-js="co-promo-msg"]', root);
+    const code = (input?.value || '').trim().toUpperCase();
+    if (!code) {
+      appliedPromo = '';
+      if (msg) msg.textContent = '';
+      updateSummary({ animate: true });
+      return;
+    }
+    const promos = getPromosMap();
+    const rule = promos[code] || PROMO_CODES[code];
+    if (!rule || rule.active === false) {
+      appliedPromo = '';
+      if (msg) msg.textContent = `Code "${code}" is not active or does not exist.`;
+      updateSummary({ animate: true });
+      return;
+    }
+    appliedPromo = code;
+    if (msg) msg.textContent = `${rule.label || code} applied.`;
+    updateSummary({ animate: true });
+  });
+
+  const syncOrderMetaPreview = () => {
+    const metaEl = qs('[data-js="co-summary-meta"]', root);
+    if (!metaEl) return;
+    const idVal = qs('#co-order-id', root)?.value.trim() || defaultOrderId;
+    const timeVal = qs('#co-order-time', root)?.value;
+    const parsedTime = timeVal ? new Date(timeVal) : new Date();
+    const label = Number.isNaN(parsedTime.getTime()) ? '' : formatDateTime(parsedTime.toISOString());
+    metaEl.textContent = label ? `${idVal} · ${label}` : idVal;
+  };
+
+  qs('#co-order-time', root)?.addEventListener('change', syncOrderMetaPreview);
+
+  qs('[data-js="create-order-form"]', root)?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!lines.length) {
+      showToast('Add at least one product to create this order.');
+      openItemPicker();
+      return;
+    }
+    const fd = new FormData(e.target);
+    const country = String(fd.get('country') || 'Bangladesh');
+    const name = String(fd.get('name') || '').trim();
+    const email = String(fd.get('email') || '').trim();
+    const phone = String(fd.get('phone') || '').trim();
+    const line1 = String(fd.get('street') || '').trim();
+    const orderId = String(fd.get('orderId') || '').trim().toUpperCase() || generateOrderNumber();
+    const rawTime = String(fd.get('orderTime') || '');
+    const parsedDate = rawTime ? new Date(rawTime) : new Date();
+    const createdAt = Number.isNaN(parsedDate.getTime()) ? new Date().toISOString() : parsedDate.toISOString();
+    const trackingRef = String(fd.get('trackingRef') || '').trim();
+    const totals = computeTotals();
+
+    if (getAllOrders().some((o) => o.id === orderId)) {
+      showToast(`Order number "${orderId}" already exists. Generate or enter a unique number.`);
+      return;
+    }
+
+    const newOrder = {
+      id: orderId,
+      createdAt,
+      status: String(fd.get('status') || 'processing'),
+      payment: String(fd.get('payment') || 'cod'),
+      paymentStatus: String(fd.get('paymentStatus') || 'unpaid'),
+      channel: String(fd.get('channel') || 'Phone'),
+      ...(trackingRef ? { trackingRef } : {}),
+      shippingMethod,
+      ...(appliedPromo ? { promo: appliedPromo } : {}),
+      customerType: selectedRegistered || customerMode === 'registered' ? 'registered' : 'guest',
+      customer: { name, email, phone },
+      address: {
+        name,
+        line1,
+        division: country === 'Bangladesh' ? String(fd.get('division') || '') : '',
+        area: String(fd.get('area') || ''),
+        city: String(fd.get('city') || ''),
+        postal: String(fd.get('postal') || ''),
+        country,
+      },
+      items: lines.map((ln) => ({
+        productId: ln.productId,
+        color: ln.color,
+        size: ln.size,
+        qty: ln.qty,
+        price: getProd(ln.productId).price,
+      })),
+      totals,
+      note: String(fd.get('note') || '').trim(),
+    };
+
+    const existing = getOrders();
+    writeJson(STORAGE_KEYS.ORDERS, [newOrder, ...existing]);
+    showToast(`Order ${newOrder.id} created.`);
+    setTimeout(() => {
+      window.location.href = 'orders.html';
+    }, 350);
+  });
+}
+
+let odEditMode = false;
+
+function renderOrderDetailsView(root) {
+  const orderId = new URLSearchParams(window.location.search).get('order') || '';
+  const order = getAllOrders().find((o) => o.id === orderId);
+  const titleEl = qs('[data-js="admin-page-title"]');
+  const subEl = qs('[data-js="admin-page-subtitle"]');
+
+  if (!order) {
+    if (titleEl) titleEl.textContent = 'Order not found';
+    if (subEl) subEl.textContent = orderId ? `No order matched "${orderId}".` : 'No order ID specified.';
+    root.innerHTML = `
+      <div class="admin-card" style="align-items:flex-start;">
+        <h2 class="admin-card__title">Order not found</h2>
+        <p class="text-muted">Check the order number or return to the Orders list to select an order.</p>
+        <a class="btn btn--primary btn--sm" href="orders.html">Back to orders</a>
+      </div>
+    `;
+    return;
+  }
+
+  const products = getProductsList();
+  const isProcessing = order.status === 'processing';
+  if (!isProcessing) odEditMode = false;
+
+  document.title = `Order ${order.id} – Wovenly Admin`;
+  if (titleEl) titleEl.textContent = `Order ${order.id}`;
+  if (subEl) subEl.textContent = `Placed ${formatDateTime(order.createdAt)} · ${order.channel || 'Website'}`;
+
+  const printBtn = qs('[data-js="order-details-print"]');
+  if (printBtn) printBtn.onclick = () => window.print();
+
+  const addr = order.address || {};
+  const bill = order.billingAddress;
+  const shipObj = SHIPPING_METHODS.find((m) => m.id === order.shippingMethod);
+  const steps = ['processing', 'packed', 'shipped', 'delivered'];
+  const currentStepIdx = steps.indexOf(order.status);
+  const getProd = (id) => products.find((x) => x.id === id) || null;
+
+  const renderTimeline = () => {
+    if (order.status === 'cancelled') {
+      return `
+        <div class="od-banner od-banner--locked" style="border-color:var(--color-error);background-color:var(--color-error-tint);color:var(--color-error);">
+          <span class="od-banner__text">${iconSvg('alert-circle', 'icon--sm')} This order was cancelled. Switch status back to Processing if you need to reopen or edit it.</span>
+        </div>
+      `;
+    }
+    return `
+      <div class="od-timeline" aria-label="Fulfillment progress">
+        ${steps
+          .map((st, idx) => {
+            const cls = idx < currentStepIdx ? 'is-done' : idx === currentStepIdx ? 'is-current' : '';
+            const label = st.charAt(0).toUpperCase() + st.slice(1);
+            return `
+              <div class="od-step ${cls}">
+                <span class="od-step__dot" aria-hidden="true">${idx < currentStepIdx ? iconSvg('check', 'icon--sm') : idx + 1}</span>
+                <span class="od-step__label">${label}</span>
+              </div>
+            `;
+          })
+          .join('')}
+      </div>
+    `;
+  };
+
+  /* ---------- VIEW MODE ---------- */
+  if (!odEditMode) {
+    root.innerHTML = `
+      <!-- Hero Banner & Timeline -->
+      <section class="od-hero">
+        <div class="od-hero__top">
+          <div>
+            <div class="od-hero__title-row">
+              <span class="od-hero__id">${escapeHtml(order.id)}</span>
+              <span class="status-pill status-pill--${escapeHtml(order.status)}">${escapeHtml(order.status)}</span>
+              <span class="status-pill ${(order.paymentStatus || 'unpaid') === 'paid' ? 'status-pill--active' : 'status-pill--shipped'}" style="text-transform:capitalize;">${escapeHtml(order.paymentStatus || 'unpaid')}</span>
+              <span class="status-pill ${order.customerType === 'registered' ? 'status-pill--active' : 'status-pill--shipped'}">${order.customerType === 'registered' ? 'Registered' : 'Guest'}</span>
+            </div>
+            <p class="od-hero__meta">Placed ${escapeHtml(formatDateTime(order.createdAt))} &middot; ${escapeHtml(order.channel || 'Website')} &middot; ${(order.items || []).reduce((s, i) => s + (i.qty || 1), 0)} items &middot; <strong>${escapeHtml(formatPrice(order.totals?.total || 0))}</strong></p>
+          </div>
+          <div class="od-hero__actions no-print">
+            <a class="btn btn--secondary btn--sm" href="${ROOT_BASE}track-order.html?order=${encodeURIComponent(order.id)}" target="_blank" rel="noopener">
+              ${iconSvg('external-link', 'icon--sm')}<span>Track order</span>
+            </a>
+            ${
+              isProcessing
+                ? `<button type="button" class="btn btn--primary btn--sm" data-js="od-enter-edit">${iconSvg('edit', 'icon--sm')}<span>Edit order</span></button>`
+                : ''
+            }
+          </div>
+        </div>
+        ${renderTimeline()}
+      </section>
+
+      <!-- Edit / Lock Notice Banner -->
+      <div class="od-banner ${isProcessing ? 'od-banner--editable' : 'od-banner--locked'} no-print">
+        <span class="od-banner__text">
+          ${iconSvg(isProcessing ? 'edit' : 'lock', 'icon--sm')}
+          ${
+            isProcessing
+              ? 'This order is in Processing status — you can edit products, customer details, address, shipping method, and promo codes.'
+              : `Order details are locked because status is "${order.status}". Change status back to Processing to edit items or customer info.`
+          }
+        </span>
+        ${isProcessing ? '<button type="button" class="btn btn--secondary btn--sm" data-js="od-enter-edit">Edit details</button>' : ''}
+      </div>
+
+      <div class="order-details-layout">
+        <div style="display:flex;flex-direction:column;gap:var(--space-5);min-width:0;">
+          <!-- Order Items -->
+          <section class="admin-card">
+            <div class="admin-card__head">
+              <h2 class="admin-card__title">Order items (${(order.items || []).reduce((s, i) => s + (i.qty || 1), 0)})</h2>
+            </div>
+            <div class="table-scroll">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>Product</th>
+                    <th>Variant</th>
+                    <th>Unit price</th>
+                    <th>Qty</th>
+                    <th style="text-align:end;">Line total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${(order.items || [])
+                    .map((item) => {
+                      const p = getProd(item.productId);
+                      const unit = item.price ?? p?.price ?? 0;
+                      const qty = item.qty || 1;
+                      const thumb = p?.images?.[0] || ALL_IMAGE_STEMS[0];
+                      return `
+                        <tr>
+                          <td>
+                            <div class="product-cell">
+                              <img class="product-cell__thumb" src="${ROOT_BASE}assets/img/products/${escapeHtml(thumb)}-480.webp" alt="" width="44" height="55">
+                              <div>
+                                <p class="product-cell__title">${escapeHtml(p?.name || item.productId)}</p>
+                                <p class="product-cell__meta">SKU: ${escapeHtml(item.productId)}</p>
+                              </div>
+                            </div>
+                          </td>
+                          <td style="text-transform:capitalize;">${escapeHtml(item.color || '—')} &middot; ${escapeHtml(item.size || '—')}</td>
+                          <td class="num-col">${escapeHtml(formatPrice(unit))}</td>
+                          <td class="num-col">&times; ${qty}</td>
+                          <td class="num-col" style="text-align:end;"><strong>${escapeHtml(formatPrice(unit * qty))}</strong></td>
+                        </tr>
+                      `;
+                    })
+                    .join('')}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- Payment Summary -->
+          <section class="admin-card">
+            <h2 class="admin-card__title">Payment summary</h2>
+            <div class="summary-mini-rows">
+              <div class="summary-mini-row"><span class="text-muted">Subtotal</span><span>${escapeHtml(formatPrice(order.totals?.subtotal || 0))}</span></div>
+              ${
+                order.totals?.discount
+                  ? `<div class="summary-mini-row"><span class="text-muted">Discount${order.promo ? ` (${escapeHtml(order.promo)})` : ''}</span><span>&minus;${escapeHtml(formatPrice(order.totals.discount))}</span></div>`
+                  : ''
+              }
+              <div class="summary-mini-row">
+                <span class="text-muted">Shipping${shipObj ? ` (${escapeHtml(shipObj.label)})` : ''}</span>
+                <span>${order.totals?.shipping ? escapeHtml(formatPrice(order.totals.shipping)) : 'Free'}</span>
+              </div>
+              <div class="summary-mini-row"><span class="text-muted">Tax</span><span>${escapeHtml(formatPrice(order.totals?.tax || 0))}</span></div>
+              <div class="summary-mini-row summary-mini-row--total">
+                <span>Total</span>
+                <span>${escapeHtml(formatPrice(order.totals?.total || 0))}</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Order Note -->
+          <section class="admin-card">
+            <h2 class="admin-card__title">Order note</h2>
+            <p class="${order.note ? '' : 'text-muted'}" style="font-size:var(--text-sm);">${order.note ? escapeHtml(order.note) : 'No order note provided.'}</p>
+          </section>
+        </div>
+
+        <!-- Sticky Right Sidebar -->
+        <aside class="order-details-side">
+          <section class="admin-card">
+            <h2 class="admin-card__title">Fulfillment &amp; status</h2>
+            <div class="editor-grid-2 no-print">
+              <div class="field">
+                <label class="field__label" for="od-fulfill-status">Order status</label>
+                <select id="od-fulfill-status" class="admin-select" data-js="od-status-select">
+                  ${ORDER_STATUSES.map((st) => `<option value="${st}" ${order.status === st ? 'selected' : ''}>${st.charAt(0).toUpperCase() + st.slice(1)}</option>`).join('')}
+                </select>
+              </div>
+              <div class="field">
+                <label class="field__label" for="od-pay-status">Payment status</label>
+                <select id="od-pay-status" class="admin-select" data-js="od-payment-status-select">
+                  ${['unpaid', 'paid', 'partial', 'refunded'].map((st) => `<option value="${st}" ${(order.paymentStatus || 'unpaid') === st ? 'selected' : ''}>${st.charAt(0).toUpperCase() + st.slice(1)}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+            <div class="od-meta-list">
+              <div class="od-meta-row"><span class="od-meta-row__label">Order #</span><span class="od-meta-row__value">${escapeHtml(order.id)}</span></div>
+              <div class="od-meta-row"><span class="od-meta-row__label">Date &amp; time</span><span class="od-meta-row__value">${escapeHtml(formatDateTime(order.createdAt))}</span></div>
+              <div class="od-meta-row"><span class="od-meta-row__label">Source</span><span class="od-meta-row__value">${escapeHtml(order.channel || 'Website')}</span></div>
+              <div class="od-meta-row"><span class="od-meta-row__label">Shipping</span><span class="od-meta-row__value">${escapeHtml(shipObj?.label || order.shippingMethod || 'Standard')}</span></div>
+              <div class="od-meta-row"><span class="od-meta-row__label">Payment method</span><span class="od-meta-row__value">${escapeHtml((order.payment || 'cod').toUpperCase())}</span></div>
+              ${order.trackingRef ? `<div class="od-meta-row"><span class="od-meta-row__label">Tracking ref</span><span class="od-meta-row__value">${escapeHtml(order.trackingRef)}</span></div>` : ''}
+            </div>
+            <form class="stack no-print" style="gap:var(--space-2);" data-js="od-tracking-form">
+              <label class="field__label" for="od-tracking-ref">Courier / tracking ref</label>
+              <div class="promo-inline">
+                <input id="od-tracking-ref" class="field__input" type="text" name="trackingRef" value="${escapeHtml(order.trackingRef || '')}" placeholder="e.g. STDF-88412">
+                <button type="submit" class="btn btn--secondary btn--sm">Save</button>
+              </div>
+            </form>
+          </section>
+
+          <section class="admin-card">
+            <div class="admin-card__head">
+              <h2 class="admin-card__title">Customer</h2>
+              <span class="status-pill ${order.customerType === 'registered' ? 'status-pill--active' : 'status-pill--shipped'}">${order.customerType === 'registered' ? 'Registered' : 'Guest'}</span>
+            </div>
+            <div class="detail-box">
+              <strong>${escapeHtml(order.customer?.name || addr.name || 'Guest')}</strong>
+              <span>${escapeHtml(order.customer?.email || order.email || '—')}</span>
+              <span>${escapeHtml(order.customer?.phone || order.phone || '—')}</span>
+            </div>
+          </section>
+
+          <section class="admin-card">
+            <h2 class="admin-card__title">Shipping address</h2>
+            <div class="detail-box">
+              <span>${escapeHtml(addr.name || order.customer?.name || '—')}</span>
+              <span>${escapeHtml(addr.line1 || '—')}</span>
+              <span>${escapeHtml([addr.city, addr.area, addr.postal].filter(Boolean).join(', ') || '—')}</span>
+              <span>${escapeHtml([addr.division, addr.country].filter(Boolean).join(', ') || '—')}</span>
+            </div>
+            ${
+              bill
+                ? `<div class="detail-box" style="margin-block-start:var(--space-2);">
+                    <span class="detail-box__label">Billing address</span>
+                    <span>${escapeHtml(bill.line1 || '')}</span>
+                    <span>${escapeHtml([bill.city, bill.area, bill.postal, bill.country].filter(Boolean).join(', '))}</span>
+                  </div>`
+                : ''
+            }
+          </section>
+        </aside>
+      </div>
+    `;
+
+    qsa('[data-js="od-enter-edit"]', root).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        odEditMode = true;
+        renderOrderDetailsView(root);
+      });
+    });
+
+    qs('[data-js="od-status-select"]', root)?.addEventListener('change', (e) => {
+      patchOrder(order.id, { status: e.target.value });
+      showToast(`Order ${order.id} marked ${e.target.value}.`);
+      renderOrderDetailsView(root);
+    });
+
+    qs('[data-js="od-payment-status-select"]', root)?.addEventListener('change', (e) => {
+      patchOrder(order.id, { paymentStatus: e.target.value });
+      showToast(`Payment status updated to ${e.target.value}.`);
+      renderOrderDetailsView(root);
+    });
+
+    qs('[data-js="od-tracking-form"]', root)?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const ref = (qs('#od-tracking-ref', root)?.value || '').trim();
+      patchOrder(order.id, { trackingRef: ref });
+      showToast(ref ? 'Tracking reference saved.' : 'Tracking reference cleared.');
+      renderOrderDetailsView(root);
+    });
+    return;
+  }
+
+  /* ---------- PROCESSING EDIT MODE ---------- */
+  let lines = (order.items || []).map((item, idx) => {
+    const p = getProd(item.productId);
+    return {
+      uid: `ed-${Date.now()}-${idx}`,
+      productId: item.productId,
+      color: item.color || p?.colors?.[0]?.key || 'default',
+      size: item.size || p?.sizes?.[0] || 'One size',
+      qty: Math.max(1, Number(item.qty) || 1),
+      price: item.price ?? p?.price ?? 0,
+    };
+  });
+  let editShipping = order.shippingMethod || 'standard';
+  let editPromo = order.promo || '';
+  let odSummaryTimer = null;
+
+  const computeTotals = () => {
+    const subtotal = lines.reduce((sum, ln) => sum + (ln.price ?? getProd(ln.productId)?.price ?? 0) * Math.max(1, ln.qty), 0);
+    const promos = getPromosMap();
+    const rule = editPromo ? promos[editPromo] || PROMO_CODES[editPromo] : null;
+    let discount = 0;
+    if (rule && rule.active !== false && subtotal > 0) {
+      discount = rule.type === 'percent' ? Math.round(subtotal * (rule.value / 100)) : rule.value;
+    }
+    const discounted = Math.max(0, subtotal - discount);
+    const ship = SHIPPING_METHODS.find((m) => m.id === editShipping) || SHIPPING_METHODS[0];
+    const shipping = discounted > 0 ? (ship.freeOverThreshold && discounted >= FREE_SHIPPING_CENTS ? 0 : ship.priceCents) : 0;
+    const tax = Math.round(discounted * TAX_RATE);
+    return { subtotal, discount, shipping, tax, total: discounted + shipping + tax };
+  };
+
+  const renderEditLines = () => {
+    if (!lines.length) {
+      return `
+        <div class="order-items-empty">
+          <p>No items in this order. Search and add at least one product.</p>
+          <button type="button" class="btn btn--secondary btn--sm" data-js="od-add-item">${iconSvg('search', 'icon--sm')}<span>Search &amp; add product</span></button>
+        </div>
+      `;
+    }
+    return lines
+      .map((ln) => {
+        const p = getProd(ln.productId);
+        const unit = ln.price ?? p?.price ?? 0;
+        const colors = p?.colors?.length ? p.colors : [{ key: ln.color, name: ln.color }];
+        const sizes = p?.sizes?.length ? p.sizes : [ln.size];
+        const thumb = p?.images?.[0] || ALL_IMAGE_STEMS[0];
+        return `
+          <div class="order-builder-item" data-line-uid="${escapeHtml(ln.uid)}">
+            <div class="order-builder-item__product">
+              <img class="order-builder-item__thumb" src="${ROOT_BASE}assets/img/products/${escapeHtml(thumb)}-480.webp" alt="" width="48" height="60">
+              <div class="order-builder-item__info">
+                <p class="order-builder-item__name">${escapeHtml(p?.name || ln.productId)}</p>
+                <p class="order-builder-item__sku">SKU: ${escapeHtml(ln.productId)}</p>
+              </div>
+            </div>
+            <div class="field">
+              <label class="field__label">Color</label>
+              <select class="admin-select" data-od-color>
+                ${colors.map((c) => `<option value="${escapeHtml(c.key)}" ${c.key === ln.color ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="field">
+              <label class="field__label">Size</label>
+              <select class="admin-select" data-od-size>
+                ${sizes.map((s) => `<option value="${escapeHtml(s)}" ${s === ln.size ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="field">
+              <label class="field__label">Qty</label>
+              <input class="admin-input" type="number" min="1" max="20" value="${ln.qty}" data-od-qty>
+            </div>
+            <button type="button" class="icon-action icon-action--danger" data-od-remove aria-label="Remove item">${iconSvg('trash', 'icon--sm')}</button>
+            <div class="order-builder-item__meta">
+              <span>Unit: ${escapeHtml(formatPrice(unit))}</span>
+              <span>Line total: <strong>${escapeHtml(formatPrice(unit * ln.qty))}</strong></span>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  };
+
+  const renderTotalsMarkup = (totals, { loading = false } = {}) => {
+    const skelSm = '<span class="skeleton skeleton--price" aria-hidden="true"></span>';
+    const skelLg = '<span class="skeleton skeleton--price skeleton--price-lg" aria-hidden="true"></span>';
+    const itemCount = lines.reduce((s, l) => s + l.qty, 0);
+    return `
+      <div class="summary-card__row"><span class="text-muted">Subtotal (${itemCount} ${itemCount === 1 ? 'item' : 'items'})</span><span class="summary-card__value">${loading ? skelSm : escapeHtml(formatPrice(totals.subtotal))}</span></div>
+      ${totals.discount > 0 ? `<div class="summary-card__row"><span class="text-muted">Discount (${escapeHtml(editPromo)})</span><span class="summary-card__value">${loading ? skelSm : `&minus;${escapeHtml(formatPrice(totals.discount))}`}</span></div>` : ''}
+      <div class="summary-card__row"><span class="text-muted">Shipping</span><span class="summary-card__value">${loading ? skelSm : totals.shipping === 0 ? 'Free' : escapeHtml(formatPrice(totals.shipping))}</span></div>
+      <div class="summary-card__row"><span class="text-muted">Tax</span><span class="summary-card__value">${loading ? skelSm : escapeHtml(formatPrice(totals.tax))}</span></div>
+      <div class="summary-card__row summary-card__row--total"><span>Total</span><span class="summary-card__value">${loading ? skelLg : escapeHtml(formatPrice(totals.total))}</span></div>
+    `;
+  };
+
+  const updateOdSummary = ({ animate = false } = {}) => {
+    const card = qs('[data-js="od-edit-summary-card"]', root);
+    const wrap = qs('[data-js="od-edit-totals"]', root);
+    if (!wrap) return;
+    const totals = computeTotals();
+    clearTimeout(odSummaryTimer);
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!animate || reduced) {
+      card?.classList.remove('is-updating');
+      wrap.innerHTML = renderTotalsMarkup(totals);
+      return;
+    }
+    card?.classList.add('is-updating');
+    wrap.innerHTML = renderTotalsMarkup(totals, { loading: true });
+    odSummaryTimer = setTimeout(() => {
+      card?.classList.remove('is-updating');
+      wrap.innerHTML = renderTotalsMarkup(computeTotals());
+    }, 380);
+  };
+
+  const editTimeValue = order.createdAt ? toLocalDateTimeInput(new Date(order.createdAt)) : toLocalDateTimeInput();
+
+  root.innerHTML = `
+    <form data-js="od-edit-form" style="display:flex;flex-direction:column;gap:var(--space-5);">
+      <div class="od-banner od-banner--editable no-print">
+        <span class="od-banner__text">${iconSvg('edit', 'icon--sm')} Editing Order <strong>${escapeHtml(order.id)}</strong> (Processing status)</span>
+        <div style="display:flex;gap:var(--space-2);">
+          <button type="button" class="btn btn--secondary btn--sm" data-js="od-cancel-edit">Cancel</button>
+          <button type="submit" class="btn btn--primary btn--sm">Save changes</button>
+        </div>
+      </div>
+
+      <div class="order-details-layout">
+        <div style="display:flex;flex-direction:column;gap:var(--space-5);min-width:0;">
+          <!-- 1. Customer & Shipping Address -->
+          <section class="admin-card">
+            <h2 class="admin-card__title">Customer &amp; shipping address</h2>
+            <div class="editor-grid-3">
+              <div class="field">
+                <label class="field__label" for="ode-name">Full name</label>
+                <input id="ode-name" class="field__input" type="text" name="name" value="${escapeHtml(order.customer?.name || addr.name || '')}" required>
+              </div>
+              <div class="field">
+                <label class="field__label" for="ode-email">Email</label>
+                <input id="ode-email" class="field__input" type="email" name="email" value="${escapeHtml(order.customer?.email || order.email || '')}" required>
+              </div>
+              <div class="field">
+                <label class="field__label" for="ode-phone">Phone</label>
+                <input id="ode-phone" class="field__input" type="tel" name="phone" value="${escapeHtml(order.customer?.phone || order.phone || '')}" required>
+              </div>
+            </div>
+            <div class="field">
+              <label class="field__label" for="ode-street">Street address / House &amp; Road</label>
+              <input id="ode-street" class="field__input" type="text" name="street" value="${escapeHtml(addr.line1 || '')}" required>
+            </div>
+            <div class="editor-grid-2">
+              <div class="field">
+                <label class="field__label" for="ode-country">Country</label>
+                <select id="ode-country" class="field__input field__select" name="country" required></select>
+              </div>
+              <div class="field" data-js="ode-division-wrap">
+                <label class="field__label" for="ode-division">Division</label>
+                <select id="ode-division" class="field__input field__select" name="division" required></select>
+              </div>
+            </div>
+            <div class="co-address-group" data-js="ode-bd-fields">
+              <div class="editor-grid-2">
+                <div class="field">
+                  <label class="field__label" for="ode-district">District</label>
+                  <select id="ode-district" class="field__input field__select" name="area" required></select>
+                </div>
+                <div class="field">
+                  <label class="field__label" for="ode-city">City / Area</label>
+                  <select id="ode-city" class="field__input field__select" name="city" required></select>
+                </div>
+              </div>
+              <div class="field">
+                <label class="field__label" for="ode-postal">Postal code</label>
+                <select id="ode-postal" class="field__input field__select" name="postal" required></select>
+              </div>
+            </div>
+            <div class="co-address-group" data-js="ode-intl-fields" hidden>
+              <div class="editor-grid-2">
+                <div class="field">
+                  <label class="field__label" for="ode-intl-city">City</label>
+                  <input id="ode-intl-city" class="field__input" type="text" name="city" value="${escapeHtml(addr.country !== 'Bangladesh' ? addr.city || '' : '')}" disabled required>
+                </div>
+                <div class="field">
+                  <label class="field__label" for="ode-intl-area">State / Province</label>
+                  <input id="ode-intl-area" class="field__input" type="text" name="area" value="${escapeHtml(addr.country !== 'Bangladesh' ? addr.area || '' : '')}" disabled required>
+                </div>
+              </div>
+              <div class="field">
+                <label class="field__label" for="ode-intl-postal">Postal code</label>
+                <input id="ode-intl-postal" class="field__input" type="text" name="postal" value="${escapeHtml(addr.country !== 'Bangladesh' ? addr.postal || '' : '')}" disabled required>
+              </div>
+            </div>
+          </section>
+
+          <!-- 2. Editable Order Items -->
+          <section class="admin-card">
+            <div class="admin-card__head">
+              <h2 class="admin-card__title">Order items</h2>
+              <button type="button" class="btn btn--secondary btn--sm" data-js="od-add-item">${iconSvg('plus', 'icon--sm')}<span>Add item</span></button>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:var(--space-3);" data-js="od-edit-items">
+              ${renderEditLines()}
+            </div>
+          </section>
+
+          <!-- 3. Order Note -->
+          <section class="admin-card">
+            <h2 class="admin-card__title">Order note</h2>
+            <textarea class="field__input field__input--textarea" style="min-height:84px;" name="note" maxlength="250" placeholder="Delivery instructions, landmark, or gift note...">${escapeHtml(order.note || '')}</textarea>
+          </section>
+        </div>
+
+        <!-- Sticky Right Sidebar -->
+        <aside class="order-details-side">
+          <section class="admin-card summary-card" data-js="od-edit-summary-card">
+            <h2 class="admin-card__title">Order summary</h2>
+            <div class="field">
+              <label class="field__label" for="ode-promo">Promo code</label>
+              <div class="promo-inline">
+                <input id="ode-promo" class="field__input" type="text" value="${escapeHtml(editPromo)}" placeholder="e.g. WELCOME10" style="text-transform:uppercase;">
+                <button type="button" class="btn btn--secondary btn--sm" data-js="od-apply-promo">Apply</button>
+              </div>
+              <p class="admin-card__sub" data-js="od-promo-msg"></p>
+            </div>
+            <div class="summary-card__rows" data-js="od-edit-totals" aria-live="polite"></div>
+          </section>
+
+          <section class="admin-card">
+            <h2 class="admin-card__title">Order settings</h2>
+            <div class="field">
+              <label class="field__label">Order number (locked)</label>
+              <div class="locked-field">
+                <input class="field__input locked-field__input" type="text" value="${escapeHtml(order.id)}" readonly>
+                <span class="locked-field__icon" aria-hidden="true">${iconSvg('lock', 'icon--sm')}</span>
+              </div>
+            </div>
+            <div class="field">
+              <label class="field__label" for="ode-time">Order date &amp; time</label>
+              <input id="ode-time" class="field__input" type="datetime-local" name="orderTime" value="${escapeHtml(editTimeValue)}">
+            </div>
+            <div class="field">
+              <label class="field__label" for="ode-cust-type">Customer type</label>
+              <select id="ode-cust-type" class="admin-select" name="customerType">
+                <option value="guest" ${order.customerType !== 'registered' ? 'selected' : ''}>Guest</option>
+                <option value="registered" ${order.customerType === 'registered' ? 'selected' : ''}>Registered customer</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="field__label" for="ode-shipping">Shipping method</label>
+              <select id="ode-shipping" class="admin-select" name="shippingMethod">
+                ${SHIPPING_METHODS.map((m) => `<option value="${m.id}" ${editShipping === m.id ? 'selected' : ''}>${escapeHtml(m.label)} (${m.priceCents ? formatPrice(m.priceCents) : 'Free'})</option>`).join('')}
+              </select>
+            </div>
+            <div class="editor-grid-2">
+              <div class="field">
+                <label class="field__label" for="ode-pay-method">Payment</label>
+                <select id="ode-pay-method" class="admin-select" name="payment">
+                  <option value="cod" ${(order.payment || 'cod') === 'cod' ? 'selected' : ''}>COD</option>
+                  <option value="card" ${order.payment === 'card' ? 'selected' : ''}>Card</option>
+                </select>
+              </div>
+              <div class="field">
+                <label class="field__label" for="ode-pay-status">Pay status</label>
+                <select id="ode-pay-status" class="admin-select" name="paymentStatus">
+                  ${['unpaid', 'paid', 'partial', 'refunded'].map((st) => `<option value="${st}" ${(order.paymentStatus || 'unpaid') === st ? 'selected' : ''}>${st.charAt(0).toUpperCase() + st.slice(1)}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+            <div class="editor-grid-2">
+              <div class="field">
+                <label class="field__label" for="ode-status">Order status</label>
+                <select id="ode-status" class="admin-select" name="status">
+                  ${ORDER_STATUSES.map((st) => `<option value="${st}" ${order.status === st ? 'selected' : ''}>${st.charAt(0).toUpperCase() + st.slice(1)}</option>`).join('')}
+                </select>
+              </div>
+              <div class="field">
+                <label class="field__label" for="ode-channel">Source</label>
+                <select id="ode-channel" class="admin-select" name="channel">
+                  ${['Phone', 'WhatsApp', 'Facebook / Messenger', 'Instagram', 'Walk-in studio', 'Website']
+                    .map((ch) => `<option value="${escapeHtml(ch)}" ${(order.channel || 'Website') === ch ? 'selected' : ''}>${escapeHtml(ch)}</option>`)
+                    .join('')}
+                </select>
+              </div>
+            </div>
+            <div class="field">
+              <label class="field__label" for="ode-tracking">Courier / tracking ref</label>
+              <input id="ode-tracking" class="field__input" type="text" name="trackingRef" value="${escapeHtml(order.trackingRef || '')}" placeholder="e.g. STDF-88412">
+            </div>
+          </section>
+        </aside>
+      </div>
+
+      <!-- Bottom Sticky Save Bar -->
+      <div class="od-edit-bar no-print">
+        <span class="od-edit-bar__text">Unsaved edits for Order ${escapeHtml(order.id)}</span>
+        <div class="od-edit-bar__actions">
+          <button type="button" class="btn btn--secondary btn--sm" data-js="od-cancel-edit">Cancel</button>
+          <button type="submit" class="btn btn--primary btn--sm">Save changes</button>
+        </div>
+      </div>
+    </form>
+  `;
+
+  updateOdSummary();
+
+  initBangladeshAddressSelector({
+    countryEl: qs('#ode-country', root),
+    divisionWrap: qs('[data-js="ode-division-wrap"]', root),
+    divisionEl: qs('#ode-division', root),
+    districtEl: qs('#ode-district', root),
+    cityEl: qs('#ode-city', root),
+    postalEl: qs('#ode-postal', root),
+    intlCityEl: qs('#ode-intl-city', root),
+    intlDistrictEl: qs('#ode-intl-area', root),
+    intlPostalEl: qs('#ode-intl-postal', root),
+    bdFieldsWrap: qs('[data-js="ode-bd-fields"]', root),
+    intlFieldsWrap: qs('[data-js="ode-intl-fields"]', root),
+    initial: {
+      country: addr.country || 'Bangladesh',
+      division: addr.division || '',
+      area: addr.area || '',
+      city: addr.city || '',
+      postal: addr.postal || '',
+    },
+  });
+
+  const editItemsWrap = qs('[data-js="od-edit-items"]', root);
+  const refreshEditLines = () => {
+    if (editItemsWrap) editItemsWrap.innerHTML = renderEditLines();
+    updateOdSummary({ animate: true });
+  };
+
+  // Wire AJAX item picker modal cleanly without stacking listeners
+  const pickerModal = qs('[data-js="item-picker-modal"]');
+  const pickerInput = qs('[data-js="item-picker-input"]');
+  const pickerResults = qs('[data-js="item-picker-results"]');
+  const pickerCount = qs('[data-js="item-picker-count"]');
+  const pickerSpinner = qs('[data-js="item-picker-spinner"]');
+  let searchTimer = null;
+
+  const renderPicker = (term = '') => {
+    if (!pickerResults) return;
+    const clean = term.trim().toLowerCase();
+    const matches = clean
+      ? products.filter(
+          (p) =>
+            p.name.toLowerCase().includes(clean) ||
+            p.id.toLowerCase().includes(clean) ||
+            p.category.toLowerCase().includes(clean)
+        )
+      : products.slice(0, 12);
+    if (pickerCount) {
+      pickerCount.textContent = clean ? `${matches.length} found for "${term.trim()}"` : `Showing ${matches.length} of ${products.length} products`;
+    }
+    pickerResults.innerHTML = matches.length
+      ? matches
+          .map(
+            (p) => `
+              <li class="item-picker-row">
+                <img class="item-picker-row__thumb" src="${ROOT_BASE}assets/img/products/${escapeHtml(p.images[0] || ALL_IMAGE_STEMS[0])}-480.webp" alt="" width="48" height="60" loading="lazy">
+                <div class="item-picker-row__info">
+                  <p class="item-picker-row__title">${escapeHtml(p.name)}</p>
+                  <p class="item-picker-row__meta">SKU: ${escapeHtml(p.id)} &middot; <strong>${escapeHtml(formatPrice(p.price))}</strong></p>
+                </div>
+                <button type="button" class="btn btn--secondary btn--sm" data-js="picker-add-product" data-product-id="${escapeHtml(p.id)}">
+                  ${iconSvg('plus', 'icon--sm')}<span>Add</span>
+                </button>
+              </li>
+            `
+          )
+          .join('')
+      : `<li class="item-picker-empty">No products match "${escapeHtml(term.trim())}".</li>`;
+  };
+
+  const openPicker = () => {
+    if (!pickerModal) return;
+    if (pickerInput) pickerInput.value = '';
+    renderPicker('');
+    pickerModal.classList.add('is-open');
+    pickerModal.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('is-scroll-locked');
+    requestAnimationFrame(() => pickerInput?.focus());
+  };
+
+  const closePicker = () => {
+    if (!pickerModal) return;
+    pickerModal.classList.remove('is-open');
+    pickerModal.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('is-scroll-locked');
+  };
+
+  if (pickerModal) {
+    pickerModal.onclick = (e) => {
+      if (e.target.closest('[data-js="close-item-picker"]')) {
+        closePicker();
+        return;
+      }
+      const addBtn = e.target.closest('[data-js="picker-add-product"]');
+      if (!addBtn) return;
+      const p = getProd(addBtn.dataset.productId);
+      if (!p) return;
+      lines.push({
+        uid: `ed-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        productId: p.id,
+        color: p.colors[0]?.key || 'default',
+        size: p.sizes[0] || 'One size',
+        qty: 1,
+        price: p.price,
+      });
+      refreshEditLines();
+      addBtn.classList.remove('btn--secondary');
+      addBtn.classList.add('btn--primary');
+      addBtn.innerHTML = `${iconSvg('check', 'icon--sm')}<span>Added</span>`;
+      setTimeout(() => {
+        addBtn.classList.remove('btn--primary');
+        addBtn.classList.add('btn--secondary');
+        addBtn.innerHTML = `${iconSvg('plus', 'icon--sm')}<span>Add</span>`;
+      }, 900);
+    };
+  }
+
+  if (pickerInput) {
+    pickerInput.oninput = (e) => {
+      const val = e.target.value;
+      clearTimeout(searchTimer);
+      if (pickerSpinner) pickerSpinner.hidden = false;
+      searchTimer = setTimeout(() => {
+        renderPicker(val);
+        if (pickerSpinner) pickerSpinner.hidden = true;
+      }, 180);
+    };
+  }
+
+  qsa('[data-js="od-cancel-edit"]', root).forEach((btn) => {
+    btn.addEventListener('click', () => {
+      odEditMode = false;
+      renderOrderDetailsView(root);
+    });
+  });
+
+  qsa('[data-js="od-add-item"]', root).forEach((btn) => {
+    btn.addEventListener('click', openPicker);
+  });
+
+  editItemsWrap?.addEventListener('click', (e) => {
+    if (e.target.closest('[data-js="od-add-item"]')) {
+      openPicker();
+      return;
+    }
+    const rem = e.target.closest('[data-od-remove]');
+    if (rem) {
+      const uid = rem.closest('[data-line-uid]')?.dataset.lineUid;
+      lines = lines.filter((x) => x.uid !== uid);
+      refreshEditLines();
+    }
+  });
+
+  editItemsWrap?.addEventListener('change', (e) => {
+    const uid = e.target.closest('[data-line-uid]')?.dataset.lineUid;
+    const ln = lines.find((x) => x.uid === uid);
+    if (!ln) return;
+    if (e.target.matches('[data-od-color]')) ln.color = e.target.value;
+    else if (e.target.matches('[data-od-size]')) ln.size = e.target.value;
+    else if (e.target.matches('[data-od-qty]')) {
+      ln.qty = Math.max(1, Math.min(20, Number(e.target.value) || 1));
+      refreshEditLines();
+    }
+  });
+
+  qs('#ode-shipping', root)?.addEventListener('change', (e) => {
+    editShipping = e.target.value;
+    updateOdSummary({ animate: true });
+  });
+
+  qs('[data-js="od-apply-promo"]', root)?.addEventListener('click', () => {
+    const code = (qs('#ode-promo', root)?.value || '').trim().toUpperCase();
+    const msg = qs('[data-js="od-promo-msg"]', root);
+    if (!code) {
+      editPromo = '';
+      if (msg) msg.textContent = '';
+      updateOdSummary({ animate: true });
+      return;
+    }
+    const rule = getPromosMap()[code] || PROMO_CODES[code];
+    if (!rule || rule.active === false) {
+      editPromo = '';
+      if (msg) msg.textContent = `Code "${code}" is not active or does not exist.`;
+      updateOdSummary({ animate: true });
+      return;
+    }
+    editPromo = code;
+    if (msg) msg.textContent = `${rule.label || code} applied.`;
+    updateOdSummary({ animate: true });
+  });
+
+  qs('[data-js="od-edit-form"]', root)?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!lines.length) {
+      showToast('Keep at least one product in this order.');
+      openPicker();
+      return;
+    }
+    const fd = new FormData(e.target);
+    const country = String(fd.get('country') || 'Bangladesh');
+    const name = String(fd.get('name') || '').trim();
+    const rawTime = String(fd.get('orderTime') || '');
+    const parsedTime = rawTime ? new Date(rawTime) : new Date(order.createdAt);
+    const nextStatus = String(fd.get('status') || 'processing');
+
+    const patch = {
+      status: nextStatus,
+      payment: String(fd.get('payment') || 'cod'),
+      paymentStatus: String(fd.get('paymentStatus') || 'unpaid'),
+      channel: String(fd.get('channel') || 'Website'),
+      customerType: String(fd.get('customerType') || 'guest'),
+      shippingMethod: editShipping,
+      trackingRef: String(fd.get('trackingRef') || '').trim(),
+      note: String(fd.get('note') || '').trim(),
+      createdAt: Number.isNaN(parsedTime.getTime()) ? order.createdAt : parsedTime.toISOString(),
+      promo: editPromo || undefined,
+      customer: {
+        name,
+        email: String(fd.get('email') || '').trim(),
+        phone: String(fd.get('phone') || '').trim(),
+      },
+      address: {
+        name,
+        line1: String(fd.get('street') || '').trim(),
+        division: country === 'Bangladesh' ? String(fd.get('division') || '') : '',
+        area: String(fd.get('area') || ''),
+        city: String(fd.get('city') || ''),
+        postal: String(fd.get('postal') || ''),
+        country,
+      },
+      items: lines.map((ln) => ({
+        productId: ln.productId,
+        color: ln.color,
+        size: ln.size,
+        qty: ln.qty,
+        price: ln.price,
+      })),
+      totals: computeTotals(),
+    };
+
+    patchOrder(order.id, patch);
+    odEditMode = false;
+    showToast(`Order ${order.id} updated.`);
+    renderOrderDetailsView(root);
+  });
+}
+
+function sanitizeRichHtml(raw) {
+  const input = String(raw || '').trim();
+  if (!input) return '';
+  const doc = new DOMParser().parseFromString(input, 'text/html');
+  const allowedTags = new Set(['P', 'BR', 'H2', 'H3', 'H4', 'STRONG', 'B', 'EM', 'I', 'U', 'S', 'STRIKE', 'UL', 'OL', 'LI', 'BLOCKQUOTE', 'A', 'DIV', 'SPAN']);
+  const cleanNode = (node) => {
+    Array.from(node.childNodes).forEach((child) => {
+      if (child.nodeType === 1) {
+        if (!allowedTags.has(child.tagName)) {
+          if (['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED'].includes(child.tagName)) {
+            child.remove();
+            return;
+          }
+          const frag = document.createDocumentFragment();
+          while (child.firstChild) frag.appendChild(child.firstChild);
+          cleanNode(frag);
+          child.replaceWith(frag);
+          return;
+        }
+        Array.from(child.attributes).forEach((attr) => {
+          const n = attr.name.toLowerCase();
+          if (n === 'href' && child.tagName === 'A') {
+            const v = attr.value.trim();
+            if (/^javascript:/i.test(v) || /^data:/i.test(v)) child.removeAttribute('href');
+            else {
+              child.setAttribute('rel', 'noopener noreferrer');
+              child.setAttribute('target', '_blank');
+            }
+          } else if (n === 'style') {
+            const alignMatch = attr.value.match(/text-align\s*:\s*(left|center|right|justify)/i);
+            if (alignMatch) child.setAttribute('style', `text-align:${alignMatch[1].toLowerCase()}`);
+            else child.removeAttribute('style');
+          } else if (n !== 'rel' && n !== 'target') {
+            child.removeAttribute(attr.name);
+          }
+        });
+        cleanNode(child);
+      }
+    });
+  };
+  cleanNode(doc.body);
+  return doc.body.innerHTML.trim();
+}
+
+function initRichTextEditor(containerEl, { name = 'description', value = '', placeholder = 'Write a rich product description...' } = {}) {
+  if (!containerEl) return { getHtml: () => '' };
+  let isCodeView = false;
+  const hasHtml = /<[a-z][\s\S]*>/i.test(value || '');
+  const initialHtml = hasHtml ? sanitizeRichHtml(value) : (value ? `<p>${escapeHtml(value)}</p>` : '');
+
+  containerEl.innerHTML = `
+    <textarea class="visually-hidden" name="${escapeHtml(name)}" data-js="rte-value" tabindex="-1" aria-hidden="true">${escapeHtml(initialHtml)}</textarea>
+    <div class="rte__toolbar" role="toolbar" aria-label="Description formatting">
+      <select class="rte__select" data-js="rte-block" aria-label="Text format">
+        <option value="P">Paragraph</option>
+        <option value="H2">Heading 2</option>
+        <option value="H3">Heading 3</option>
+        <option value="BLOCKQUOTE">Quote</option>
+      </select>
+      <span class="rte__sep" aria-hidden="true"></span>
+      <button type="button" class="rte__btn" data-cmd="bold" title="Bold (Ctrl+B)" aria-label="Bold"><strong>B</strong></button>
+      <button type="button" class="rte__btn" data-cmd="italic" title="Italic (Ctrl+I)" aria-label="Italic"><em>I</em></button>
+      <button type="button" class="rte__btn" data-cmd="underline" title="Underline (Ctrl+U)" aria-label="Underline"><span style="text-decoration:underline;">U</span></button>
+      <button type="button" class="rte__btn" data-cmd="strikeThrough" title="Strikethrough" aria-label="Strikethrough"><span style="text-decoration:line-through;">S</span></button>
+      <span class="rte__sep" aria-hidden="true"></span>
+      <button type="button" class="rte__btn" data-cmd="insertUnorderedList" title="Bullet list" aria-label="Bullet list"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg></button>
+      <button type="button" class="rte__btn" data-cmd="insertOrderedList" title="Numbered list" aria-label="Numbered list"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="10" y1="6" x2="21" y2="6"></line><line x1="10" y1="12" x2="21" y2="12"></line><line x1="10" y1="18" x2="21" y2="18"></line><path d="M4 6h1v4"></path><path d="M4 10h2"></path><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"></path></svg></button>
+      <span class="rte__sep" aria-hidden="true"></span>
+      <button type="button" class="rte__btn" data-cmd="justifyLeft" title="Align left" aria-label="Align left"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="21" y1="6" x2="3" y2="6"></line><line x1="15" y1="12" x2="3" y2="12"></line><line x1="17" y1="18" x2="3" y2="18"></line></svg></button>
+      <button type="button" class="rte__btn" data-cmd="justifyCenter" title="Align center" aria-label="Align center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="21" y1="6" x2="3" y2="6"></line><line x1="17" y1="12" x2="7" y2="12"></line><line x1="19" y1="18" x2="5" y2="18"></line></svg></button>
+      <button type="button" class="rte__btn" data-cmd="justifyRight" title="Align right" aria-label="Align right"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="21" y1="6" x2="3" y2="6"></line><line x1="21" y1="12" x2="9" y2="12"></line><line x1="21" y1="18" x2="7" y2="18"></line></svg></button>
+      <span class="rte__sep" aria-hidden="true"></span>
+      <button type="button" class="rte__btn" data-js="rte-link" title="Insert link" aria-label="Insert link"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg></button>
+      <button type="button" class="rte__btn" data-cmd="removeFormat" title="Clear formatting" aria-label="Clear formatting">Clear</button>
+      <button type="button" class="rte__btn rte__btn--code" data-js="rte-code-toggle" title="Toggle HTML source">&lt;/&gt;</button>
+    </div>
+    <div class="rte__body" contenteditable="true" data-js="rte-editor" data-placeholder="${escapeHtml(placeholder)}" role="textbox" aria-multiline="true" aria-label="Product description editor">${initialHtml}</div>
+    <textarea class="rte__source" data-js="rte-source" hidden aria-label="HTML source editor"></textarea>
+    <div class="rte__footer">
+      <span data-js="rte-mode">Visual editor</span>
+      <span data-js="rte-stats">0 words &middot; 0 chars</span>
+    </div>
+  `;
+
+  const hidden = qs('[data-js="rte-value"]', containerEl);
+  const editor = qs('[data-js="rte-editor"]', containerEl);
+  const source = qs('[data-js="rte-source"]', containerEl);
+  const stats = qs('[data-js="rte-stats"]', containerEl);
+  const modeLabel = qs('[data-js="rte-mode"]', containerEl);
+  const codeBtn = qs('[data-js="rte-code-toggle"]', containerEl);
+  const blockSel = qs('[data-js="rte-block"]', containerEl);
+
+  const sync = () => {
+    const rawHtml = isCodeView ? source.value : editor.innerHTML;
+    const clean = sanitizeRichHtml(rawHtml);
+    hidden.value = clean;
+    const tmp = document.createElement('div');
+    tmp.innerHTML = clean;
+    const text = (tmp.textContent || '').trim();
+    const words = text ? text.split(/\s+/).length : 0;
+    if (stats) stats.textContent = `${words} ${words === 1 ? 'word' : 'words'} · ${text.length} chars`;
+    return clean;
+  };
+
+  const updateToolbarState = () => {
+    if (isCodeView) return;
+    ['bold', 'italic', 'underline', 'strikeThrough', 'insertUnorderedList', 'insertOrderedList'].forEach((cmd) => {
+      const btn = qs(`[data-cmd="${cmd}"]`, containerEl);
+      try {
+        btn?.classList.toggle('is-active', document.queryCommandState(cmd));
+      } catch { /* ignore */ }
+    });
+  };
+
+  containerEl.addEventListener('mousedown', (e) => {
+    const btn = e.target.closest('[data-cmd], [data-js="rte-link"]');
+    if (btn && !isCodeView) e.preventDefault();
+  });
+
+  containerEl.addEventListener('click', (e) => {
+    if (e.target.closest('[data-js="rte-code-toggle"]')) {
+      isCodeView = !isCodeView;
+      codeBtn?.classList.toggle('is-active', isCodeView);
+      if (isCodeView) {
+        source.value = sanitizeRichHtml(editor.innerHTML);
+        editor.hidden = true;
+        source.hidden = false;
+        if (modeLabel) modeLabel.textContent = 'HTML source';
+        source.focus();
+      } else {
+        editor.innerHTML = sanitizeRichHtml(source.value);
+        source.hidden = true;
+        editor.hidden = false;
+        if (modeLabel) modeLabel.textContent = 'Visual editor';
+        editor.focus();
+      }
+      qsa('[data-cmd], [data-js="rte-link"], [data-js="rte-block"]', containerEl).forEach((el) => {
+        el.disabled = isCodeView;
+      });
+      sync();
+      return;
+    }
+
+    if (isCodeView) return;
+
+    const cmdBtn = e.target.closest('[data-cmd]');
+    if (cmdBtn) {
+      editor.focus();
+      document.execCommand(cmdBtn.dataset.cmd, false, null);
+      sync();
+      updateToolbarState();
+      return;
+    }
+
+    if (e.target.closest('[data-js="rte-link"]')) {
+      editor.focus();
+      const url = window.prompt('Enter link URL (https://...):', 'https://');
+      if (url && /^https?:\/\//i.test(url.trim())) {
+        document.execCommand('createLink', false, url.trim());
+        sync();
+      }
+    }
+  });
+
+  blockSel?.addEventListener('change', () => {
+    if (isCodeView) return;
+    editor.focus();
+    document.execCommand('formatBlock', false, blockSel.value);
+    sync();
+  });
+
+  editor?.addEventListener('input', () => {
+    sync();
+    updateToolbarState();
+  });
+  editor?.addEventListener('keyup', updateToolbarState);
+  editor?.addEventListener('mouseup', updateToolbarState);
+  source?.addEventListener('input', sync);
+
+  sync();
+
+  return { getHtml: sync };
+}
+
+function openProductMediaPicker({ mode = 'single', allowVideo = false, title = '', subtitle = '', selected = [], onConfirm }) {
+  const isMulti = mode === 'multi';
+  const PAGE_SIZE = 24;
+  const picked = new Map();
+  const getItems = () => {
+    const all = getAllMediaItems();
+    return allowVideo ? all : all.filter((m) => m.type === 'photo');
+  };
+  const initialAll = getItems();
+  (Array.isArray(selected) ? selected : []).forEach((entry) => {
+    if (!entry) return;
+    if (typeof entry === 'string') {
+      const found = initialAll.find((m) => mediaItemProductValue(m) === entry || m.src === entry);
+      picked.set(entry, {
+        value: entry,
+        type: found?.type || 'photo',
+        src: found?.src || entry,
+        poster: found?.poster || '',
+        label: found?.title || '',
+      });
+    } else if (entry.value || entry.src) {
+      const val = entry.value || entry.src;
+      picked.set(val, {
+        value: val,
+        type: entry.type || 'photo',
+        src: entry.src || val,
+        poster: entry.poster || '',
+        label: entry.label || entry.title || '',
+      });
+    }
+  });
+
+  let activeTab = 'gallery';
+  let typeFilter = 'all';
+  let query = '';
+  let visibleCount = PAGE_SIZE;
+
+  const modalTitle = title || (isMulti ? (allowVideo ? 'Select gallery media' : 'Select gallery images') : 'Select product image');
+  const modalSub =
+    subtitle ||
+    (isMulti
+      ? (allowVideo
+          ? 'Choose photos and videos from your Gallery or upload new ones.'
+          : 'Choose multiple photos from your Gallery or upload new ones.')
+      : 'Choose a thumbnail photo from your Gallery or upload a new one.');
+
+  openCatalogModal({
+    title: modalTitle,
+    subtitle: modalSub,
+    bodyHtml: `<div class="gmp" data-js="gmp-root"></div>`,
+    onMount: (body) => {
+      const dialog = body.closest('.admin-modal__dialog');
+      dialog?.classList.add('admin-modal__dialog--picker');
+      const modalRoot = qs('[data-js="gmp-root"]', body);
+      if (!modalRoot) return;
+
+      const updateFooter = () => {
+        const countEl = qs('[data-js="gmp-count"]', modalRoot);
+        const confirmBtn = qs('[data-js="gmp-confirm"]', modalRoot);
+        const n = picked.size;
+        const unit = allowVideo ? (n === 1 ? 'item' : 'items') : (n === 1 ? 'image' : 'images');
+        if (countEl) {
+          countEl.textContent = n === 0 ? 'None selected' : `${n} ${unit} selected`;
+        }
+        if (confirmBtn) {
+          confirmBtn.disabled = n === 0;
+          confirmBtn.textContent = isMulti
+            ? (n > 0 ? `Add ${n} ${unit}` : (allowVideo ? 'Add media' : 'Add images'))
+            : 'Set product image';
+        }
+      };
+
+      const renderGrid = () => {
+        const gridEl = qs('[data-js="gmp-grid"]', modalRoot);
+        const moreEl = qs('[data-js="gmp-load-more-wrap"]', modalRoot);
+        if (!gridEl) return;
+        const q = query.trim().toLowerCase();
+        const items = getItems().filter((m) => {
+          if (allowVideo && typeFilter !== 'all' && m.type !== typeFilter) return false;
+          if (!q) return true;
+          const hay = `${m.title || ''} ${m.fileName || ''} ${(m.tags || []).join(' ')} ${m.folder || ''} ${m.type || ''}`.toLowerCase();
+          return hay.includes(q);
+        });
+        if (!items.length) {
+          gridEl.innerHTML = `<div class="gmp-empty">${iconSvg(typeFilter === 'video' ? 'video' : 'image', 'icon--lg')}<p>No matching ${allowVideo ? (typeFilter === 'all' ? 'media' : `${typeFilter}s`) : 'photos'} found.</p></div>`;
+          if (moreEl) moreEl.innerHTML = '';
+          return;
+        }
+        const slice = items.slice(0, visibleCount);
+        gridEl.innerHTML = slice
+          .map((m) => {
+            const val = mediaItemProductValue(m);
+            const isSel = picked.has(val);
+            const isVid = m.type === 'video';
+            const mediaHtml = isVid
+              ? (m.poster
+                  ? `<img src="${escapeHtml(assetUrl(m.poster))}" alt="${escapeHtml(m.title || 'Video')}" loading="lazy">`
+                  : `<video src="${escapeHtml(assetUrl(m.src))}" muted playsinline preload="metadata" aria-hidden="true"></video>`)
+              : `<img src="${escapeHtml(assetUrl(m.thumb || m.src))}" alt="${escapeHtml(m.alt || m.title || '')}" loading="lazy">`;
+            return `
+              <button
+                type="button"
+                class="gmp-tile ${isVid ? 'gmp-tile--video' : ''} ${isSel ? 'is-selected' : ''}"
+                data-js="gmp-tile"
+                data-val="${escapeHtml(val)}"
+                data-type="${escapeHtml(m.type || 'photo')}"
+                data-src="${escapeHtml(m.src || val)}"
+                data-poster="${escapeHtml(m.poster || '')}"
+                data-label="${escapeHtml(m.title || '')}"
+                title="${escapeHtml(m.title || m.fileName || (isVid ? 'Video' : 'Photo'))}"
+                aria-pressed="${isSel}"
+              >
+                ${mediaHtml}
+                ${isVid ? `<span class="gmp-play" aria-hidden="true">${iconSvg('play', 'icon--sm')}</span>` : ''}
+                <span class="gmp-check" aria-hidden="true">${iconSvg('check', 'icon--sm')}</span>
+              </button>
+            `;
+          })
+          .join('');
+        if (moreEl) {
+          const remaining = items.length - slice.length;
+          const noun = allowVideo ? (items.length === 1 ? 'item' : 'items') : (items.length === 1 ? 'photo' : 'photos');
+          moreEl.innerHTML = `
+            <span class="admin-card__sub">Showing ${slice.length} of ${items.length} ${noun}</span>
+            ${
+              remaining > 0
+                ? `<button type="button" class="btn btn--secondary btn--sm" data-js="gmp-load-more">Load more (${Math.min(remaining, PAGE_SIZE)} more)</button>`
+                : ''
+            }
+          `;
+        }
+      };
+
+      const readFileAsDataUrl = (file) =>
+        new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = () => reject(new Error('Failed to read file'));
+          reader.readAsDataURL(file);
+        });
+
+      const handleUploads = async (fileList) => {
+        const files = Array.from(fileList || []).filter((f) => {
+          const isImg = f.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|svg)$/i.test(f.name);
+          const isVid = allowVideo && (f.type.startsWith('video/') || /\.(mp4|webm|mov|m4v|ogg)$/i.test(f.name));
+          return isImg || isVid;
+        });
+        if (!files.length) {
+          showToast(
+            allowVideo
+              ? 'Select valid photo or video files (JPG, PNG, WebP, GIF, SVG, MP4, WebM, MOV).'
+              : 'Select valid image files (JPG, PNG, WebP, GIF, SVG).'
+          );
+          return;
+        }
+        const statusEl = qs('[data-js="gmp-upload-status"]', modalRoot);
+        if (statusEl) statusEl.textContent = `Uploading ${files.length} ${files.length === 1 ? 'file' : 'files'}...`;
+
+        const customList = getCustomMedia();
+        const uploadedEntries = [];
+        const toProcess = isMulti ? files : [files[0]];
+        let usedSessionVideo = false;
+
+        for (const file of toProcess) {
+          try {
+            const isVid = file.type.startsWith('video/') || /\.(mp4|webm|mov|m4v|ogg)$/i.test(file.name);
+            const mediaType = isVid ? 'video' : 'photo';
+            let mediaSrc = '';
+            if (isVid && file.size > 4 * 1024 * 1024) {
+              mediaSrc = URL.createObjectURL(file);
+              usedSessionVideo = true;
+            } else {
+              mediaSrc = await readFileAsDataUrl(file);
+            }
+            const baseName = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim() || `Uploaded ${mediaType}`;
+            const prettyTitle = baseName.replace(/\b\w/g, (ch) => ch.toUpperCase());
+            const ext = (file.name.split('.').pop() || (isVid ? 'mp4' : 'webp')).toLowerCase();
+            const slug = slugify(baseName) || mediaType;
+            const mediaId = `MED-${Math.floor(100000 + Math.random() * 900000)}`;
+            const generatedUrl = isVid ? `assets/video/${slug}.${ext}` : `assets/img/uploads/${slug}.${ext}`;
+
+            let dims = '';
+            if (!isVid) {
+              dims = await new Promise((resolve) => {
+                const img = new Image();
+                img.onload = () => resolve(img.naturalWidth ? `${img.naturalWidth} × ${img.naturalHeight} px` : '');
+                img.onerror = () => resolve('');
+                img.src = mediaSrc;
+              });
+            }
+
+            customList.unshift({
+              id: mediaId,
+              title: prettyTitle,
+              type: mediaType,
+              folder: 'Products',
+              src: mediaSrc,
+              copyValue: generatedUrl,
+              mediaUrl: generatedUrl,
+              fileName: file.name,
+              fileSize: file.size,
+              dimensions: dims,
+              alt: isVid ? '' : prettyTitle,
+              poster: '',
+              description: '',
+              tags: ['product'],
+              createdAt: new Date().toISOString(),
+            });
+            uploadedEntries.push({
+              value: mediaSrc,
+              type: mediaType,
+              src: mediaSrc,
+              poster: '',
+              label: prettyTitle,
+            });
+          } catch {
+            showToast(`Could not upload "${file.name}".`);
+          }
+        }
+
+        if (!uploadedEntries.length) {
+          if (statusEl) statusEl.textContent = '';
+          return;
+        }
+
+        saveCustomMedia(customList);
+        if (!isMulti) picked.clear();
+        uploadedEntries.forEach((entry) => picked.set(entry.value, entry));
+        showToast(
+          usedSessionVideo
+            ? `Uploaded ${uploadedEntries.length} file(s). Large video stays active for this session.`
+            : `Uploaded ${uploadedEntries.length} ${uploadedEntries.length === 1 ? 'file' : 'files'} to Gallery.`
+        );
+        activeTab = 'gallery';
+        typeFilter = 'all';
+        query = '';
+        visibleCount = PAGE_SIZE;
+        renderShell();
+      };
+
+      const renderShell = () => {
+        modalRoot.innerHTML = `
+          <div class="gmp-tabs" role="tablist" aria-label="Media source">
+            <button type="button" role="tab" class="gmp-tab ${activeTab === 'gallery' ? 'is-active' : ''}" aria-selected="${activeTab === 'gallery'}" data-js="gmp-tab" data-tab="gallery">
+              ${iconSvg('grid', 'icon--sm')}<span>Gallery</span>
+            </button>
+            <button type="button" role="tab" class="gmp-tab ${activeTab === 'upload' ? 'is-active' : ''}" aria-selected="${activeTab === 'upload'}" data-js="gmp-tab" data-tab="upload">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+              <span>Upload new</span>
+            </button>
+          </div>
+
+          ${
+            activeTab === 'gallery'
+              ? `
+                <div class="gmp-controls">
+                  <div class="gmp-search">
+                    ${iconSvg('search', 'icon--sm')}
+                    <input type="search" class="gmp-search__input" data-js="gmp-search" value="${escapeHtml(query)}" placeholder="Search gallery ${allowVideo ? 'photos & videos' : 'photos'} by title or tag..." aria-label="Search gallery media">
+                  </div>
+                  ${
+                    allowVideo
+                      ? `
+                        <div class="gmp-filter-pills" role="group" aria-label="Filter media type">
+                          ${['all', 'photo', 'video']
+                            .map(
+                              (t) => `<button type="button" class="gmp-filter-pill ${typeFilter === t ? 'is-active' : ''}" data-js="gmp-type-filter" data-filter="${t}">${t === 'all' ? 'All' : t === 'photo' ? 'Photos' : 'Videos'}</button>`
+                            )
+                            .join('')}
+                        </div>
+                      `
+                      : ''
+                  }
+                </div>
+                <div class="gmp-scroll">
+                  <div class="gmp-grid" data-js="gmp-grid"></div>
+                  <div class="gmp-load-more" data-js="gmp-load-more-wrap"></div>
+                </div>
+              `
+              : `
+                <div class="gmp-scroll gmp-scroll--center">
+                  <div class="gmp-upload-zone" data-js="gmp-dropzone" tabindex="0" role="button" aria-label="Upload ${allowVideo ? 'photo or video' : 'image'} files">
+                    <input type="file" class="visually-hidden" data-js="gmp-file-input" accept="${allowVideo ? 'image/*,video/*' : 'image/*'}" ${isMulti ? 'multiple' : ''}>
+                    <span class="gmp-upload-zone__icon" aria-hidden="true">
+                      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                    </span>
+                    <p class="gmp-upload-zone__title">Drop ${allowVideo ? 'photos or videos' : (isMulti ? 'photos' : 'a photo')} here, or click to browse</p>
+                    <p class="admin-card__sub">${allowVideo ? 'JPG, PNG, WebP, GIF, SVG, MP4, WebM, or MOV' : 'JPG, PNG, WebP, GIF, or SVG'} &middot; Automatically saved to Gallery</p>
+                    <button type="button" class="btn btn--secondary btn--sm" data-js="gmp-browse-btn">Choose ${isMulti ? 'files' : 'file'}</button>
+                    <p class="admin-card__sub gmp-upload-status" data-js="gmp-upload-status"></p>
+                  </div>
+                </div>
+              `
+          }
+
+          <div class="gmp-footer">
+            <span class="admin-card__sub" data-js="gmp-count"></span>
+            <div class="gmp-footer__actions">
+              <button type="button" class="btn btn--secondary btn--sm" data-js="close-catalog-modal">Cancel</button>
+              <button type="button" class="btn btn--primary btn--sm" data-js="gmp-confirm"></button>
+            </div>
+          </div>
+        `;
+
+        if (activeTab === 'gallery') {
+          renderGrid();
+          qs('[data-js="gmp-search"]', modalRoot)?.addEventListener('input', (ev) => {
+            query = ev.target.value;
+            visibleCount = PAGE_SIZE;
+            renderGrid();
+          });
+        } else {
+          const dropzone = qs('[data-js="gmp-dropzone"]', modalRoot);
+          const fileInput = qs('[data-js="gmp-file-input"]', modalRoot);
+          fileInput?.addEventListener('change', (ev) => handleUploads(ev.target.files));
+          dropzone?.addEventListener('click', (ev) => {
+            if (ev.target.closest('input')) return;
+            fileInput?.click();
+          });
+          dropzone?.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter' || ev.key === ' ') {
+              ev.preventDefault();
+              fileInput?.click();
+            }
+          });
+          ['dragenter', 'dragover'].forEach((evt) => {
+            dropzone?.addEventListener(evt, (ev) => {
+              ev.preventDefault();
+              ev.stopPropagation();
+              dropzone.classList.add('is-dragover');
+            });
+          });
+          ['dragleave', 'drop'].forEach((evt) => {
+            dropzone?.addEventListener(evt, (ev) => {
+              ev.preventDefault();
+              ev.stopPropagation();
+              if (evt === 'drop' || !dropzone.contains(ev.relatedTarget)) {
+                dropzone.classList.remove('is-dragover');
+              }
+            });
+          });
+          dropzone?.addEventListener('drop', (ev) => handleUploads(ev.dataTransfer?.files));
+        }
+
+        updateFooter();
+      };
+
+      const entryFromTile = (tile) => ({
+        value: tile.dataset.val || '',
+        type: tile.dataset.type || 'photo',
+        src: tile.dataset.src || tile.dataset.val || '',
+        poster: tile.dataset.poster || '',
+        label: tile.dataset.label || '',
+      });
+
+      modalRoot.onclick = (ev) => {
+        const tabBtn = ev.target.closest('[data-js="gmp-tab"]');
+        if (tabBtn) {
+          activeTab = tabBtn.dataset.tab || 'gallery';
+          renderShell();
+          return;
+        }
+        const filterBtn = ev.target.closest('[data-js="gmp-type-filter"]');
+        if (filterBtn) {
+          typeFilter = filterBtn.dataset.filter || 'all';
+          visibleCount = PAGE_SIZE;
+          qsa('[data-js="gmp-type-filter"]', modalRoot).forEach((el) => {
+            el.classList.toggle('is-active', el === filterBtn);
+          });
+          renderGrid();
+          return;
+        }
+        if (ev.target.closest('[data-js="gmp-load-more"]')) {
+          visibleCount += PAGE_SIZE;
+          renderGrid();
+          return;
+        }
+        const tile = ev.target.closest('[data-js="gmp-tile"]');
+        if (tile) {
+          const entry = entryFromTile(tile);
+          if (!entry.value) return;
+          if (isMulti) {
+            if (picked.has(entry.value)) picked.delete(entry.value);
+            else picked.set(entry.value, entry);
+            tile.classList.toggle('is-selected', picked.has(entry.value));
+            tile.setAttribute('aria-pressed', String(picked.has(entry.value)));
+          } else {
+            picked.clear();
+            picked.set(entry.value, entry);
+            qsa('[data-js="gmp-tile"]', modalRoot).forEach((el) => {
+              const active = el === tile;
+              el.classList.toggle('is-selected', active);
+              el.setAttribute('aria-pressed', String(active));
+            });
+          }
+          updateFooter();
+          return;
+        }
+        if (ev.target.closest('[data-js="gmp-confirm"]')) {
+          if (picked.size === 0) return;
+          if (typeof onConfirm === 'function') onConfirm(Array.from(picked.values()));
+          closeCatalogModal();
+        }
+      };
+
+      modalRoot.ondblclick = (ev) => {
+        if (isMulti) return;
+        const tile = ev.target.closest('[data-js="gmp-tile"]');
+        if (!tile) return;
+        const entry = entryFromTile(tile);
+        if (!entry.value) return;
+        if (typeof onConfirm === 'function') onConfirm([entry]);
+        closeCatalogModal();
+      };
+
+      renderShell();
+    },
+  });
+}
+
+function renderProductFormView(root, { isEdit = false } = {}) {
+  const products = getProductsList();
+  const productId = isEdit ? new URLSearchParams(window.location.search).get('id') || '' : '';
+  const existing = isEdit ? products.find((p) => p.id === productId) : null;
+  const titleEl = qs('[data-js="admin-page-title"]');
+  const subEl = qs('[data-js="admin-page-subtitle"]');
+
+  if (isEdit && !existing) {
+    if (titleEl) titleEl.textContent = 'Product not found';
+    if (subEl) subEl.textContent = productId ? `No product matched "${productId}".` : 'No product ID specified.';
+    root.innerHTML = `
+      <div class="admin-card" style="align-items:flex-start;">
+        <h2 class="admin-card__title">Product not found</h2>
+        <p class="text-muted">Return to the Products catalog to select an existing product to edit.</p>
+        <a class="btn btn--primary btn--sm" href="products.html">Back to products</a>
+      </div>
+    `;
+    return;
+  }
+
+  if (isEdit && existing) {
+    document.title = `Edit ${existing.name} – Wovenly Admin`;
+    if (titleEl) titleEl.textContent = `Edit ${existing.name}`;
+    if (subEl) subEl.textContent = `Slug: ${existing.id} · ${existing.category}`;
+  }
+
+  let thumbnailImage = existing?.images?.[0] || '';
+  const existingGalleryPhotos = (existing?.images?.length ? existing.images.slice(1) : []).map((img) => ({
+    type: 'photo',
+    value: img,
+    src: img,
+    poster: '',
+    label: '',
+  }));
+  const existingVideos = Array.isArray(existing?.videos)
+    ? existing.videos
+        .map((v) =>
+          typeof v === 'string'
+            ? { type: 'video', value: v, src: v, poster: '', label: '' }
+            : (v?.src ? { type: 'video', value: v.src, src: v.src, poster: v.poster || '', label: v.label || '' } : null)
+        )
+        .filter(Boolean)
+    : existing?.video
+      ? [{ type: 'video', value: existing.video, src: existing.video, poster: '', label: 'Product video' }]
+      : [];
+  let galleryItems = [...existingGalleryPhotos, ...existingVideos];
+  const initialColors = existing?.colors?.length
+    ? existing.colors.map((c) => ({ ...c }))
+    : [{ name: 'Sage', key: 'sage', hex: '#9DB5A5' }];
+  // Keep section "2. Product videos" available for additional manual video URLs
+  const initialVideos = [];
+  let allCategoryRows = buildCategoryTreeRows(getCategoriesList());
+  const initialSelectedCats = new Set(
+    Array.isArray(existing?.categories) && existing.categories.length
+      ? existing.categories
+      : existing?.category
+        ? [existing.category]
+        : []
+  );
+  const initialTagsStr = Array.isArray(existing?.tags) ? existing.tags.join(', ') : '';
+  let allBrandRows = buildCategoryTreeRows(getBrandsList());
+  const initialSelectedBrands = new Set(
+    Array.isArray(existing?.brands) && existing.brands.length
+      ? existing.brands
+      : existing?.brand
+        ? [existing.brand]
+        : []
+  );
+  const initialStock = existing?.stock || { XS: 5, S: 10, M: 12, L: 8, XL: 5 };
+  const isOneSize = existing?.sizes?.length === 1 && existing.sizes[0] === 'One size';
+  const prodSettings = getSettings().productSettings || getSettings().products || {};
+  const weightUnit = prodSettings.weightUnit || 'g';
+  const dimUnit = prodSettings.dimensionsUnit || 'cm';
+  const initialProductType = ['simple', 'variable', 'grouped', 'affiliate'].includes(existing?.productType)
+    ? existing.productType
+    : 'simple';
+  const initialInv = existing?.inventory || {};
+  const initialShip = existing?.shipping || {};
+  const initialLinked = existing?.linkedProducts || {};
+  const initialExt = existing?.external || {};
+  const initialAdv = existing?.advanced || {};
+  const initialSaleSchedule = existing?.saleSchedule || {};
+  const hasSaleSchedule = Boolean(initialSaleSchedule.from || initialSaleSchedule.to);
+  const initialVariations = Array.isArray(existing?.variations) ? existing.variations : [];
+  const otherProducts = products.filter((p) => !existing || p.id !== existing.id);
+  const catalogAttributes = getAttributesList();
+
+  // Build initial selected attribute state from saved attributes (or legacy colors/sizes)
+  const selectedAttrs = [];
+  const seedAttrIds = new Set();
+  if (Array.isArray(existing?.attributes) && existing.attributes.length) {
+    existing.attributes.forEach((a) => {
+      const def = catalogAttributes.find(
+        (d) => d.id === a.id || (a.name && d.name.toLowerCase() === String(a.name).toLowerCase())
+      );
+      if (!def || seedAttrIds.has(def.id)) return;
+      seedAttrIds.add(def.id);
+      selectedAttrs.push({
+        id: def.id,
+        values: Array.isArray(a.values) ? [...a.values] : [],
+        variation: a.variation !== false,
+      });
+    });
+  }
+  if (!seedAttrIds.has('color') && Array.isArray(existing?.colors) && existing.colors.length) {
+    const colorDef = catalogAttributes.find((d) => d.id === 'color');
+    if (colorDef) {
+      const vals = existing.colors.map((c) => c.name).filter(Boolean);
+      if (vals.length) {
+        seedAttrIds.add('color');
+        selectedAttrs.push({ id: 'color', values: vals, variation: true });
+      }
+    }
+  }
+  if (!seedAttrIds.has('size') && Array.isArray(existing?.sizes) && existing.sizes.length) {
+    const sizeDef = catalogAttributes.find((d) => d.id === 'size');
+    if (sizeDef) {
+      seedAttrIds.add('size');
+      selectedAttrs.push({ id: 'size', values: [...existing.sizes], variation: true });
+    }
+  }
+
+  const renderAttrPickerHtml = () => {
+    const usedIds = new Set(selectedAttrs.map((a) => a.id));
+    const available = catalogAttributes.filter((a) => !usedIds.has(a.id));
+    return `
+      <div class="pi-attr-toolbar">
+        <select class="field__input field__select pi-attr-select" data-js="pi-attr-select" aria-label="Select attribute">
+          <option value="">${available.length ? 'Select an attribute...' : 'All attributes added'}</option>
+          ${available
+            .map(
+              (a) =>
+                `<option value="${escapeHtml(a.id)}">${escapeHtml(a.name)} (${(a.values || []).length} terms)</option>`
+            )
+            .join('')}
+        </select>
+        <button type="button" class="btn btn--secondary btn--sm" data-js="pi-add-selected-attr" ${available.length ? '' : 'disabled'}>
+          ${iconSvg('plus', 'icon--sm')}<span>Add</span>
+        </button>
+        <a class="btn btn--ghost btn--sm pi-attr-manage" href="attributes.html" target="_blank" rel="noopener">Manage attributes</a>
+      </div>
+      ${
+        selectedAttrs.length
+          ? `<div class="pi-attr-cards">
+              ${selectedAttrs
+                .map((sel) => {
+                  const def = catalogAttributes.find((d) => d.id === sel.id);
+                  if (!def) return '';
+                  const chosen = new Set(sel.values.map((v) => String(v).toLowerCase()));
+                  const terms = Array.isArray(def.values) ? def.values : [];
+                  return `
+                    <div class="pi-attr-card" data-attr-id="${escapeHtml(def.id)}">
+                      <div class="pi-attr-card__head">
+                        <div class="pi-attr-card__title-row">
+                          <strong class="pi-attr-card__name">${escapeHtml(def.name)}</strong>
+                          <span class="status-pill status-pill--shipped">${def.type === 'swatch' ? 'Swatch' : 'Text'}</span>
+                        </div>
+                        <div class="pi-attr-card__controls">
+                          <label class="checkbox pi-attr-var">
+                            <input type="checkbox" class="checkbox__input" data-js="pi-attr-var-toggle" data-attr-id="${escapeHtml(def.id)}" ${sel.variation ? 'checked' : ''}>
+                            <span>Used for variations</span>
+                          </label>
+                          <button type="button" class="icon-action icon-action--danger" data-js="pi-remove-attr-card" data-attr-id="${escapeHtml(def.id)}" aria-label="Remove ${escapeHtml(def.name)}">
+                            ${iconSvg('trash', 'icon--sm')}
+                          </button>
+                        </div>
+                      </div>
+                      <div class="pi-attr-values">
+                        ${
+                          terms.length
+                            ? terms
+                                .map((t) => {
+                                  const label = t.label || '';
+                                  const isOn = chosen.has(label.toLowerCase());
+                                  const dot =
+                                    def.type === 'swatch' && t.hex
+                                      ? `<span class="pi-attr-swatch" style="background-color:${escapeHtml(t.hex)};" aria-hidden="true"></span>`
+                                      : '';
+                                  return `
+                                    <button type="button" class="pi-attr-pill ${isOn ? 'is-selected' : ''}" data-js="pi-toggle-attr-val" data-attr-id="${escapeHtml(def.id)}" data-val="${escapeHtml(label)}" aria-pressed="${isOn}">
+                                      ${dot}<span>${escapeHtml(label)}</span>
+                                    </button>
+                                  `;
+                                })
+                                .join('')
+                            : `<span class="admin-card__sub">No terms defined yet in Attributes.</span>`
+                        }
+                      </div>
+                      ${
+                        terms.length
+                          ? `<div class="pi-attr-card__foot">
+                              <button type="button" class="btn btn--ghost btn--sm" data-js="pi-attr-select-all" data-attr-id="${escapeHtml(def.id)}">Select all</button>
+                              <button type="button" class="btn btn--ghost btn--sm" data-js="pi-attr-clear" data-attr-id="${escapeHtml(def.id)}">Clear</button>
+                              <span class="admin-card__sub" style="margin-inline-start:auto;">${sel.values.length} selected</span>
+                            </div>`
+                          : ''
+                      }
+                    </div>
+                  `;
+                })
+                .join('')}
+            </div>`
+          : `<div class="pi-attr-empty"><p class="admin-card__sub">Choose an attribute above to assign its values from your <strong>Attributes</strong> submenu.</p></div>`
+      }
+    `;
+  };
+
+  const renderVariationRow = (v) => `
+    <div class="repeat-row pi-var-row" data-var-row>
+      <div class="pi-var-fields">
+        <input class="admin-input" type="text" data-var-label value="${escapeHtml(v.label || '')}" placeholder="Variation (e.g. Sage / M)">
+        <input class="admin-input" type="text" data-var-sku value="${escapeHtml(v.sku || '')}" placeholder="SKU">
+        <input class="admin-input" type="number" step="0.01" min="0" data-var-price value="${escapeHtml(v.price != null && v.price !== '' ? (Number(v.price) / 100).toFixed(2) : '')}" placeholder="Price ($)">
+        <input class="admin-input" type="number" min="0" data-var-stock value="${escapeHtml(v.stock ?? 0)}" placeholder="Qty">
+      </div>
+      <button type="button" class="icon-action icon-action--danger" data-js="remove-repeat-row" aria-label="Remove variation">${iconSvg('trash', 'icon--sm')}</button>
+    </div>
+  `;
+
+  const linkedState = {
+    grouped: Array.isArray(initialLinked.grouped) ? [...initialLinked.grouped] : [],
+    upsells: Array.isArray(initialLinked.upsells) ? [...initialLinked.upsells] : [],
+    crossSells: Array.isArray(initialLinked.crossSells) ? [...initialLinked.crossSells] : [],
+  };
+
+  const renderLinkedRowsHtml = (kind) => {
+    const ids = linkedState[kind] || [];
+    if (!ids.length) {
+      const label = kind === 'upsells' ? 'upsells' : kind === 'crossSells' ? 'cross-sells' : 'grouped products';
+      return `<p class="admin-card__sub">No ${label} added yet.</p>`;
+    }
+    return `
+      <ul class="item-picker-results">
+        ${ids
+          .map((pid) => {
+            const p = otherProducts.find((item) => item.id === pid);
+            if (!p) return '';
+            return `
+              <li class="item-picker-row">
+                <img class="item-picker-row__thumb" src="${escapeHtml(productImgSrc(p.images?.[0] || ALL_IMAGE_STEMS[0], 480))}" alt="" width="48" height="60" loading="lazy">
+                <div class="item-picker-row__info">
+                  <p class="item-picker-row__title">${escapeHtml(p.name)}</p>
+                  <p class="item-picker-row__meta">SKU: ${escapeHtml(p.id)} &middot; <strong>${escapeHtml(formatPrice(p.price))}</strong></p>
+                </div>
+                <button type="button" class="icon-action icon-action--danger" data-js="pi-remove-linked" data-link-kind="${kind}" data-product-id="${escapeHtml(p.id)}" aria-label="Remove ${escapeHtml(p.name)}">
+                  ${iconSvg('trash', 'icon--sm')}
+                </button>
+              </li>
+            `;
+          })
+          .join('')}
+      </ul>
+    `;
+  };
+
+  root.innerHTML = `
+    <form class="product-form-layout" data-js="pf-form">
+      <div style="display:flex;flex-direction:column;gap:var(--space-5);min-width:0;">
+        <!-- 1. Basic info -->
+        <section class="admin-card">
+          <h2 class="admin-card__title">1. Basic information</h2>
+          <div class="editor-grid-2">
+            <div class="field">
+              <label class="field__label" for="pf-name">Product name</label>
+              <input id="pf-name" class="field__input" type="text" name="name" value="${escapeHtml(existing?.name || '')}" placeholder="e.g. Relaxed linen shirt" required>
+            </div>
+            <div class="field">
+              <label class="field__label" for="pf-id">Slug</label>
+              ${
+                isEdit
+                  ? `<div class="locked-field"><input id="pf-id" class="field__input locked-field__input" type="text" name="id" value="${escapeHtml(existing.id)}" readonly><span class="locked-field__icon" aria-hidden="true">${iconSvg('lock', 'icon--sm')}</span></div>`
+                  : `<input id="pf-id" class="field__input" type="text" name="id" value="" placeholder="auto-from-name">`
+              }
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field__label">Description</label>
+            <div class="rte" data-js="pf-rte"></div>
+          </div>
+
+          <div class="field">
+            <label class="field__label">Product short description</label>
+            <div class="rte rte--compact" data-js="pf-short-rte"></div>
+          </div>
+        </section>
+
+        <!-- 2. Product information -->
+        <section class="admin-card pi-card" data-js="pi-card">
+          <div class="admin-card__head pi-card__head">
+            <div>
+              <h2 class="admin-card__title">2. Product information</h2>
+              <p class="admin-card__sub">Configure type-specific pricing, inventory, shipping, attributes, and variations.</p>
+            </div>
+            <div class="pi-type-wrap">
+              <label class="field__label pi-type-label" for="pf-product-type">Product type</label>
+              <select id="pf-product-type" class="field__input field__select pi-type-select" name="productType" data-js="pf-product-type">
+                <option value="simple" ${initialProductType === 'simple' ? 'selected' : ''}>Simple</option>
+                <option value="variable" ${initialProductType === 'variable' ? 'selected' : ''}>Variable</option>
+                <option value="grouped" ${initialProductType === 'grouped' ? 'selected' : ''}>Group</option>
+                <option value="affiliate" ${initialProductType === 'affiliate' ? 'selected' : ''}>Affiliate</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="pi-layout">
+            <nav class="pi-tabs" role="tablist" aria-label="Product information sections">
+              <button type="button" role="tab" class="pi-tab" data-js="pi-tab" data-tab="general" data-types="simple,affiliate">General</button>
+              <button type="button" role="tab" class="pi-tab" data-js="pi-tab" data-tab="inventory" data-types="simple,variable,grouped">Inventory</button>
+              <button type="button" role="tab" class="pi-tab" data-js="pi-tab" data-tab="shipping" data-types="simple,variable">Shipping</button>
+              <button type="button" role="tab" class="pi-tab" data-js="pi-tab" data-tab="linked" data-types="simple,variable,grouped,affiliate">Linked products</button>
+              <button type="button" role="tab" class="pi-tab" data-js="pi-tab" data-tab="attributes" data-types="simple,variable,grouped">Attributes</button>
+              <button type="button" role="tab" class="pi-tab" data-js="pi-tab" data-tab="variations" data-types="variable">Variations</button>
+              <button type="button" role="tab" class="pi-tab" data-js="pi-tab" data-tab="advanced" data-types="simple,variable,grouped,affiliate">Advanced</button>
+            </nav>
+
+            <div class="pi-panels">
+              <!-- General -->
+              <div class="pi-panel" role="tabpanel" data-js="pi-panel" data-panel="general">
+                <div class="pi-affiliate-fields" data-js="pi-affiliate-fields" hidden>
+                  <div class="editor-grid-2">
+                    <div class="field">
+                      <label class="field__label" for="pf-ext-url">Product URL</label>
+                      <input id="pf-ext-url" class="field__input" type="url" name="externalUrl" value="${escapeHtml(initialExt.url || '')}" placeholder="https://partner.example/product">
+                    </div>
+                    <div class="field">
+                      <label class="field__label" for="pf-ext-btn">Button text</label>
+                      <input id="pf-ext-btn" class="field__input" type="text" name="externalButtonText" value="${escapeHtml(initialExt.buttonText || '')}" placeholder="Buy product">
+                    </div>
+                  </div>
+                </div>
+                <div class="editor-grid-2">
+                  <div class="field">
+                    <label class="field__label" for="pf-price">Regular price ($)</label>
+                    <input id="pf-price" class="field__input" type="number" step="0.01" min="0" name="price" value="${escapeHtml(existing ? (existing.price / 100).toFixed(2) : '')}" placeholder="68.00">
+                  </div>
+                  <div class="field">
+                    <div class="pi-label-row">
+                      <label class="field__label" for="pf-compare" style="margin:0;">Sale price ($)</label>
+                      <button type="button" class="pi-schedule-btn" data-js="pf-sale-schedule-toggle" aria-expanded="${hasSaleSchedule ? 'true' : 'false'}">${hasSaleSchedule ? 'Cancel schedule' : 'Schedule'}</button>
+                    </div>
+                    <input id="pf-compare" class="field__input" type="number" step="0.01" min="0" name="salePrice" value="${escapeHtml(existing?.comparePrice && existing.comparePrice > existing.price ? (existing.price / 100).toFixed(2) : '')}" placeholder="Optional">
+                  </div>
+                </div>
+                <div class="pi-sale-schedule" data-js="pf-sale-schedule" ${hasSaleSchedule ? '' : 'hidden'}>
+                  <div class="editor-grid-2">
+                    <div class="field">
+                      <label class="field__label" for="pf-sale-from">Sale start date</label>
+                      <input id="pf-sale-from" class="field__input" type="date" name="saleFrom" value="${escapeHtml(initialSaleSchedule.from || '')}">
+                    </div>
+                    <div class="field">
+                      <label class="field__label" for="pf-sale-to">Sale end date</label>
+                      <input id="pf-sale-to" class="field__input" type="date" name="saleTo" value="${escapeHtml(initialSaleSchedule.to || '')}">
+                    </div>
+                  </div>
+                  <p class="admin-card__sub">The sale price applies from 00:00 on the start date through 23:59 on the end date. Leave blank for no limit.</p>
+                </div>
+                <p class="admin-card__sub">If a sale price is entered, regular price displays crossed out on the storefront.</p>
+              </div>
+
+              <!-- Inventory -->
+              <div class="pi-panel" role="tabpanel" data-js="pi-panel" data-panel="inventory" hidden>
+                <div class="field">
+                  <label class="field__label" for="pf-sku">SKU</label>
+                  <input id="pf-sku" class="field__input" type="text" name="sku" value="${escapeHtml(initialInv.sku || existing?.sku || '')}" placeholder="e.g. WV-LN-001">
+                </div>
+                <label class="checkbox" data-js="pi-manage-stock-wrap">
+                  <input type="checkbox" class="checkbox__input" name="manageStock" data-js="pf-manage-stock" ${initialInv.manageStock ? 'checked' : ''}>
+                  <span>Track stock quantity for this product</span>
+                </label>
+                <div class="editor-grid-3" data-js="pi-stock-managed" ${initialInv.manageStock ? '' : 'hidden'}>
+                  <div class="field">
+                    <label class="field__label" for="pf-stock-qty">Quantity</label>
+                    <input id="pf-stock-qty" class="field__input" type="number" min="0" name="stockQty" value="${escapeHtml(initialInv.quantity ?? '')}" placeholder="0">
+                  </div>
+                  <div class="field">
+                    <label class="field__label" for="pf-low-stock">Low stock threshold</label>
+                    <input id="pf-low-stock" class="field__input" type="number" min="0" name="lowStockThreshold" value="${escapeHtml(initialInv.lowStockThreshold ?? 5)}" placeholder="5">
+                  </div>
+                  <div class="field">
+                    <label class="field__label" for="pf-backorders">Allow backorders?</label>
+                    <select id="pf-backorders" class="field__input field__select" name="backorders">
+                      <option value="no" ${(initialInv.backorders || 'no') === 'no' ? 'selected' : ''}>Do not allow</option>
+                      <option value="notify" ${initialInv.backorders === 'notify' ? 'selected' : ''}>Allow, but notify</option>
+                      <option value="yes" ${initialInv.backorders === 'yes' ? 'selected' : ''}>Allow</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="field" data-js="pi-stock-status-wrap" ${initialInv.manageStock ? 'hidden' : ''}>
+                  <label class="field__label" for="pf-stock-status">Stock status</label>
+                  <select id="pf-stock-status" class="field__input field__select" name="stockStatus">
+                    <option value="instock" ${(initialInv.status || 'instock') === 'instock' ? 'selected' : ''}>In stock</option>
+                    <option value="outofstock" ${initialInv.status === 'outofstock' ? 'selected' : ''}>Out of stock</option>
+                    <option value="onbackorder" ${initialInv.status === 'onbackorder' ? 'selected' : ''}>On backorder</option>
+                  </select>
+                </div>
+                <label class="checkbox">
+                  <input type="checkbox" class="checkbox__input" name="soldIndividually" ${initialInv.soldIndividually ? 'checked' : ''}>
+                  <span>Limit purchases to 1 item per order</span>
+                </label>
+              </div>
+
+              <!-- Shipping -->
+              <div class="pi-panel" role="tabpanel" data-js="pi-panel" data-panel="shipping" hidden>
+                <div class="field" style="max-width:260px;">
+                  <label class="field__label" for="pf-weight">Weight (${escapeHtml(weightUnit)})</label>
+                  <input id="pf-weight" class="field__input" type="number" step="0.01" min="0" name="weight" value="${escapeHtml(initialShip.weight ?? '')}" placeholder="0.00">
+                </div>
+                <div class="field">
+                  <span class="field__label">Dimensions (${escapeHtml(dimUnit)})</span>
+                  <div class="editor-grid-3">
+                    <input class="field__input" type="number" step="0.01" min="0" name="dimLength" value="${escapeHtml(initialShip.length ?? '')}" placeholder="Length" aria-label="Length">
+                    <input class="field__input" type="number" step="0.01" min="0" name="dimWidth" value="${escapeHtml(initialShip.width ?? '')}" placeholder="Width" aria-label="Width">
+                    <input class="field__input" type="number" step="0.01" min="0" name="dimHeight" value="${escapeHtml(initialShip.height ?? '')}" placeholder="Height" aria-label="Height">
+                  </div>
+                </div>
+                <div class="field" style="max-width:300px;">
+                  <label class="field__label" for="pf-ship-class">Shipping class</label>
+                  <select id="pf-ship-class" class="field__input field__select" name="shippingClass">
+                    <option value="" ${!initialShip.shippingClass ? 'selected' : ''}>No shipping class</option>
+                    <option value="standard" ${initialShip.shippingClass === 'standard' ? 'selected' : ''}>Standard parcel</option>
+                    <option value="heavy" ${initialShip.shippingClass === 'heavy' ? 'selected' : ''}>Heavy / bulky</option>
+                    <option value="express" ${initialShip.shippingClass === 'express' ? 'selected' : ''}>Express only</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- Linked products -->
+              <div class="pi-panel" role="tabpanel" data-js="pi-panel" data-panel="linked" hidden>
+                <div class="pi-subblock" data-js="pi-grouped-wrap" hidden>
+                  <div class="admin-card__head">
+                    <span class="field__label" style="margin:0;">Grouped products</span>
+                    <button type="button" class="btn btn--secondary btn--sm" data-js="pi-open-link-picker" data-link-kind="grouped">
+                      ${iconSvg('plus', 'icon--sm')}<span>Add product</span>
+                    </button>
+                  </div>
+                  <div data-js="pi-linked-list-grouped">${renderLinkedRowsHtml('grouped')}</div>
+                </div>
+                <div class="pi-subblock">
+                  <div class="admin-card__head">
+                    <span class="field__label" style="margin:0;">Upsells</span>
+                    <button type="button" class="btn btn--secondary btn--sm" data-js="pi-open-link-picker" data-link-kind="upsells">
+                      ${iconSvg('plus', 'icon--sm')}<span>Add product</span>
+                    </button>
+                  </div>
+                  <div data-js="pi-linked-list-upsells">${renderLinkedRowsHtml('upsells')}</div>
+                </div>
+                <div class="pi-subblock">
+                  <div class="admin-card__head">
+                    <span class="field__label" style="margin:0;">Cross-sells</span>
+                    <button type="button" class="btn btn--secondary btn--sm" data-js="pi-open-link-picker" data-link-kind="crossSells">
+                      ${iconSvg('plus', 'icon--sm')}<span>Add product</span>
+                    </button>
+                  </div>
+                  <div data-js="pi-linked-list-crossSells">${renderLinkedRowsHtml('crossSells')}</div>
+                </div>
+              </div>
+
+              <!-- Attributes -->
+              <div class="pi-panel" role="tabpanel" data-js="pi-panel" data-panel="attributes" hidden>
+                <div data-js="pi-attr-picker">${renderAttrPickerHtml()}</div>
+              </div>
+
+              <!-- Variations -->
+              <div class="pi-panel" role="tabpanel" data-js="pi-panel" data-panel="variations" hidden>
+                <div class="admin-card__head" style="flex-wrap:wrap;">
+                  <p class="admin-card__sub">Manage pricing and stock for each variation combination.</p>
+                  <div style="display:flex;gap:var(--space-2);">
+                    <button type="button" class="btn btn--secondary btn--sm" data-js="pf-generate-vars">Generate variations</button>
+                    <button type="button" class="btn btn--secondary btn--sm" data-js="pf-add-var">${iconSvg('plus', 'icon--sm')}<span>Add variation</span></button>
+                  </div>
+                </div>
+                <div class="pi-var-head">
+                  <span>Variation</span>
+                  <span>SKU</span>
+                  <span>Price ($)</span>
+                  <span>Qty</span>
+                  <span></span>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:var(--space-2);" data-js="pf-var-rows">
+                  ${initialVariations.map((v) => renderVariationRow(v)).join('')}
+                </div>
+              </div>
+
+              <!-- Advanced -->
+              <div class="pi-panel" role="tabpanel" data-js="pi-panel" data-panel="advanced" hidden>
+                <div class="field">
+                  <label class="field__label" for="pf-purchase-note">Purchase note</label>
+                  <textarea id="pf-purchase-note" class="field__input field__input--textarea" style="min-height:84px;" name="purchaseNote" placeholder="Optional note sent to the customer after checkout...">${escapeHtml(initialAdv.purchaseNote || '')}</textarea>
+                </div>
+                <div class="field" style="max-width:200px;">
+                  <label class="field__label" for="pf-menu-order">Menu order</label>
+                  <input id="pf-menu-order" class="field__input" type="number" name="menuOrder" value="${escapeHtml(initialAdv.menuOrder ?? 0)}">
+                </div>
+                <label class="checkbox">
+                  <input type="checkbox" class="checkbox__input" name="enableReviews" ${initialAdv.enableReviews !== false ? 'checked' : ''}>
+                  <span>Enable product reviews</span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Sticky Right Sidebar: Product Image + Product Gallery + Category + Tags + Actions -->
+      <aside class="product-form-side">
+        <section class="admin-card">
+          <div class="admin-card__head">
+            <h2 class="admin-card__title">Product image</h2>
+          </div>
+          <div class="pf-thumb-wrap" data-js="pf-thumb-wrap"></div>
+        </section>
+
+        <section class="admin-card">
+          <div class="admin-card__head">
+            <h2 class="admin-card__title">Product gallery</h2>
+            <span class="admin-card__sub" data-js="pf-gallery-count"></span>
+          </div>
+          <div class="pf-gallery-wrap" data-js="pf-gallery-wrap"></div>
+        </section>
+
+        <section class="admin-card">
+          <div class="admin-card__head">
+            <h2 class="admin-card__title">Category</h2>
+            <span class="admin-card__sub" data-js="pf-cat-count"></span>
+          </div>
+          <div class="pf-cat-list" data-js="pf-cat-list" role="group" aria-label="Product categories"></div>
+          <button type="button" class="btn btn--secondary btn--sm btn--full" data-js="pf-quick-add-cat">
+            ${iconSvg('plus', 'icon--sm')}<span>Add category</span>
+          </button>
+        </section>
+
+        <section class="admin-card">
+          <div class="admin-card__head">
+            <h2 class="admin-card__title">Tags</h2>
+          </div>
+          <div class="field">
+            <input id="pf-tags-input" class="field__input" type="text" name="tagsInput" data-js="pf-tags-input" value="${escapeHtml(initialTagsStr)}" placeholder="new, linen, summer, bestseller" aria-label="Product tags separated by commas">
+            <span class="admin-card__sub">Separate tags with commas.</span>
+          </div>
+          <div class="pf-tag-chips" data-js="pf-tag-chips"></div>
+        </section>
+
+        <section class="admin-card">
+          <div class="admin-card__head">
+            <h2 class="admin-card__title">Brand</h2>
+            <span class="admin-card__sub" data-js="pf-brand-count"></span>
+          </div>
+          <div class="pf-cat-list" data-js="pf-brand-list" role="group" aria-label="Product brands"></div>
+          <button type="button" class="btn btn--secondary btn--sm btn--full" data-js="pf-quick-add-brand">
+            ${iconSvg('plus', 'icon--sm')}<span>Add brand</span>
+          </button>
+        </section>
+
+        <section class="admin-card" style="gap:var(--space-2);">
+          <button type="submit" class="btn btn--primary btn--lg btn--full">${isEdit ? 'Save changes' : 'Create product'}</button>
+          ${
+            isEdit
+              ? `<a class="btn btn--secondary btn--full" href="${ROOT_BASE}product.html?id=${encodeURIComponent(existing.id)}" target="_blank" rel="noopener">${iconSvg('external-link', 'icon--sm')}<span>View on storefront</span></a>`
+              : ''
+          }
+          <a class="btn btn--ghost btn--full" href="products.html">Cancel</a>
+          ${
+            isEdit
+              ? `<button type="button" class="btn btn--ghost btn--full" style="color:var(--color-error);" data-js="pf-delete-product">${iconSvg('trash', 'icon--sm')}<span>Delete product</span></button>`
+              : ''
+          }
+        </section>
+      </aside>
+    </form>
+  `;
+
+  const renderThumbCard = () => {
+    const wrap = qs('[data-js="pf-thumb-wrap"]', root);
+    if (!wrap) return;
+    if (thumbnailImage) {
+      wrap.innerHTML = `
+        <div class="pf-thumb-box has-image" data-js="pf-select-thumb" role="button" tabindex="0" aria-label="Change product image">
+          <img src="${escapeHtml(productImgSrc(thumbnailImage, 480))}" alt="Product thumbnail">
+        </div>
+        <div class="pf-thumb-actions">
+          <button type="button" class="btn btn--secondary btn--sm" data-js="pf-select-thumb">${iconSvg('image', 'icon--sm')}<span>Change image</span></button>
+          <button type="button" class="btn btn--ghost btn--sm" style="color:var(--color-error);" data-js="pf-remove-thumb">Remove</button>
+        </div>
+      `;
+    } else {
+      wrap.innerHTML = `
+        <button type="button" class="pf-thumb-box is-empty" data-js="pf-select-thumb" aria-label="Select product image">
+          ${iconSvg('image', 'icon--md')}
+        </button>
+        <div class="pf-thumb-actions">
+          <span class="pf-thumb-box__hint">No thumbnail selected</span>
+          <button type="button" class="btn btn--secondary btn--sm" data-js="pf-select-thumb">${iconSvg('image', 'icon--sm')}<span>Select image</span></button>
+        </div>
+      `;
+    }
+  };
+
+  const renderGalleryCard = () => {
+    const wrap = qs('[data-js="pf-gallery-wrap"]', root);
+    const countEl = qs('[data-js="pf-gallery-count"]', root);
+    if (!wrap) return;
+    if (countEl) {
+      const pCount = galleryItems.filter((it) => it.type !== 'video').length;
+      const vCount = galleryItems.filter((it) => it.type === 'video').length;
+      const parts = [];
+      if (pCount) parts.push(`${pCount} ${pCount === 1 ? 'photo' : 'photos'}`);
+      if (vCount) parts.push(`${vCount} ${vCount === 1 ? 'video' : 'videos'}`);
+      countEl.textContent = parts.join(' · ');
+    }
+    wrap.innerHTML = `
+      ${
+        galleryItems.length
+          ? `<div class="pf-gallery-grid">
+              ${galleryItems
+                .map((item, idx) => {
+                  const isVid = item.type === 'video';
+                  const preview = isVid
+                    ? (item.poster
+                        ? `<img src="${escapeHtml(assetUrl(item.poster))}" alt="${escapeHtml(item.label || `Gallery video ${idx + 1}`)}" loading="lazy">`
+                        : `<video src="${escapeHtml(assetUrl(item.src || item.value))}" muted playsinline preload="metadata" aria-hidden="true"></video>`)
+                    : `<img src="${escapeHtml(productImgSrc(item.value, 480))}" alt="Gallery image ${idx + 1}" loading="lazy">`;
+                  return `
+                    <div class="pf-gallery-item ${isVid ? 'pf-gallery-item--video' : ''}">
+                      ${preview}
+                      ${isVid ? `<span class="pf-gallery-item__play" aria-hidden="true">${iconSvg('play', 'icon--sm')}</span>` : ''}
+                      <button type="button" class="pf-gallery-item__remove" data-js="pf-remove-gallery-img" data-idx="${idx}" aria-label="Remove gallery ${isVid ? 'video' : 'image'} ${idx + 1}">
+                        ${iconSvg('close', 'icon--sm')}
+                      </button>
+                    </div>
+                  `;
+                })
+                .join('')}
+            </div>`
+          : `<p class="admin-card__sub">Add additional product photos or videos for the gallery slider.</p>`
+      }
+      <button type="button" class="btn btn--secondary btn--sm btn--full" data-js="pf-select-gallery">
+        ${iconSvg('plus', 'icon--sm')}<span>${galleryItems.length ? 'Add / edit gallery media' : 'Add gallery photos / videos'}</span>
+      </button>
+    `;
+  };
+
+  renderThumbCard();
+  renderGalleryCard();
+
+  const updateCatCount = () => {
+    const cntEl = qs('[data-js="pf-cat-count"]', root);
+    if (!cntEl) return;
+    const n = root.querySelectorAll('input[name="categories"]:checked').length;
+    cntEl.textContent = n ? `${n} selected` : '';
+  };
+
+  const parseCommaTags = (raw) => {
+    const seen = new Set();
+    return String(raw || '')
+      .split(',')
+      .map((t) => t.trim())
+      .filter((t) => {
+        if (!t) return false;
+        const key = t.toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+  };
+
+  const tagsInputEl = qs('[data-js="pf-tags-input"]', root);
+  const tagChipsEl = qs('[data-js="pf-tag-chips"]', root);
+
+  const renderTagChips = () => {
+    if (!tagChipsEl) return;
+    const list = parseCommaTags(tagsInputEl?.value || '');
+    tagChipsEl.innerHTML = list.length
+      ? list
+          .map(
+            (t) => `
+            <span class="pf-tag-chip">
+              <span>${escapeHtml(t)}</span>
+              <button type="button" class="pf-tag-chip__remove" data-js="pf-remove-tag" data-tag="${escapeHtml(t)}" aria-label="Remove tag ${escapeHtml(t)}">&times;</button>
+            </span>
+          `
+          )
+          .join('')
+      : '';
+  };
+
+  const catListEl = qs('[data-js="pf-cat-list"]', root);
+
+  const renderCategoryChecklist = (selectedSet) => {
+    if (!catListEl) return;
+    allCategoryRows = buildCategoryTreeRows(getCategoriesList());
+    catListEl.innerHTML = allCategoryRows.length
+      ? allCategoryRows
+          .map(({ cat, depth }) => {
+            const isChecked = selectedSet.has(cat.id);
+            const padLeft = Math.min(depth, 4) * 16;
+            return `
+              <label class="pf-cat-item" style="padding-inline-start:${padLeft}px;">
+                <input type="checkbox" class="checkbox__input" name="categories" value="${escapeHtml(cat.id)}" ${isChecked ? 'checked' : ''}>
+                <span class="pf-cat-item__name">${depth > 0 ? '<span class="pf-cat-item__branch" aria-hidden="true">└</span> ' : ''}${escapeHtml(cat.name)}</span>
+              </label>
+            `;
+          })
+          .join('')
+      : `<p class="admin-card__sub">No categories yet. Click Add category below.</p>`;
+    updateCatCount();
+  };
+
+  renderCategoryChecklist(initialSelectedCats);
+  renderTagChips();
+
+  const brandListEl = qs('[data-js="pf-brand-list"]', root);
+
+  const updateBrandCount = () => {
+    const cntEl = qs('[data-js="pf-brand-count"]', root);
+    if (!cntEl) return;
+    const n = root.querySelectorAll('input[name="brands"]:checked').length;
+    cntEl.textContent = n ? `${n} selected` : '';
+  };
+
+  const renderBrandChecklist = (selectedSet) => {
+    if (!brandListEl) return;
+    allBrandRows = buildCategoryTreeRows(getBrandsList());
+    brandListEl.innerHTML = allBrandRows.length
+      ? allBrandRows
+          .map(({ cat: b, depth }) => {
+            const isChecked = selectedSet.has(b.id);
+            const padLeft = Math.min(depth, 4) * 16;
+            return `
+              <label class="pf-cat-item" style="padding-inline-start:${padLeft}px;">
+                <input type="checkbox" class="checkbox__input" name="brands" value="${escapeHtml(b.id)}" ${isChecked ? 'checked' : ''}>
+                <span class="pf-cat-item__name">${depth > 0 ? '<span class="pf-cat-item__branch" aria-hidden="true">└</span> ' : ''}${escapeHtml(b.name)}</span>
+              </label>
+            `;
+          })
+          .join('')
+      : `<p class="admin-card__sub">No brands yet. Click Add brand below.</p>`;
+    updateBrandCount();
+  };
+
+  renderBrandChecklist(initialSelectedBrands);
+
+  catListEl?.addEventListener('change', updateCatCount);
+  brandListEl?.addEventListener('change', updateBrandCount);
+  tagsInputEl?.addEventListener('input', renderTagChips);
+  tagChipsEl?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-js="pf-remove-tag"]');
+    if (!btn || !tagsInputEl) return;
+    const target = (btn.dataset.tag || '').toLowerCase();
+    const next = parseCommaTags(tagsInputEl.value).filter((t) => t.toLowerCase() !== target);
+    tagsInputEl.value = next.join(', ');
+    renderTagChips();
+  });
+
+  const formEl = qs('[data-js="pf-form"]', root);
+  const typeSelect = qs('[data-js="pf-product-type"]', root);
+  const piTabs = qsa('[data-js="pi-tab"]', root);
+  const piPanels = qsa('[data-js="pi-panel"]', root);
+  let activePiTab = 'general';
+
+  const setActivePiTab = (tabName) => {
+    activePiTab = tabName;
+    piTabs.forEach((btn) => {
+      const isAct = btn.dataset.tab === tabName && !btn.hidden;
+      btn.classList.toggle('is-active', isAct);
+      btn.setAttribute('aria-selected', String(isAct));
+    });
+    piPanels.forEach((panel) => {
+      panel.hidden = panel.dataset.panel !== tabName;
+    });
+  };
+
+  const syncProductTypeUI = () => {
+    const pType = typeSelect?.value || 'simple';
+    const affWrap = qs('[data-js="pi-affiliate-fields"]', root);
+    const grpWrap = qs('[data-js="pi-grouped-wrap"]', root);
+    const manageWrap = qs('[data-js="pi-manage-stock-wrap"]', root);
+    if (affWrap) affWrap.hidden = pType !== 'affiliate';
+    if (grpWrap) grpWrap.hidden = pType !== 'grouped';
+    if (manageWrap) manageWrap.hidden = pType === 'grouped';
+    let firstVisible = '';
+    let activeStillVisible = false;
+    piTabs.forEach((btn) => {
+      const allowed = (btn.dataset.types || '').split(',').map((s) => s.trim());
+      const show = allowed.includes(pType);
+      btn.hidden = !show;
+      if (show && !firstVisible) firstVisible = btn.dataset.tab;
+      if (show && btn.dataset.tab === activePiTab) activeStillVisible = true;
+    });
+    setActivePiTab(activeStillVisible ? activePiTab : (firstVisible || 'inventory'));
+  };
+
+  typeSelect?.addEventListener('change', syncProductTypeUI);
+  syncProductTypeUI();
+
+  qs('[data-js="pf-manage-stock"]', root)?.addEventListener('change', (ev) => {
+    const managed = qs('[data-js="pi-stock-managed"]', root);
+    const statusWrap = qs('[data-js="pi-stock-status-wrap"]', root);
+    if (managed) managed.hidden = !ev.target.checked;
+    if (statusWrap) statusWrap.hidden = ev.target.checked;
+  });
+  const pfRte = initRichTextEditor(qs('[data-js="pf-rte"]', root), {
+    name: 'description',
+    value: existing?.description || '',
+    placeholder: 'Full description of fabric, fit, construction, and finish...',
+  });
+  const pfShortRte = initRichTextEditor(qs('[data-js="pf-short-rte"]', root), {
+    name: 'shortDescription',
+    value: existing?.shortDescription || '',
+    placeholder: 'Brief summary shown near the price and Add to Bag button...',
+  });
+
+  root.addEventListener('click', (e) => {
+    if (e.target.closest('[data-js="pf-quick-add-brand"]')) {
+      const brandRowsNow = buildCategoryTreeRows(getBrandsList());
+      openCatalogModal({
+        title: 'Add brand',
+        subtitle: 'Quickly add brand details. Website, origin, and thumbnail can be edited later in Brands.',
+        bodyHtml: `
+          <form class="quick-cat-form" data-js="qbrand-form" style="display:flex;flex-direction:column;gap:var(--space-3);">
+            <div class="field">
+              <label class="field__label" for="qbrand-name">Brand name</label>
+              <input id="qbrand-name" class="field__input" type="text" name="name" placeholder="e.g. Normandy Loom" required>
+            </div>
+            <div class="field">
+              <label class="field__label" for="qbrand-slug">Slug</label>
+              <input id="qbrand-slug" class="field__input" type="text" name="id" placeholder="auto-generated-slug">
+            </div>
+            <div class="field">
+              <label class="field__label" for="qbrand-parent">Parent brand</label>
+              <select id="qbrand-parent" class="field__input field__select" name="parentId">
+                <option value="">None (Top-level brand)</option>
+                ${brandRowsNow
+                  .map(
+                    ({ cat: b, depth }) =>
+                      `<option value="${escapeHtml(b.id)}">${'— '.repeat(Math.min(depth, 4))}${escapeHtml(b.name)}</option>`
+                  )
+                  .join('')}
+              </select>
+            </div>
+            <div class="field">
+              <label class="field__label" for="qbrand-desc">Description</label>
+              <textarea id="qbrand-desc" class="field__input field__input--textarea" style="min-height:92px;" name="description" placeholder="Optional brand description..."></textarea>
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:var(--space-2);padding-block-start:var(--space-2);border-block-start:1px solid var(--color-stone);">
+              <button type="button" class="btn btn--secondary btn--sm" data-js="close-catalog-modal">Cancel</button>
+              <button type="submit" class="btn btn--primary btn--sm">Add brand</button>
+            </div>
+          </form>
+        `,
+        onMount: (body) => {
+          const form = qs('[data-js="qbrand-form"]', body);
+          const nameInp = qs('#qbrand-name', body);
+          const slugInp = qs('#qbrand-slug', body);
+          let slugManual = false;
+          setTimeout(() => nameInp?.focus(), 60);
+          nameInp?.addEventListener('input', () => {
+            if (!slugManual && slugInp) slugInp.value = slugify(nameInp.value);
+          });
+          slugInp?.addEventListener('input', () => {
+            slugManual = Boolean(slugInp.value.trim());
+          });
+          form?.addEventListener('submit', (ev) => {
+            ev.preventDefault();
+            const fd = new FormData(form);
+            const name = String(fd.get('name') || '').trim();
+            if (!name) {
+              showToast('Enter a brand name.');
+              nameInp?.focus();
+              return;
+            }
+            const rawId = String(fd.get('id') || '').trim() || slugify(name);
+            const id = slugify(rawId) || `brand-${Date.now()}`;
+            const list = getBrandsList();
+            if (list.some((b) => b.id === id)) {
+              showToast(`Brand slug "${id}" already exists.`);
+              slugInp?.focus();
+              return;
+            }
+            const newBrand = {
+              id,
+              name,
+              parentId: String(fd.get('parentId') || ''),
+              description: String(fd.get('description') || '').trim(),
+              website: '',
+              country: '',
+              origin: '',
+              thumbnail: '',
+              active: true,
+            };
+            list.push(newBrand);
+            saveBrandsList(list);
+            const currentlyChecked = new Set(
+              Array.from(root.querySelectorAll('input[name="brands"]:checked')).map((el) => el.value)
+            );
+            currentlyChecked.add(newBrand.id);
+            renderBrandChecklist(currentlyChecked);
+            closeCatalogModal();
+            showToast(`Added brand "${newBrand.name}".`);
+          });
+        },
+      });
+      return;
+    }
+
+    if (e.target.closest('[data-js="pf-quick-add-cat"]')) {
+      const catRowsNow = buildCategoryTreeRows(getCategoriesList());
+      openCatalogModal({
+        title: 'Add category',
+        subtitle: 'Quickly add category details. Images and SEO can be edited later in Categories.',
+        bodyHtml: `
+          <form class="quick-cat-form" data-js="qcat-form" style="display:flex;flex-direction:column;gap:var(--space-3);">
+            <div class="field">
+              <label class="field__label" for="qcat-name">Category name</label>
+              <input id="qcat-name" class="field__input" type="text" name="name" placeholder="e.g. Knitwear" required>
+            </div>
+            <div class="field">
+              <label class="field__label" for="qcat-slug">Slug</label>
+              <input id="qcat-slug" class="field__input" type="text" name="id" placeholder="auto-generated-slug">
+            </div>
+            <div class="field">
+              <label class="field__label" for="qcat-parent">Parent category</label>
+              <select id="qcat-parent" class="field__input field__select" name="parentId">
+                <option value="">None (Top-level category)</option>
+                ${catRowsNow
+                  .map(
+                    ({ cat, depth }) =>
+                      `<option value="${escapeHtml(cat.id)}">${'— '.repeat(Math.min(depth, 4))}${escapeHtml(cat.name)}</option>`
+                  )
+                  .join('')}
+              </select>
+            </div>
+            <div class="field">
+              <label class="field__label" for="qcat-desc">Description</label>
+              <textarea id="qcat-desc" class="field__input field__input--textarea" style="min-height:92px;" name="description" placeholder="Optional category description..."></textarea>
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:var(--space-2);padding-block-start:var(--space-2);border-block-start:1px solid var(--color-stone);">
+              <button type="button" class="btn btn--secondary btn--sm" data-js="close-catalog-modal">Cancel</button>
+              <button type="submit" class="btn btn--primary btn--sm">Add category</button>
+            </div>
+          </form>
+        `,
+        onMount: (body) => {
+          const form = qs('[data-js="qcat-form"]', body);
+          const nameInp = qs('#qcat-name', body);
+          const slugInp = qs('#qcat-slug', body);
+          let slugManual = false;
+          setTimeout(() => nameInp?.focus(), 60);
+          nameInp?.addEventListener('input', () => {
+            if (!slugManual && slugInp) slugInp.value = slugify(nameInp.value);
+          });
+          slugInp?.addEventListener('input', () => {
+            slugManual = Boolean(slugInp.value.trim());
+          });
+          form?.addEventListener('submit', (ev) => {
+            ev.preventDefault();
+            const fd = new FormData(form);
+            const name = String(fd.get('name') || '').trim();
+            if (!name) {
+              showToast('Enter a category name.');
+              nameInp?.focus();
+              return;
+            }
+            const rawId = String(fd.get('id') || '').trim() || slugify(name);
+            const id = slugify(rawId) || `cat-${Date.now()}`;
+            const list = getCategoriesList();
+            if (list.some((c) => c.id === id)) {
+              showToast(`Category slug "${id}" already exists.`);
+              slugInp?.focus();
+              return;
+            }
+            const newCat = {
+              id,
+              name,
+              parentId: String(fd.get('parentId') || ''),
+              description: String(fd.get('description') || '').trim(),
+              image: '',
+              banner: '',
+              seo: { title: '', description: '', visibility: 'allow' },
+            };
+            list.push(newCat);
+            saveCategoriesList(list);
+            const currentlyChecked = new Set(
+              Array.from(root.querySelectorAll('input[name="categories"]:checked')).map((el) => el.value)
+            );
+            currentlyChecked.add(newCat.id);
+            renderCategoryChecklist(currentlyChecked);
+            closeCatalogModal();
+            showToast(`Added category "${newCat.name}".`);
+          });
+        },
+      });
+      return;
+    }
+
+    if (e.target.closest('[data-js="pf-select-thumb"]')) {
+      openProductMediaPicker({
+        mode: 'single',
+        allowVideo: false,
+        title: 'Select product image',
+        subtitle: 'Choose a thumbnail from your Gallery or upload a new photo.',
+        selected: thumbnailImage ? [thumbnailImage] : [],
+        onConfirm: (items) => {
+          thumbnailImage = items[0]?.value || '';
+          galleryItems = galleryItems.filter((it) => it.type === 'video' || it.value !== thumbnailImage);
+          renderThumbCard();
+          renderGalleryCard();
+        },
+      });
+      return;
+    }
+
+    if (e.target.closest('[data-js="pf-remove-thumb"]')) {
+      thumbnailImage = '';
+      renderThumbCard();
+      return;
+    }
+
+    if (e.target.closest('[data-js="pf-select-gallery"]')) {
+      openProductMediaPicker({
+        mode: 'multi',
+        allowVideo: true,
+        title: 'Product gallery media',
+        subtitle: 'Select multiple photos and videos from your Gallery or upload new ones.',
+        selected: galleryItems,
+        onConfirm: (items) => {
+          galleryItems = items.filter((it) => it.value && (it.type === 'video' || it.value !== thumbnailImage));
+          renderGalleryCard();
+        },
+      });
+      return;
+    }
+
+    const remGal = e.target.closest('[data-js="pf-remove-gallery-img"]');
+    if (remGal) {
+      const idx = Number(remGal.dataset.idx);
+      if (!Number.isNaN(idx)) {
+        galleryItems.splice(idx, 1);
+        renderGalleryCard();
+      }
+      return;
+    }
+
+    const schedToggle = e.target.closest('[data-js="pf-sale-schedule-toggle"]');
+    if (schedToggle) {
+      const box = qs('[data-js="pf-sale-schedule"]', root);
+      if (!box) return;
+      const isNowHidden = !box.hidden;
+      box.hidden = isNowHidden;
+      schedToggle.textContent = isNowHidden ? 'Schedule' : 'Cancel schedule';
+      schedToggle.setAttribute('aria-expanded', String(!isNowHidden));
+      if (isNowHidden) {
+        const fromInp = qs('#pf-sale-from', root);
+        const toInp = qs('#pf-sale-to', root);
+        if (fromInp) fromInp.value = '';
+        if (toInp) toInp.value = '';
+      }
+      return;
+    }
+
+    const piTabBtn = e.target.closest('[data-js="pi-tab"]');
+    if (piTabBtn && !piTabBtn.hidden) {
+      setActivePiTab(piTabBtn.dataset.tab);
+      return;
+    }
+
+    const openLinkBtn = e.target.closest('[data-js="pi-open-link-picker"]');
+    if (openLinkBtn) {
+      const kind = openLinkBtn.dataset.linkKind || 'upsells';
+      const titleMap = {
+        grouped: 'Add grouped products',
+        upsells: 'Add upsell products',
+        crossSells: 'Add cross-sell products',
+      };
+      const subMap = {
+        grouped: 'Search by product name or SKU to add items to this group.',
+        upsells: 'Search by product name or SKU to recommend higher-value alternatives.',
+        crossSells: 'Search by product name or SKU to recommend complementary items in Bag.',
+      };
+      openCatalogModal({
+        title: titleMap[kind] || 'Add product',
+        subtitle: subMap[kind] || 'Search by product name or SKU.',
+        bodyHtml: `
+          <div style="display:flex;flex-direction:column;gap:var(--space-3);">
+            <div class="item-picker-search">
+              <span class="item-picker-search__icon" aria-hidden="true">${iconSvg('search', 'icon--sm')}</span>
+              <input type="search" class="field__input item-picker-search__input" data-js="lp-search" placeholder="Search by product name or SKU..." aria-label="Search products">
+            </div>
+            <ul class="item-picker-results" data-js="lp-results" style="max-height:360px;overflow-y:auto;"></ul>
+            <div style="display:flex;justify-content:flex-end;gap:var(--space-2);padding-block-start:var(--space-2);border-block-start:1px solid var(--color-stone);">
+              <button type="button" class="btn btn--primary btn--sm" data-js="close-catalog-modal">Done</button>
+            </div>
+          </div>
+        `,
+        onMount: (body) => {
+          const searchInp = qs('[data-js="lp-search"]', body);
+          const resultsEl = qs('[data-js="lp-results"]', body);
+          const renderList = (term = '') => {
+            if (!resultsEl) return;
+            const q = term.trim().toLowerCase();
+            const matches = otherProducts.filter((p) => {
+              if (!q) return true;
+              return `${p.name || ''} ${p.id || ''} ${p.sku || ''} ${p.category || ''}`.toLowerCase().includes(q);
+            });
+            if (!matches.length) {
+              resultsEl.innerHTML = `<li class="item-picker-empty">No products match "${escapeHtml(term.trim())}".</li>`;
+              return;
+            }
+            const selectedSet = new Set(linkedState[kind] || []);
+            resultsEl.innerHTML = matches
+              .map((p) => {
+                const isAdded = selectedSet.has(p.id);
+                return `
+                  <li class="item-picker-row">
+                    <img class="item-picker-row__thumb" src="${escapeHtml(productImgSrc(p.images?.[0] || ALL_IMAGE_STEMS[0], 480))}" alt="" width="48" height="60" loading="lazy">
+                    <div class="item-picker-row__info">
+                      <p class="item-picker-row__title">${escapeHtml(p.name)}</p>
+                      <p class="item-picker-row__meta">SKU: ${escapeHtml(p.id)} &middot; <strong>${escapeHtml(formatPrice(p.price))}</strong></p>
+                    </div>
+                    <button type="button" class="btn ${isAdded ? 'btn--primary' : 'btn--secondary'} btn--sm" data-js="lp-toggle-product" data-product-id="${escapeHtml(p.id)}" aria-pressed="${isAdded}">
+                      ${isAdded ? `${iconSvg('check', 'icon--sm')}<span>Added</span>` : `${iconSvg('plus', 'icon--sm')}<span>Add</span>`}
+                    </button>
+                  </li>
+                `;
+              })
+              .join('');
+          };
+
+          renderList('');
+          setTimeout(() => searchInp?.focus(), 60);
+          searchInp?.addEventListener('input', (ev) => renderList(ev.target.value));
+          resultsEl?.addEventListener('click', (ev) => {
+            const btn = ev.target.closest('[data-js="lp-toggle-product"]');
+            if (!btn) return;
+            const pid = btn.dataset.productId;
+            if (!pid) return;
+            const idx = linkedState[kind].indexOf(pid);
+            if (idx === -1) linkedState[kind].push(pid);
+            else linkedState[kind].splice(idx, 1);
+            const listHost = qs(`[data-js="pi-linked-list-${kind}"]`, root);
+            if (listHost) listHost.innerHTML = renderLinkedRowsHtml(kind);
+            renderList(searchInp?.value || '');
+          });
+        },
+      });
+      return;
+    }
+
+    const remLinkedBtn = e.target.closest('[data-js="pi-remove-linked"]');
+    if (remLinkedBtn) {
+      const kind = remLinkedBtn.dataset.linkKind || '';
+      const pid = remLinkedBtn.dataset.productId || '';
+      if (kind && linkedState[kind]) {
+        linkedState[kind] = linkedState[kind].filter((id) => id !== pid);
+        const listHost = qs(`[data-js="pi-linked-list-${kind}"]`, root);
+        if (listHost) listHost.innerHTML = renderLinkedRowsHtml(kind);
+      }
+      return;
+    }
+
+    const attrHost = () => qs('[data-js="pi-attr-picker"]', root);
+
+    if (e.target.closest('[data-js="pi-add-selected-attr"]')) {
+      const selEl = qs('[data-js="pi-attr-select"]', root);
+      const attrId = selEl?.value || '';
+      if (!attrId) {
+        showToast('Select an attribute first.');
+        return;
+      }
+      if (!selectedAttrs.some((a) => a.id === attrId)) {
+        selectedAttrs.push({ id: attrId, values: [], variation: true });
+      }
+      const host = attrHost();
+      if (host) host.innerHTML = renderAttrPickerHtml();
+      return;
+    }
+
+    const remAttrCard = e.target.closest('[data-js="pi-remove-attr-card"]');
+    if (remAttrCard) {
+      const attrId = remAttrCard.dataset.attrId || '';
+      const idx = selectedAttrs.findIndex((a) => a.id === attrId);
+      if (idx !== -1) selectedAttrs.splice(idx, 1);
+      const host = attrHost();
+      if (host) host.innerHTML = renderAttrPickerHtml();
+      return;
+    }
+
+    const toggleValBtn = e.target.closest('[data-js="pi-toggle-attr-val"]');
+    if (toggleValBtn) {
+      const attrId = toggleValBtn.dataset.attrId || '';
+      const val = toggleValBtn.dataset.val || '';
+      const entry = selectedAttrs.find((a) => a.id === attrId);
+      if (!entry || !val) return;
+      const idx = entry.values.findIndex((v) => String(v).toLowerCase() === val.toLowerCase());
+      if (idx === -1) entry.values.push(val);
+      else entry.values.splice(idx, 1);
+      const host = attrHost();
+      if (host) host.innerHTML = renderAttrPickerHtml();
+      return;
+    }
+
+    const selAllBtn = e.target.closest('[data-js="pi-attr-select-all"]');
+    if (selAllBtn) {
+      const attrId = selAllBtn.dataset.attrId || '';
+      const entry = selectedAttrs.find((a) => a.id === attrId);
+      const def = catalogAttributes.find((d) => d.id === attrId);
+      if (entry && def) {
+        entry.values = (def.values || []).map((t) => t.label).filter(Boolean);
+        const host = attrHost();
+        if (host) host.innerHTML = renderAttrPickerHtml();
+      }
+      return;
+    }
+
+    const clearAttrBtn = e.target.closest('[data-js="pi-attr-clear"]');
+    if (clearAttrBtn) {
+      const attrId = clearAttrBtn.dataset.attrId || '';
+      const entry = selectedAttrs.find((a) => a.id === attrId);
+      if (entry) {
+        entry.values = [];
+        const host = attrHost();
+        if (host) host.innerHTML = renderAttrPickerHtml();
+      }
+      return;
+    }
+
+    if (e.target.closest('[data-js="pf-add-var"]')) {
+      qs('[data-js="pf-var-rows"]', root)?.insertAdjacentHTML('beforeend', renderVariationRow({ label: '', sku: '', price: '', stock: 0 }));
+      return;
+    }
+
+    if (e.target.closest('[data-js="pf-generate-vars"]')) {
+      const varGroups = selectedAttrs
+        .filter((a) => a.variation && a.values.length)
+        .map((a) => a.values);
+      if (!varGroups.length) {
+        showToast('Select attributes & values marked "Used for variations" first.');
+        return;
+      }
+      const combos = varGroups.reduce(
+        (acc, group) => acc.flatMap((prefix) => group.map((val) => (prefix ? `${prefix} / ${val}` : val))),
+        ['']
+      );
+      const basePriceRaw = qs('#pf-price', root)?.value || '';
+      const basePriceCents = basePriceRaw ? Math.round(Number(basePriceRaw) * 100) : '';
+      const baseSku = (qs('#pf-sku', root)?.value || qs('#pf-id', root)?.value || 'WV').trim();
+      const wrap = qs('[data-js="pf-var-rows"]', root);
+      if (!wrap) return;
+      const existingLabels = new Set(Array.from(wrap.querySelectorAll('[data-var-label]')).map((el) => el.value.trim().toLowerCase()));
+      let added = 0;
+      combos.forEach((label) => {
+        if (existingLabels.has(label.toLowerCase())) return;
+        const skuPart = slugify(label).toUpperCase().slice(0, 14);
+        wrap.insertAdjacentHTML('beforeend', renderVariationRow({ label, sku: `${baseSku}-${skuPart}`, price: basePriceCents, stock: 5 }));
+        added += 1;
+      });
+      showToast(added ? `Generated ${added} ${added === 1 ? 'variation' : 'variations'}.` : 'All variation combinations already exist.');
+      return;
+    }
+
+    const remBtn = e.target.closest('[data-js="remove-repeat-row"]');
+    if (remBtn) {
+      remBtn.closest('.repeat-row')?.remove();
+      return;
+    }
+
+    if (e.target.closest('[data-js="pf-delete-product"]') && isEdit && existing) {
+      openConfirmModal({
+        title: 'Delete product?',
+        message: `Remove "${existing.name}" from the storefront catalog?`,
+        confirmLabel: 'Delete product',
+        danger: true,
+        onConfirm: () => {
+          saveProductsList(products.filter((p) => p.id !== existing.id));
+          showToast(`Deleted "${existing.name}".`);
+          setTimeout(() => {
+            window.location.href = 'products.html';
+          }, 300);
+        },
+      });
+    }
+  });
+
+  root.addEventListener('change', (e) => {
+    const varToggle = e.target.closest('[data-js="pi-attr-var-toggle"]');
+    if (!varToggle) return;
+    const entry = selectedAttrs.find((a) => a.id === varToggle.dataset.attrId);
+    if (entry) entry.variation = Boolean(varToggle.checked);
+  });
+
+  formEl?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const fd = new FormData(formEl);
+    const name = String(fd.get('name') || '').trim();
+    const rawId = String(fd.get('id') || '').trim() || slugify(name);
+    const id = isEdit && existing ? existing.id : slugify(rawId) || `product-${Date.now()}`;
+    const productType = String(fd.get('productType') || 'simple');
+    const regPriceCents = Math.round(Number(fd.get('price') || 0) * 100);
+    const saleRaw = String(fd.get('salePrice') || '').trim();
+    const salePriceCents = saleRaw ? Math.round(Number(saleRaw) * 100) : 0;
+    const variations = Array.from(formEl.querySelectorAll('[data-var-row]'))
+      .map((row) => {
+        const label = row.querySelector('[data-var-label]').value.trim();
+        const sku = row.querySelector('[data-var-sku]').value.trim();
+        const rawP = row.querySelector('[data-var-price]').value;
+        const pCents = rawP !== '' ? Math.round(Number(rawP) * 100) : regPriceCents;
+        const qty = Math.max(0, Number(row.querySelector('[data-var-stock]').value) || 0);
+        return label ? { label, sku, price: pCents, stock: qty } : null;
+      })
+      .filter(Boolean);
+
+    const varPrices = variations.map((v) => v.price).filter((p) => p > 0);
+    const effectivePrice =
+      salePriceCents > 0 && (regPriceCents === 0 || salePriceCents < regPriceCents)
+        ? salePriceCents
+        : regPriceCents > 0
+          ? regPriceCents
+          : (varPrices.length ? Math.min(...varPrices) : (existing?.price || 0));
+    const compareCents = salePriceCents > 0 && regPriceCents > salePriceCents ? regPriceCents : 0;
+
+    if (!name) {
+      showToast('Enter a product name.');
+      return;
+    }
+
+    if ((productType === 'simple' || productType === 'affiliate') && effectivePrice <= 0) {
+      setActivePiTab('general');
+      showToast('Enter a valid regular price.');
+      qs('#pf-price', root)?.focus();
+      return;
+    }
+
+    if (!thumbnailImage) {
+      showToast('Please select a product image.');
+      qs('[data-js="pf-select-thumb"]', root)?.focus();
+      return;
+    }
+
+    const galleryPhotos = galleryItems
+      .filter((it) => it.type !== 'video')
+      .map((it) => it.value)
+      .filter((x) => x && x !== thumbnailImage);
+    const images = [thumbnailImage, ...galleryPhotos];
+
+    const selectedCategories = Array.from(formEl.querySelectorAll('input[name="categories"]:checked')).map((el) => el.value);
+    const primaryCategory = selectedCategories[0] || allCategoryRows[0]?.cat.id || 'shirts';
+    const tags = parseCommaTags(tagsInputEl?.value || '');
+    const details = Array.isArray(existing?.details) ? existing.details : [];
+
+    const attributes = selectedAttrs
+      .map((sel) => {
+        const def = catalogAttributes.find((d) => d.id === sel.id);
+        if (!def || !sel.values.length) return null;
+        return { id: def.id, name: def.name, type: def.type || 'text', values: [...sel.values], variation: Boolean(sel.variation) };
+      })
+      .filter(Boolean);
+
+    const colorDef = catalogAttributes.find((d) => d.id === 'color');
+    const colorSel = selectedAttrs.find((a) => a.id === 'color');
+    const colors = colorSel && colorSel.values.length
+      ? colorSel.values.map((label) => {
+          const term = (colorDef?.values || []).find((t) => String(t.label).toLowerCase() === String(label).toLowerCase());
+          return { name: label, key: slugify(label) || 'default', hex: term?.hex || '#2E6B58' };
+        })
+      : (Array.isArray(existing?.colors) && existing.colors.length ? existing.colors : [{ name: 'Default', key: 'default', hex: '#2E6B58' }]);
+
+    const videos = galleryItems
+      .filter((it) => it.type === 'video')
+      .map((it) => ({
+        src: it.src || it.value,
+        ...(it.label ? { label: it.label } : {}),
+        ...(it.poster ? { poster: it.poster } : {}),
+      }))
+      .filter((v) => v.src);
+
+    const sizeSel = selectedAttrs.find((a) => a.id === 'size');
+    const sizes = sizeSel && sizeSel.values.length
+      ? [...sizeSel.values]
+      : (Array.isArray(existing?.sizes) && existing.sizes.length ? existing.sizes : ['One size']);
+    const stock = {};
+    sizes.forEach((sz) => {
+      stock[sz] = existing?.stock?.[sz] != null ? existing.stock[sz] : 10;
+    });
+
+    const inventory = {
+      sku: String(fd.get('sku') || '').trim(),
+      manageStock: Boolean(fd.get('manageStock')),
+      quantity: Math.max(0, Number(fd.get('stockQty') || 0)),
+      lowStockThreshold: Math.max(0, Number(fd.get('lowStockThreshold') || 5)),
+      backorders: String(fd.get('backorders') || 'no'),
+      status: String(fd.get('stockStatus') || 'instock'),
+      soldIndividually: Boolean(fd.get('soldIndividually')),
+    };
+
+    const shipping = {
+      weight: fd.get('weight') !== '' ? Number(fd.get('weight')) : '',
+      length: fd.get('dimLength') !== '' ? Number(fd.get('dimLength')) : '',
+      width: fd.get('dimWidth') !== '' ? Number(fd.get('dimWidth')) : '',
+      height: fd.get('dimHeight') !== '' ? Number(fd.get('dimHeight')) : '',
+      shippingClass: String(fd.get('shippingClass') || ''),
+    };
+
+    const linkedProducts = {
+      grouped: [...linkedState.grouped],
+      upsells: [...linkedState.upsells],
+      crossSells: [...linkedState.crossSells],
+    };
+
+    const external = {
+      url: String(fd.get('externalUrl') || '').trim(),
+      buttonText: String(fd.get('externalButtonText') || '').trim(),
+    };
+
+    const advanced = {
+      purchaseNote: String(fd.get('purchaseNote') || '').trim(),
+      menuOrder: Number(fd.get('menuOrder') || 0),
+      enableReviews: Boolean(fd.get('enableReviews')),
+    };
+
+    const saleFrom = String(fd.get('saleFrom') || '').trim();
+    const saleTo = String(fd.get('saleTo') || '').trim();
+    if (saleFrom && saleTo && saleTo < saleFrom) {
+      setActivePiTab('general');
+      const box = qs('[data-js="pf-sale-schedule"]', root);
+      if (box) box.hidden = false;
+      showToast('Sale end date cannot be earlier than the start date.');
+      qs('#pf-sale-to', root)?.focus();
+      return;
+    }
+
+    const selectedBrands = Array.from(formEl.querySelectorAll('input[name="brands"]:checked')).map((el) => el.value);
+    const nextList = getProductsList();
+    const record = {
+      ...(existing || {
+        rating: 5.0,
+        reviewCount: 0,
+        createdAt: new Date().toISOString().slice(0, 10),
+      }),
+      id,
+      name,
+      productType,
+      sku: inventory.sku,
+      category: primaryCategory,
+      categories: selectedCategories.length ? selectedCategories : [primaryCategory],
+      brand: selectedBrands[0] || '',
+      brands: selectedBrands,
+      price: effectivePrice,
+      ...(compareCents > effectivePrice ? { comparePrice: compareCents } : {}),
+      ...(saleFrom || saleTo ? { saleSchedule: { from: saleFrom, to: saleTo } } : {}),
+      tags,
+      description: pfRte.getHtml(),
+      shortDescription: pfShortRte.getHtml(),
+      details,
+      alt: existing?.alt || name,
+      images,
+      colors: colors.length ? colors : [{ name: 'Default', key: 'default', hex: '#2E6B58' }],
+      sizes,
+      stock,
+      inventory,
+      shipping,
+      linkedProducts,
+      attributes,
+      variations,
+      ...(productType === 'affiliate' ? { external } : {}),
+      advanced,
+    };
+
+    if (!(compareCents > effectivePrice)) delete record.comparePrice;
+    if (!saleFrom && !saleTo) delete record.saleSchedule;
+    if (productType !== 'affiliate') delete record.external;
+    if (videos.length) record.videos = videos;
+    else {
+      delete record.videos;
+      delete record.video;
+    }
+
+    if (isEdit && existing) {
+      const idx = nextList.findIndex((p) => p.id === existing.id);
+      if (idx !== -1) nextList[idx] = record;
+    } else {
+      if (nextList.some((p) => p.id === id)) {
+        showToast(`Product slug "${id}" already exists. Choose a unique slug.`);
+        return;
+      }
+      nextList.unshift(record);
+    }
+
+    saveProductsList(nextList);
+    showToast(isEdit ? `Saved "${record.name}".` : `Created "${record.name}".`);
+    setTimeout(() => {
+      window.location.href = 'products.html';
+    }, 320);
+  });
+}
+
+function copyText(text, label = 'Copied to clipboard.') {
+  const done = () => showToast(label);
+  if (navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(text).then(done).catch(() => {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      done();
+    });
+  } else {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+    done();
+  }
+}
+
+function renderGalleryView(root) {
+  const all = getAllMediaItems();
+  const assignedCount = all.filter((m) => isMediaAssigned(m)).length;
+  const unassignedCount = all.length - assignedCount;
+
+  // Build available upload months (newest first) with asset counts
+  const monthCounts = new Map();
+  all.forEach((m) => {
+    const key = getMediaMonthKey(m.createdAt);
+    if (key) monthCounts.set(key, (monthCounts.get(key) || 0) + 1);
+  });
+  const months = Array.from(monthCounts.entries()).sort((a, b) => b[0].localeCompare(a[0]));
+
+  const term = state.search.trim().toLowerCase();
+  const matchesSearch = (m) =>
+    !term ||
+    (m.title || '').toLowerCase().includes(term) ||
+    (m.id || '').toLowerCase().includes(term) ||
+    (m.alt || '').toLowerCase().includes(term) ||
+    (m.description || '').toLowerCase().includes(term) ||
+    (Array.isArray(m.tags) && m.tags.some((t) => t.toLowerCase().includes(term))) ||
+    (Array.isArray(m.assignedProducts) && m.assignedProducts.some((n) => n.toLowerCase().includes(term))) ||
+    (Array.isArray(m.assignedPages) && m.assignedPages.some((n) => n.toLowerCase().includes(term))) ||
+    (m.mediaUrl || m.src || '').toLowerCase().includes(term) ||
+    (m.folder || '').toLowerCase().includes(term);
+
+  // Pool matching date + assignment + search (so type tab counts update live)
+  const pool = all.filter((m) => {
+    if (state.galleryMonth !== 'all' && getMediaMonthKey(m.createdAt) !== state.galleryMonth) return false;
+    if (state.galleryAssign === 'assigned' && !isMediaAssigned(m)) return false;
+    if (state.galleryAssign === 'unassigned' && isMediaAssigned(m)) return false;
+    return matchesSearch(m);
+  });
+
+  let list = pool;
+  if (state.galleryFilter === 'photo') list = list.filter((m) => m.type === 'photo');
+  else if (state.galleryFilter === 'video') list = list.filter((m) => m.type === 'video');
+
+  const tabs = [
+    { key: 'all', label: 'All', count: pool.length },
+    { key: 'photo', label: 'Photos', count: pool.filter((m) => m.type === 'photo').length },
+    { key: 'video', label: 'Videos', count: pool.filter((m) => m.type === 'video').length },
+  ];
+
+  const hasActiveFilter =
+    state.galleryFilter !== 'all' ||
+    state.galleryMonth !== 'all' ||
+    state.galleryAssign !== 'all' ||
+    Boolean(term);
+
+  const validIds = new Set(all.map((m) => m.id));
+  state.gallerySelected.forEach((id) => {
+    if (!validIds.has(id)) state.gallerySelected.delete(id);
+  });
+  const selectedCount = state.gallerySelected.size;
+  const visibleCount = Math.min(state.galleryLimit || 15, list.length);
+  const visibleList = list.slice(0, visibleCount);
+  const allVisibleSelected =
+    visibleList.length > 0 && visibleList.every((m) => state.gallerySelected.has(m.id));
+
+  root.innerHTML = `
+    <div class="admin-toolbar">
+      <div class="admin-toolbar__filters">
+        <div class="segmented" role="group" aria-label="Filter by media type">
+          ${tabs
+            .map(
+              (t) => `
+                <button type="button" class="segmented__btn ${state.galleryFilter === t.key ? 'is-active' : ''}" data-js="gallery-filter" data-filter="${t.key}">
+                  <span>${escapeHtml(t.label)}</span>
+                  <span class="segmented__count">${t.count}</span>
+                </button>
+              `
+            )
+            .join('')}
+        </div>
+        <select class="admin-select" data-js="gallery-filter-month" aria-label="Filter by upload month">
+          <option value="all" ${state.galleryMonth === 'all' ? 'selected' : ''}>All dates</option>
+          ${months
+            .map(
+              ([ym, count]) =>
+                `<option value="${escapeHtml(ym)}" ${state.galleryMonth === ym ? 'selected' : ''}>${escapeHtml(formatMonthLabel(ym))} (${count})</option>`
+            )
+            .join('')}
+        </select>
+        <select class="admin-select" data-js="gallery-filter-assign" aria-label="Filter by assignment">
+          <option value="all" ${state.galleryAssign === 'all' ? 'selected' : ''}>All usage (${all.length})</option>
+          <option value="assigned" ${state.galleryAssign === 'assigned' ? 'selected' : ''}>Assigned (${assignedCount})</option>
+          <option value="unassigned" ${state.galleryAssign === 'unassigned' ? 'selected' : ''}>Unassigned (${unassignedCount})</option>
+        </select>
+        ${
+          hasActiveFilter
+            ? `<button type="button" class="btn btn--secondary btn--sm" data-js="gallery-reset-filters">Reset</button>`
+            : ''
+        }
+      </div>
+      <div class="admin-toolbar__actions">
+        ${
+          state.gallerySelectMode
+            ? `<button type="button" class="btn btn--secondary btn--sm" data-js="gallery-bulk-cancel">Done</button>`
+            : `<button type="button" class="btn btn--secondary btn--sm" data-js="gallery-toggle-bulk" ${list.length ? '' : 'disabled'}>${iconSvg('check', 'icon--sm')}<span>Bulk select</span></button>`
+        }
+        <button type="button" class="btn btn--primary btn--sm" data-js="open-add-media">
+          ${iconSvg('plus', 'icon--sm')}<span>Add media</span>
+        </button>
+      </div>
+    </div>
+
+    ${
+      state.gallerySelectMode
+        ? `
+      <div class="gallery-bulk-bar" data-js="gallery-bulk-bar" role="region" aria-label="Bulk selection actions">
+        <div class="gallery-bulk-bar__left">
+          <span class="gallery-bulk-bar__count" data-js="gallery-bulk-count">${selectedCount} selected</span>
+          <button type="button" class="btn btn--secondary btn--sm" data-js="gallery-bulk-select-visible" ${visibleList.length ? '' : 'disabled'}>
+            ${allVisibleSelected ? 'Deselect visible' : `Select visible (${visibleList.length})`}
+          </button>
+          ${
+            selectedCount > 0
+              ? `<button type="button" class="btn btn--secondary btn--sm" data-js="gallery-bulk-clear">Clear</button>`
+              : ''
+          }
+        </div>
+        <div class="gallery-bulk-bar__right">
+          <button type="button" class="btn btn--secondary btn--sm gallery-bulk-delete" data-js="gallery-bulk-delete" ${selectedCount ? '' : 'disabled'}>
+            ${iconSvg('trash', 'icon--sm')}<span>Delete permanently${selectedCount ? ` (${selectedCount})` : ''}</span>
+          </button>
+          <button type="button" class="btn btn--secondary btn--sm" data-js="gallery-bulk-cancel">Cancel</button>
+        </div>
+      </div>
+    `
+        : ''
+    }
+
+    ${
+      list.length
+        ? (() => {
+            const remaining = list.length - visibleCount;
+            const nextBatch = Math.min(15, remaining);
+            const pct = Math.round((visibleCount / list.length) * 100);
+            return `
+          <div class="gallery-grid ${state.gallerySelectMode ? 'is-select-mode' : ''}">
+            ${visibleList
+              .map((m) => {
+                const isVideo = m.type === 'video';
+                const thumbSrc = m.thumb || m.src;
+                const isSelected = state.gallerySelectMode && state.gallerySelected.has(m.id);
+                return `
+                  <article class="media-card ${isSelected ? 'is-selected' : ''}" data-media-card-id="${escapeHtml(m.id)}">
+                    <button type="button" class="media-card__thumb-btn" data-js="preview-media" data-media-id="${escapeHtml(m.id)}" title="${escapeHtml(m.title)}" aria-label="${state.gallerySelectMode ? `Select ${escapeHtml(m.title)}` : `Open ${escapeHtml(m.title)}`}" ${state.gallerySelectMode ? `aria-pressed="${isSelected ? 'true' : 'false'}"` : ''}>
+                      ${
+                        state.gallerySelectMode
+                          ? `<span class="media-card__check" aria-hidden="true">${iconSvg('check', 'icon--sm')}</span>`
+                          : ''
+                      }
+                      ${
+                        isVideo
+                          ? `<video src="${escapeHtml(assetUrl(m.src))}" ${m.poster ? `poster="${escapeHtml(assetUrl(m.poster))}"` : ''} muted playsinline preload="metadata" aria-hidden="true"></video>
+                             <span class="media-card__play" aria-hidden="true"><span class="media-card__play-circle">${iconSvg('play', 'icon--sm')}</span></span>`
+                          : `<img src="${escapeHtml(assetUrl(thumbSrc))}" alt="${escapeHtml(m.title)}" width="300" height="300" loading="lazy">`
+                      }
+                    </button>
+                  </article>
+                `;
+              })
+              .join('')}
+          </div>
+
+          <div class="gallery-load-more">
+            <p class="gallery-load-more__text">Showing <strong>${visibleCount}</strong> of <strong>${list.length}</strong> ${list.length === 1 ? 'item' : 'items'}</p>
+            <div class="gallery-load-more__track" aria-hidden="true">
+              <div class="gallery-load-more__fill" style="width:${pct}%"></div>
+            </div>
+            ${
+              remaining > 0
+                ? `<button type="button" class="btn btn--secondary" data-js="gallery-show-more">Show more (${nextBatch} of ${remaining} left)</button>`
+                : `<p class="admin-card__sub">All ${list.length} items loaded</p>`
+            }
+          </div>
+        `;
+          })()
+        : `<div class="admin-card" style="align-items:center;text-align:center;padding:var(--space-8);"><p class="text-muted">No photos or videos match this filter.</p><button type="button" class="btn btn--secondary btn--sm" data-js="open-add-media">Add media</button></div>`
+    }
+  `;
+}
+
+function formatBytes(bytes) {
+  if (!bytes || bytes <= 0) return '0 KB';
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function formatDuration(sec) {
+  if (!Number.isFinite(sec) || sec <= 0) return '';
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+function detectMediaType(file) {
+  if (file.type?.startsWith('video/')) return 'video';
+  if (file.type?.startsWith('image/')) return 'photo';
+  const ext = (file.name.split('.').pop() || '').toLowerCase();
+  if (['mp4', 'webm', 'mov', 'ogg', 'm4v'].includes(ext)) return 'video';
+  return 'photo';
+}
+
+function openAddMediaModal() {
+  const modal = qs('[data-js="media-modal"]');
+  const dialog = qs('[data-js="media-modal-dialog"]');
+  const titleEl = qs('[data-js="media-modal-title"]');
+  const subEl = qs('[data-js="media-modal-subtitle"]');
+  const body = qs('[data-js="media-modal-body"]');
+  if (!modal || !body) return;
+
+  let activeObjectUrl = null;
+  let uploadInterval = null;
+
+  const setHeader = (title, sub, expanded = false) => {
+    if (titleEl) titleEl.textContent = title;
+    if (subEl) subEl.textContent = sub;
+    dialog?.classList.toggle('is-expanded', expanded);
+  };
+
+  const renderDropzone = () => {
+    if (activeObjectUrl) {
+      URL.revokeObjectURL(activeObjectUrl);
+      activeObjectUrl = null;
+    }
+    setHeader('Add media', 'Select or drop a photo or video to upload.', false);
+    body.innerHTML = `
+      <input id="gm-picker-input" class="visually-hidden" type="file" accept="image/*,video/*">
+      <div class="media-dropzone" data-js="gm-dropzone" role="button" tabindex="0" aria-label="Upload photo or video">
+        <span class="media-dropzone__icon" aria-hidden="true">
+          ${iconSvg('image', 'icon--lg')}
+        </span>
+        <p class="media-dropzone__title">Drop a photo or video to upload</p>
+        <p class="media-dropzone__hint">Photos (JPG, PNG, WebP, GIF) and Videos (MP4, WebM, MOV) are automatically detected.</p>
+        <label class="btn btn--primary btn--sm" for="gm-picker-input" style="cursor:pointer;">Select file</label>
+      </div>
+    `;
+
+    const fileInput = qs('#gm-picker-input', body);
+    const zone = qs('[data-js="gm-dropzone"]', body);
+
+    const onFilePicked = (file) => {
+      if (!file) return;
+      const isValid =
+        file.type.startsWith('image/') ||
+        file.type.startsWith('video/') ||
+        /\.(jpe?g|png|webp|gif|svg|mp4|webm|mov|m4v|ogg)$/i.test(file.name);
+      if (!isValid) {
+        showToast('Unsupported file type. Select a photo or video.');
+        return;
+      }
+      startUploadFlow(file);
+    };
+
+    fileInput?.addEventListener('change', (e) => {
+      onFilePicked(e.target.files?.[0]);
+    });
+
+    if (zone) {
+      zone.addEventListener('click', (e) => {
+        if (e.target.closest('label')) return;
+        fileInput?.click();
+      });
+      zone.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          fileInput?.click();
+        }
+      });
+      ['dragenter', 'dragover'].forEach((evt) => {
+        zone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          zone.classList.add('is-dragover');
+        });
+      });
+      ['dragleave', 'drop'].forEach((evt) => {
+        zone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (evt === 'drop' || !zone.contains(e.relatedTarget)) {
+            zone.classList.remove('is-dragover');
+          }
+        });
+      });
+      zone.addEventListener('drop', (e) => {
+        onFilePicked(e.dataTransfer?.files?.[0]);
+      });
+    }
+  };
+
+  const startUploadFlow = (file) => {
+    const mediaType = detectMediaType(file);
+    const baseName = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim() || 'Untitled media';
+    const mediaSlug = slugify(baseName) || 'media';
+    const mediaId = `MED-${Math.floor(100000 + Math.random() * 900000)}`;
+    const generatedUrl =
+      mediaType === 'video'
+        ? `assets/video/${mediaSlug}.${(file.name.split('.').pop() || 'mp4').toLowerCase()}`
+        : `assets/img/uploads/${mediaSlug}.${(file.name.split('.').pop() || 'webp').toLowerCase()}`;
+
+    setHeader(
+      `Uploading ${mediaType}...`,
+      file.name,
+      false
+    );
+
+    body.innerHTML = `
+      <div class="media-upload-progress">
+        <span class="status-pill ${mediaType === 'video' ? 'status-pill--video' : 'status-pill--active'}">${mediaType === 'video' ? 'Video detected' : 'Photo detected'}</span>
+        <p style="font-weight:600;">${escapeHtml(file.name)}</p>
+        <div class="media-upload-progress__bar" aria-label="Upload progress">
+          <div class="media-upload-progress__fill" data-js="gm-progress-fill"></div>
+        </div>
+        <p class="admin-card__sub" data-js="gm-progress-text">0% &middot; ${escapeHtml(formatBytes(file.size))}</p>
+      </div>
+    `;
+
+    let persistedSrc = '';
+    const canPersistDataUrl = mediaType === 'photo' && file.size <= 1.5 * 1024 * 1024;
+    if (canPersistDataUrl) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        persistedSrc = String(reader.result || '');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    activeObjectUrl = URL.createObjectURL(file);
+
+    let pct = 12;
+    clearInterval(uploadInterval);
+    uploadInterval = setInterval(() => {
+      pct = Math.min(100, pct + 22);
+      const fill = qs('[data-js="gm-progress-fill"]', body);
+      const txt = qs('[data-js="gm-progress-text"]', body);
+      if (fill) fill.style.width = `${pct}%`;
+      if (txt) txt.textContent = `${pct}% · ${formatBytes(file.size)}`;
+      if (pct >= 100) {
+        clearInterval(uploadInterval);
+        setTimeout(() => {
+          renderDetailsStep({
+            file,
+            mediaType,
+            mediaId,
+            baseName,
+            generatedUrl,
+            previewUrl: activeObjectUrl,
+            getPersistedSrc: () => persistedSrc || activeObjectUrl,
+            isSessionOnly: !canPersistDataUrl,
+          });
+        }, 180);
+      }
+    }, 90);
+  };
+
+  const renderDetailsStep = ({ file, mediaType, mediaId, baseName, generatedUrl, previewUrl, getPersistedSrc, isSessionOnly }) => {
+    const isVideo = mediaType === 'video';
+    setHeader(
+      isVideo ? 'Video details' : 'Photo details',
+      `Auto-detected as ${isVideo ? 'Video' : 'Photo'} · Complete metadata and save to Gallery.`,
+      true
+    );
+
+    const prettyTitle = baseName.replace(/\b\w/g, (c) => c.toUpperCase());
+
+    body.innerHTML = `
+      <form data-js="add-media-details-form" style="display:flex;flex-direction:column;gap:var(--space-4);">
+        <div class="media-editor-grid">
+          <!-- Left: Live Preview & File Metadata -->
+          <div class="media-editor-preview">
+            <div class="media-editor-stage ${isVideo ? 'media-editor-stage--video' : ''}">
+              ${
+                isVideo
+                  ? `<video data-js="gm-preview-el" src="${escapeHtml(previewUrl)}" controls playsinline preload="metadata"></video>`
+                  : `<img data-js="gm-preview-el" src="${escapeHtml(previewUrl)}" alt="${escapeHtml(prettyTitle)}">`
+              }
+            </div>
+            <div class="media-file-meta">
+              <div class="media-file-meta__row">
+                <span class="text-muted">Detected type</span>
+                <span class="status-pill ${isVideo ? 'status-pill--video' : 'status-pill--active'}">${isVideo ? 'Video' : 'Photo'}</span>
+              </div>
+              <div class="media-file-meta__row">
+                <span class="text-muted">File name</span>
+                <strong style="max-width:65%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(file.name)}</strong>
+              </div>
+              <div class="media-file-meta__row">
+                <span class="text-muted">File size</span>
+                <span>${escapeHtml(formatBytes(file.size))}</span>
+              </div>
+              <div class="media-file-meta__row">
+                <span class="text-muted">${isVideo ? 'Duration / Resolution' : 'Dimensions'}</span>
+                <span data-js="gm-dims">Detecting...</span>
+              </div>
+            </div>
+            ${
+              isSessionOnly
+                ? `<p class="admin-card__sub">${isVideo ? 'Note: Large videos preview in this browser session (connect backend storage for permanent hosting).' : 'Note: Photos over 1.5 MB preview in this session only.'}</p>`
+                : ''
+            }
+            <button type="button" class="btn btn--secondary btn--sm" data-js="gm-replace-file">Replace file</button>
+          </div>
+
+          <!-- Right: Type-specific Media Metadata Form -->
+          <div class="media-editor-fields">
+            <div class="editor-grid-2">
+              <div class="field">
+                <label class="field__label">Media ID</label>
+                <div class="locked-field">
+                  <input class="field__input locked-field__input" type="text" name="mediaId" value="${escapeHtml(mediaId)}" readonly>
+                  <span class="locked-field__icon" aria-hidden="true">${iconSvg('lock', 'icon--sm')}</span>
+                </div>
+              </div>
+              <div class="field">
+                <label class="field__label" for="gmd-folder">Folder</label>
+                <select id="gmd-folder" class="field__input field__select" name="folder">
+                  <option value="Products">Products</option>
+                  <option value="Site & Lookbook">Site &amp; Lookbook</option>
+                  <option value="Custom">Custom</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field">
+              <label class="field__label" for="gmd-url">Media URL / path</label>
+              <div class="promo-inline">
+                <input id="gmd-url" class="field__input" type="text" name="mediaUrl" value="${escapeHtml(generatedUrl)}" readonly style="background-color:var(--color-paper);color:var(--color-muted);font-size:var(--text-xs);">
+                <button type="button" class="btn btn--secondary btn--sm" data-js="copy-media-src" data-src="${escapeHtml(generatedUrl)}" aria-label="Copy media URL">${iconSvg('copy', 'icon--sm')}</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <label class="field__label" for="gmd-title">Title</label>
+              <input id="gmd-title" class="field__input" type="text" name="title" value="${escapeHtml(prettyTitle)}" required>
+            </div>
+
+            ${
+              isVideo
+                ? `
+                  <div class="field">
+                    <label class="field__label" for="gmd-poster">Poster / thumbnail URL (optional)</label>
+                    <input id="gmd-poster" class="field__input" type="text" name="poster" placeholder="assets/img/products/linen-shirt-sage-front-800.webp">
+                  </div>
+                `
+                : `
+                  <div class="field">
+                    <label class="field__label" for="gmd-alt">Alt text</label>
+                    <input id="gmd-alt" class="field__input" type="text" name="alt" value="${escapeHtml(prettyTitle)}" placeholder="Describe the photo for accessibility & SEO">
+                  </div>
+                `
+            }
+
+            <div class="field">
+              <label class="field__label" for="gmd-desc">${isVideo ? 'Video description' : 'Description / caption'}</label>
+              <textarea id="gmd-desc" class="field__input field__input--textarea" style="min-height:84px;" name="description" placeholder="Optional notes, fit details, or caption..."></textarea>
+            </div>
+
+            <div class="field">
+              <label class="field__label" for="gmd-tags">Tags (comma separated)</label>
+              <input id="gmd-tags" class="field__input" type="text" name="tags" placeholder="${isVideo ? 'e.g. fit-demo, linen, outerwear' : 'e.g. linen, shirt, sage'}">
+            </div>
+          </div>
+        </div>
+
+        <div class="drawer-sticky-actions">
+          <button type="button" class="btn btn--secondary" data-js="close-media-modal">Cancel</button>
+          <button type="submit" class="btn btn--primary">Save to gallery</button>
+        </div>
+      </form>
+    `;
+
+    // Detect image dimensions or video duration/resolution
+    const dimsEl = qs('[data-js="gm-dims"]', body);
+    const prevEl = qs('[data-js="gm-preview-el"]', body);
+    if (prevEl && dimsEl) {
+      if (isVideo) {
+        prevEl.addEventListener('loadedmetadata', () => {
+          const dur = formatDuration(prevEl.duration);
+          const res = prevEl.videoWidth ? `${prevEl.videoWidth}×${prevEl.videoHeight}` : '';
+          dimsEl.textContent = [dur, res].filter(Boolean).join(' · ') || 'Ready';
+        });
+      } else {
+        prevEl.addEventListener('load', () => {
+          dimsEl.textContent = prevEl.naturalWidth ? `${prevEl.naturalWidth} × ${prevEl.naturalHeight} px` : 'Ready';
+        });
+      }
+    }
+
+    qs('[data-js="gm-replace-file"]', body)?.addEventListener('click', renderDropzone);
+
+    qs('[data-js="add-media-details-form"]', body)?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const title = String(fd.get('title') || '').trim();
+      if (!title) {
+        showToast('Enter a title for this media item.');
+        return;
+      }
+      const tags = String(fd.get('tags') || '')
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean);
+      const record = {
+        id: mediaId,
+        title,
+        type: mediaType,
+        folder: String(fd.get('folder') || 'Custom'),
+        src: getPersistedSrc(),
+        copyValue: generatedUrl,
+        mediaUrl: generatedUrl,
+        fileName: file.name,
+        fileSize: file.size,
+        dimensions: dimsEl?.textContent && dimsEl.textContent !== 'Detecting...' ? dimsEl.textContent : '',
+        alt: String(fd.get('alt') || '').trim(),
+        poster: String(fd.get('poster') || '').trim(),
+        description: String(fd.get('description') || '').trim(),
+        tags,
+        createdAt: new Date().toISOString(),
+      };
+      const list = getCustomMedia();
+      list.unshift(record);
+      saveCustomMedia(list);
+      activeObjectUrl = null; // keep URL alive for session video preview
+      closeMediaModals();
+      showToast(`Saved ${mediaType} "${title}" (${mediaId}) to Gallery.`);
+      renderActiveTab();
+    });
+  };
+
+  renderDropzone();
+  modal.classList.add('is-open');
+  modal.setAttribute('aria-hidden', 'false');
+  document.body.classList.add('is-scroll-locked');
+}
+
+function openMediaPreviewModal(mediaId) {
+  const item = getAllMediaItems().find((m) => m.id === mediaId);
+  const modal = qs('[data-js="media-preview-modal"]');
+  const titleEl = qs('[data-js="media-preview-title"]');
+  const metaEl = qs('[data-js="media-preview-meta"]');
+  const body = qs('[data-js="media-preview-body"]');
+  if (!item || !modal || !body) return;
+
+  const isVideo = item.type === 'video';
+  const displayUrl = item.mediaUrl || item.copyValue || item.src || '';
+  const folderOptions = ['Products', 'Site & Lookbook', 'Custom'];
+  const currentFolder = folderOptions.includes(item.folder) ? item.folder : 'Products';
+  const tagsValue = Array.isArray(item.tags) ? item.tags.join(', ') : '';
+
+  if (titleEl) titleEl.textContent = isVideo ? 'Video details' : 'Photo details';
+  if (metaEl) {
+    metaEl.textContent = [
+      isVideo ? 'Video' : 'Photo',
+      'Edit attachment metadata and save changes.',
+    ].join(' · ');
+  }
+
+  body.innerHTML = `
+    <form data-js="edit-media-details-form" style="display:flex;flex-direction:column;gap:var(--space-4);">
+      <div class="media-editor-grid">
+        <!-- Left: Live Preview & File Metadata -->
+        <div class="media-editor-preview">
+          <div class="media-editor-stage ${isVideo ? 'media-editor-stage--video' : ''}">
+            ${
+              isVideo
+                ? `<video data-js="emd-preview-el" src="${escapeHtml(assetUrl(item.src))}" ${item.poster ? `poster="${escapeHtml(assetUrl(item.poster))}"` : ''} controls playsinline preload="metadata"></video>`
+                : `<img data-js="emd-preview-el" src="${escapeHtml(assetUrl(item.src))}" alt="${escapeHtml(item.alt || item.title)}">`
+            }
+          </div>
+          <div class="media-file-meta">
+            <div class="media-file-meta__row">
+              <span class="text-muted">Type</span>
+              <span class="status-pill ${isVideo ? 'status-pill--video' : 'status-pill--active'}">${isVideo ? 'Video' : 'Photo'}</span>
+            </div>
+            <div class="media-file-meta__row">
+              <span class="text-muted">File name</span>
+              <strong style="max-width:65%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(item.fileName || '')}">${escapeHtml(item.fileName || '—')}</strong>
+            </div>
+            ${
+              item.fileSize
+                ? `<div class="media-file-meta__row">
+                    <span class="text-muted">File size</span>
+                    <span>${escapeHtml(formatBytes(item.fileSize))}</span>
+                  </div>`
+                : ''
+            }
+            <div class="media-file-meta__row">
+              <span class="text-muted">${isVideo ? 'Duration / Resolution' : 'Dimensions'}</span>
+              <span data-js="emd-dims">${escapeHtml(item.dimensions || 'Detecting...')}</span>
+            </div>
+            <div class="media-file-meta__row">
+              <span class="text-muted">Uploaded</span>
+              <span>${escapeHtml(formatDate(item.createdAt))}</span>
+            </div>
+            <div class="media-file-meta__row">
+              <span class="text-muted">Assigned to</span>
+              <span style="max-width:65%;text-align:right;">${(() => {
+                const prods = Array.isArray(item.assignedProducts) ? item.assignedProducts : [];
+                const pages = Array.isArray(item.assignedPages) ? item.assignedPages : [];
+                const parts = [
+                  ...prods,
+                  ...pages.map((p) => `${p} page`),
+                ];
+                return parts.length ? escapeHtml(parts.join(', ')) : 'Unassigned';
+              })()}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Editable Attachment Metadata Form -->
+        <div class="media-editor-fields">
+          <div class="editor-grid-2">
+            <div class="field">
+              <label class="field__label">Media ID</label>
+              <div class="locked-field">
+                <input class="field__input locked-field__input" type="text" name="mediaId" value="${escapeHtml(item.id)}" readonly>
+                <span class="locked-field__icon" aria-hidden="true">${iconSvg('lock', 'icon--sm')}</span>
+              </div>
+            </div>
+            <div class="field">
+              <label class="field__label" for="emd-folder">Folder</label>
+              <select id="emd-folder" class="field__input field__select" name="folder">
+                ${folderOptions
+                  .map(
+                    (f) => `<option value="${escapeHtml(f)}" ${currentFolder === f ? 'selected' : ''}>${escapeHtml(f)}</option>`
+                  )
+                  .join('')}
+              </select>
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field__label" for="emd-url">Media URL / path</label>
+            <div class="promo-inline">
+              <input id="emd-url" class="field__input" type="text" name="mediaUrl" value="${escapeHtml(displayUrl)}" readonly style="background-color:var(--color-paper);color:var(--color-muted);font-size:var(--text-xs);">
+              <button type="button" class="btn btn--secondary btn--sm" data-js="copy-media-src" data-src="${escapeHtml(displayUrl)}" aria-label="Copy media URL">${iconSvg('copy', 'icon--sm')}</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field__label" for="emd-title">Title</label>
+            <input id="emd-title" class="field__input" type="text" name="title" value="${escapeHtml(item.title)}" required>
+          </div>
+
+          ${
+            isVideo
+              ? `
+                <div class="field">
+                  <label class="field__label" for="emd-poster">Poster / thumbnail URL (optional)</label>
+                  <input id="emd-poster" class="field__input" type="text" name="poster" value="${escapeHtml(item.poster || '')}" placeholder="assets/img/products/linen-shirt-sage-front-800.webp">
+                </div>
+              `
+              : `
+                <div class="field">
+                  <label class="field__label" for="emd-alt">Alt text</label>
+                  <input id="emd-alt" class="field__input" type="text" name="alt" value="${escapeHtml(item.alt || '')}" placeholder="Describe the photo for accessibility & SEO">
+                </div>
+              `
+          }
+
+          <div class="field">
+            <label class="field__label" for="emd-desc">${isVideo ? 'Video description' : 'Description / caption'}</label>
+            <textarea id="emd-desc" class="field__input field__input--textarea" style="min-height:84px;" name="description" placeholder="Optional notes, fit details, or caption...">${escapeHtml(item.description || '')}</textarea>
+          </div>
+
+          <div class="field">
+            <label class="field__label" for="emd-tags">Tags (comma separated)</label>
+            <input id="emd-tags" class="field__input" type="text" name="tags" value="${escapeHtml(tagsValue)}" placeholder="${isVideo ? 'e.g. fit-demo, linen, outerwear' : 'e.g. linen, shirt, sage'}">
+          </div>
+        </div>
+      </div>
+
+      <div class="drawer-sticky-actions" style="${item.isCustom ? 'justify-content:space-between;' : ''}">
+        ${
+          item.isCustom
+            ? `<button type="button" class="btn btn--secondary btn--sm" style="color:var(--color-error);" data-js="delete-media" data-media-id="${escapeHtml(item.id)}">${iconSvg('trash', 'icon--sm')}<span>Delete</span></button>`
+            : ''
+        }
+        <div style="display:flex;align-items:center;gap:var(--space-2);">
+          <button type="button" class="btn btn--secondary" data-js="close-media-preview">Cancel</button>
+          <button type="submit" class="btn btn--primary">Save changes</button>
+        </div>
+      </div>
+    </form>
+  `;
+
+  // Detect natural image dimensions or video duration/resolution
+  const dimsEl = qs('[data-js="emd-dims"]', body);
+  const prevEl = qs('[data-js="emd-preview-el"]', body);
+  if (prevEl && dimsEl) {
+    const updateDims = () => {
+      if (isVideo) {
+        const dur = formatDuration(prevEl.duration);
+        const res = prevEl.videoWidth ? `${prevEl.videoWidth}×${prevEl.videoHeight}` : '';
+        const text = [dur, res].filter(Boolean).join(' · ');
+        if (text) dimsEl.textContent = text;
+        else if (!item.dimensions) dimsEl.textContent = 'Ready';
+      } else {
+        if (prevEl.naturalWidth) dimsEl.textContent = `${prevEl.naturalWidth} × ${prevEl.naturalHeight} px`;
+        else if (!item.dimensions) dimsEl.textContent = 'Ready';
+      }
+    };
+    if (isVideo) {
+      if (prevEl.readyState >= 1) updateDims();
+      prevEl.addEventListener('loadedmetadata', updateDims);
+      prevEl.addEventListener('error', () => {
+        if (!item.dimensions) dimsEl.textContent = '—';
+      });
+    } else {
+      if (prevEl.complete && prevEl.naturalWidth) updateDims();
+      prevEl.addEventListener('load', updateDims);
+      prevEl.addEventListener('error', () => {
+        if (!item.dimensions) dimsEl.textContent = '—';
+      });
+    }
+  }
+
+  // Live poster update preview when editing a video's poster URL
+  const posterInput = qs('#emd-poster', body);
+  if (isVideo && posterInput && prevEl) {
+    posterInput.addEventListener('change', () => {
+      const nextPoster = posterInput.value.trim();
+      if (nextPoster) prevEl.setAttribute('poster', assetUrl(nextPoster));
+      else prevEl.removeAttribute('poster');
+    });
+  }
+
+  qs('[data-js="edit-media-details-form"]', body)?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const title = String(fd.get('title') || '').trim();
+    if (!title) {
+      showToast('Enter a title for this media item.');
+      return;
+    }
+    const folder = String(fd.get('folder') || item.folder || 'Custom');
+    const alt = isVideo ? '' : String(fd.get('alt') || '').trim();
+    const poster = isVideo ? String(fd.get('poster') || '').trim() : '';
+    const description = String(fd.get('description') || '').trim();
+    const tags = String(fd.get('tags') || '')
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean);
+    const dimsText = dimsEl?.textContent && dimsEl.textContent !== 'Detecting...' && dimsEl.textContent !== '—'
+      ? dimsEl.textContent
+      : item.dimensions || '';
+
+    if (item.isCustom) {
+      const list = getCustomMedia();
+      const idx = list.findIndex((m) => m.id === item.id);
+      if (idx !== -1) {
+        list[idx] = {
+          ...list[idx],
+          title,
+          folder,
+          alt,
+          poster,
+          description,
+          tags,
+          dimensions: dimsText,
+          updatedAt: new Date().toISOString(),
+        };
+        saveCustomMedia(list);
+      }
+    } else {
+      const metaMap = getMediaMetaMap();
+      metaMap[item.id] = {
+        title,
+        folder,
+        alt,
+        poster,
+        description,
+        tags,
+        dimensions: dimsText,
+        updatedAt: new Date().toISOString(),
+      };
+      saveMediaMetaMap(metaMap);
+    }
+
+    closeMediaModals();
+    showToast(`Saved changes to "${title}".`);
+    renderActiveTab();
+  });
+
+  modal.classList.add('is-open');
+  modal.setAttribute('aria-hidden', 'false');
+  document.body.classList.add('is-scroll-locked');
+}
+
+let activeConfirmCallback = null;
+let confirmCloseTimer = null;
+
+function closeConfirmModal(afterClose = null) {
+  const modal = qs('#admin-confirm-modal');
+  if (!modal || !modal.classList.contains('is-open')) {
+    if (typeof afterClose === 'function') afterClose();
+    return;
+  }
+  clearTimeout(confirmCloseTimer);
+  activeConfirmCallback = null;
+  modal.classList.add('is-closing');
+  confirmCloseTimer = setTimeout(() => {
+    modal.classList.remove('is-open', 'is-closing');
+    modal.setAttribute('aria-hidden', 'true');
+    const anyOtherOpen = qs('.admin-modal.is-open, .admin-drawer.is-open');
+    if (!anyOtherOpen) document.body.classList.remove('is-scroll-locked');
+    if (typeof afterClose === 'function') afterClose();
+  }, 160);
+}
+
+function openConfirmModal({
+  title = 'Confirm action',
+  message = 'Are you sure you want to continue?',
+  warning = '',
+  thumbs = [],
+  confirmLabel = 'Confirm',
+  cancelLabel = 'Cancel',
+  danger = false,
+  onConfirm = null,
+}) {
+  let modal = qs('#admin-confirm-modal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'admin-confirm-modal';
+    modal.className = 'admin-modal admin-modal--confirm';
+    modal.setAttribute('role', 'alertdialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.setAttribute('aria-labelledby', 'confirm-modal-title');
+    modal.setAttribute('aria-hidden', 'true');
+    modal.innerHTML = `
+      <div class="admin-modal__backdrop" data-js="confirm-cancel"></div>
+      <div class="admin-modal__dialog admin-modal__dialog--confirm">
+        <div class="confirm-modal-body" data-js="confirm-modal-body"></div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+    modal.addEventListener('click', (e) => {
+      if (e.target.closest('[data-js="confirm-cancel"]')) {
+        closeConfirmModal();
+      } else if (e.target.closest('[data-js="confirm-accept"]')) {
+        const cb = activeConfirmCallback;
+        closeConfirmModal(cb);
+      }
+    });
+  }
+
+  clearTimeout(confirmCloseTimer);
+  modal.classList.remove('is-closing');
+  activeConfirmCallback = onConfirm;
+  const body = qs('[data-js="confirm-modal-body"]', modal);
+  if (!body) return;
+
+  const maxThumbs = 5;
+  const extraCount = thumbs.length > maxThumbs ? thumbs.length - (maxThumbs - 1) : 0;
+  const shownThumbs = extraCount ? thumbs.slice(0, maxThumbs - 1) : thumbs.slice(0, maxThumbs);
+  const isSingleThumb = thumbs.length === 1;
+
+  body.innerHTML = `
+    <button type="button" class="btn--icon confirm-modal-close" data-js="confirm-cancel" aria-label="Close confirmation dialog">
+      ${iconSvg('close', 'icon--sm')}
+    </button>
+    <span class="confirm-modal-icon ${danger ? 'confirm-modal-icon--danger' : ''}" aria-hidden="true">
+      ${iconSvg(danger ? 'trash' : 'check')}
+    </span>
+    <div class="confirm-modal-text">
+      <h2 id="confirm-modal-title" class="confirm-modal-title">${escapeHtml(title)}</h2>
+      <p class="confirm-modal-msg">${escapeHtml(message)}</p>
+    </div>
+    ${
+      shownThumbs.length
+        ? `<div class="confirm-modal-thumbs ${isSingleThumb ? 'confirm-modal-thumbs--single' : ''}" aria-hidden="true">
+            ${shownThumbs
+              .map((t, idx) =>
+                t.type === 'video'
+                  ? `<span class="confirm-modal-thumb" style="--i:${idx};"><video src="${escapeHtml(assetUrl(t.src))}" ${t.poster ? `poster="${escapeHtml(assetUrl(t.poster))}"` : ''} muted playsinline preload="metadata"></video></span>`
+                  : `<span class="confirm-modal-thumb" style="--i:${idx};"><img src="${escapeHtml(assetUrl(t.thumb || t.src))}" alt=""></span>`
+              )
+              .join('')}
+            ${extraCount ? `<span class="confirm-modal-thumb confirm-modal-thumb--more" style="--i:${shownThumbs.length};">+${extraCount}</span>` : ''}
+          </div>`
+        : ''
+    }
+    ${warning ? `<div class="confirm-modal-warning">${escapeHtml(warning)}</div>` : ''}
+    <div class="confirm-modal-actions">
+      <button type="button" class="btn btn--secondary" data-js="confirm-cancel">${escapeHtml(cancelLabel)}</button>
+      <button type="button" class="btn ${danger ? 'btn--danger' : 'btn--primary'}" data-js="confirm-accept">${escapeHtml(confirmLabel)}</button>
+    </div>
+  `;
+
+  modal.classList.remove('is-open');
+  void modal.offsetWidth;
+  modal.classList.add('is-open');
+  modal.setAttribute('aria-hidden', 'false');
+  document.body.classList.add('is-scroll-locked');
+  qs('[data-js="confirm-accept"]', modal)?.focus();
+}
+
+function closeMediaModals() {
+  qsa('[data-js="media-modal"], [data-js="media-preview-modal"]').forEach((m) => {
+    m.classList.remove('is-open');
+    m.setAttribute('aria-hidden', 'true');
+    qsa('video', m).forEach((v) => v.pause());
+  });
+  document.body.classList.remove('is-scroll-locked');
+}
+
+function closeCatalogModal() {
+  const modal = qs('#admin-catalog-modal');
+  if (!modal) return;
+  modal.classList.remove('is-open');
+  modal.setAttribute('aria-hidden', 'true');
+  const anyOtherOpen = qs('.admin-modal.is-open, .admin-drawer.is-open');
+  if (!anyOtherOpen) document.body.classList.remove('is-scroll-locked');
+}
+
+function openCatalogModal({ title, subtitle = '', bodyHtml, onMount = null }) {
+  let modal = qs('#admin-catalog-modal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'admin-catalog-modal';
+    modal.className = 'admin-modal';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.setAttribute('aria-labelledby', 'catalog-modal-title');
+    modal.setAttribute('aria-hidden', 'true');
+    modal.innerHTML = `
+      <div class="admin-modal__backdrop" data-js="close-catalog-modal"></div>
+      <div class="admin-modal__dialog admin-modal__dialog--catalog">
+        <div class="admin-drawer__head">
+          <div>
+            <h2 id="catalog-modal-title" data-js="catalog-modal-title"></h2>
+            <p class="admin-card__sub" data-js="catalog-modal-sub"></p>
+          </div>
+          <button type="button" class="btn--icon" data-js="close-catalog-modal" aria-label="Close modal">
+            ${iconSvg('close')}
+          </button>
+        </div>
+        <div class="admin-modal__body" data-js="catalog-modal-body"></div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+    modal.addEventListener('click', (e) => {
+      if (e.target.closest('[data-js="close-catalog-modal"]')) closeCatalogModal();
+    });
+  }
+  qs('[data-js="catalog-modal-title"]', modal).textContent = title;
+  qs('.admin-modal__dialog', modal)?.classList.remove('admin-modal__dialog--picker');
+  const subEl = qs('[data-js="catalog-modal-sub"]', modal);
+  subEl.textContent = subtitle;
+  subEl.hidden = !subtitle;
+  const body = qs('[data-js="catalog-modal-body"]', modal);
+  body.innerHTML = bodyHtml;
+  if (typeof onMount === 'function') onMount(body);
+  modal.classList.add('is-open');
+  modal.setAttribute('aria-hidden', 'false');
+  document.body.classList.add('is-scroll-locked');
+}
+
+function renderStarsHtml(rating) {
+  const r = Math.max(0, Math.min(5, Math.round(Number(rating) || 0)));
+  return `<span class="review-stars" aria-label="${r} out of 5 stars">${Array.from({ length: 5 }, (_, i) =>
+    `<span class="${i < r ? '' : 'review-stars__empty'}" aria-hidden="true">★</span>`
+  ).join('')}</span>`;
+}
+
+function resolveCategoryImgSrc(val) {
+  const s = String(val || '').trim();
+  if (!s) return '';
+  if (/^(https?:|data:|blob:|\.\.\/|assets\/)/i.test(s)) return assetUrl(s);
+  return assetUrl(`assets/img/categories/${s}-480.webp`);
+}
+
+function buildCategoryTreeRows(cats, { excludeId = '' } = {}) {
+  const valid = cats.filter((c) => !excludeId || c.id !== excludeId);
+  const byId = new Map(valid.map((c) => [c.id, c]));
+  const childrenMap = new Map();
+  valid.forEach((c) => {
+    const pKey = c.parentId && byId.has(c.parentId) && c.parentId !== c.id ? c.parentId : '__root__';
+    if (!childrenMap.has(pKey)) childrenMap.set(pKey, []);
+    childrenMap.get(pKey).push(c);
+  });
+
+  const rows = [];
+  const visited = new Set();
+  const walk = (parentKey, depth) => {
+    const nodes = childrenMap.get(parentKey) || [];
+    nodes.forEach((node) => {
+      if (visited.has(node.id)) return;
+      visited.add(node.id);
+      rows.push({ cat: node, depth });
+      walk(node.id, depth + 1);
+    });
+  };
+  walk('__root__', 0);
+  // Safety fallback for any cyclic parent references
+  valid.forEach((c) => {
+    if (!visited.has(c.id)) rows.push({ cat: c, depth: 0 });
+  });
+  return rows;
+}
+
+function renderCategoriesView(root) {
+  const products = getProductsList();
+  const allCats = getCategoriesList();
+  const catNameMap = new Map(allCats.map((c) => [c.id, c.name]));
+  const term = state.search.trim().toLowerCase();
+  const filtered = allCats.filter(
+    (c) =>
+      !term ||
+      c.name.toLowerCase().includes(term) ||
+      c.id.toLowerCase().includes(term) ||
+      (c.description || '').toLowerCase().includes(term) ||
+      (c.parentId && (catNameMap.get(c.parentId) || '').toLowerCase().includes(term))
+  );
+  const list = buildCategoryTreeRows(filtered);
+  const pg = paginateTable(list, 'category', 'category', 'categories', 'Categories pagination');
+  const pageList = pg.slice;
+  const validIds = new Set(allCats.map((c) => c.id));
+  state.categorySelected.forEach((id) => {
+    if (!validIds.has(id)) state.categorySelected.delete(id);
+  });
+  const selectedCount = state.categorySelected.size;
+  const visibleIds = pageList.map((r) => r.cat.id);
+  const allVisibleChecked = visibleIds.length > 0 && visibleIds.every((id) => state.categorySelected.has(id));
+  const someVisibleChecked = visibleIds.some((id) => state.categorySelected.has(id));
+
+  root.innerHTML = `
+    <div class="admin-toolbar">
+      <div class="admin-toolbar__filters">
+        <p class="admin-card__sub">${list.length} ${list.length === 1 ? 'category' : 'categories'} in catalog</p>
+      </div>
+      <div class="admin-toolbar__actions">
+        <a class="btn btn--primary btn--sm" href="add-category.html">
+          ${iconSvg('plus', 'icon--sm')}<span>Add category</span>
+        </a>
+      </div>
+    </div>
+
+    ${
+      selectedCount > 0
+        ? `
+      <div class="gallery-bulk-bar" role="region" aria-label="Category bulk actions">
+        <div class="gallery-bulk-bar__left">
+          <span class="gallery-bulk-bar__count">${selectedCount} selected</span>
+          <button type="button" class="btn btn--secondary btn--sm" data-js="cat-bulk-vis" data-vis="allow">Allow search</button>
+          <button type="button" class="btn btn--secondary btn--sm" data-js="cat-bulk-vis" data-vis="disallow">Disallow search</button>
+          <button type="button" class="btn btn--secondary btn--sm" data-js="cat-bulk-clear">Clear</button>
+        </div>
+        <div class="gallery-bulk-bar__right">
+          <button type="button" class="btn btn--secondary btn--sm gallery-bulk-delete" data-js="cat-bulk-delete">
+            ${iconSvg('trash', 'icon--sm')}<span>Delete selected (${selectedCount})</span>
+          </button>
+        </div>
+      </div>
+    `
+        : ''
+    }
+
+    <div class="admin-card" style="padding:0;overflow:hidden;">
+      <div class="table-wrap">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th class="table-check-col">
+                <input type="checkbox" class="table-check" data-js="cat-select-all" aria-label="Select all categories" ${allVisibleChecked ? 'checked' : ''} ${list.length ? '' : 'disabled'}>
+              </th>
+              <th>Category</th>
+              <th>Description</th>
+              <th>Search</th>
+              <th>Products</th>
+              <th style="text-align:right;">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${
+              pageList.length
+                ? pageList.map(({ cat: c, depth }) => {
+                    const count = products.filter((p) => p.category === c.id).length;
+                    const imgSrc = resolveCategoryImgSrc(c.image);
+                    const allowSearch = (c.seo?.visibility || 'allow') !== 'disallow';
+                    const isChecked = state.categorySelected.has(c.id);
+                    return `
+                      <tr class="${depth > 0 ? 'cat-row--child' : ''} ${isChecked ? 'cat-row--selected' : ''}">
+                        <td class="table-check-col">
+                          <input type="checkbox" class="table-check" data-js="cat-select-row" value="${escapeHtml(c.id)}" aria-label="Select ${escapeHtml(c.name)}" ${isChecked ? 'checked' : ''}>
+                        </td>
+                        <td>
+                          <div class="cat-cell-wrap" style="--cat-depth:${depth};">
+                            ${depth > 0 ? `<span class="cat-tree-branch" aria-hidden="true"></span>` : ''}
+                            ${imgSrc ? `<img class="cat-thumb" src="${escapeHtml(imgSrc)}" alt="${escapeHtml(c.alt || c.name)}" loading="lazy" onerror="this.style.visibility='hidden'">` : `<span class="cat-thumb" aria-hidden="true"></span>`}
+                            <div>
+                              <strong>${escapeHtml(c.name)}</strong>
+                              <div class="admin-card__sub">${escapeHtml(c.id)}</div>
+                            </div>
+                          </div>
+                        </td>
+                        <td style="max-width:260px;"><span class="text-muted">${escapeHtml(c.description || '—')}</span></td>
+                        <td><span class="status-pill ${allowSearch ? 'status-pill--instock' : 'status-pill--out'}">${allowSearch ? 'Allow' : 'Disallow'}</span></td>
+                        <td><span class="status-pill status-pill--active">${count}</span></td>
+                        <td style="text-align:right;">
+                          <div style="display:inline-flex;gap:var(--space-1);">
+                            <a class="icon-action" href="edit-category.html?id=${encodeURIComponent(c.id)}" aria-label="Edit ${escapeHtml(c.name)}">${iconSvg('edit', 'icon--sm')}</a>
+                            <button type="button" class="icon-action icon-action--danger" data-js="delete-category" data-id="${escapeHtml(c.id)}" aria-label="Delete ${escapeHtml(c.name)}">${iconSvg('trash', 'icon--sm')}</button>
+                          </div>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')
+                : `<tr><td colspan="6" style="text-align:center;padding:var(--space-6);"><span class="text-muted">No categories match your search.</span></td></tr>`
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+    ${pg.barHtml}
+  `;
+
+  const selectAllEl = qs('[data-js="cat-select-all"]', root);
+  if (selectAllEl) selectAllEl.indeterminate = someVisibleChecked && !allVisibleChecked;
+}
+
+function renderCategoryFormView(root, { isEdit = false } = {}) {
+  const allCats = getCategoriesList();
+  const editId = isEdit ? new URLSearchParams(window.location.search).get('id') || '' : '';
+  const existing = isEdit ? allCats.find((c) => c.id === editId) : null;
+
+  if (isEdit && !existing) {
+    root.innerHTML = `
+      <div class="admin-card" style="align-items:center;text-align:center;padding:var(--space-8);gap:var(--space-3);">
+        <h2>Category not found</h2>
+        <p class="text-muted">The requested category could not be located.</p>
+        <a class="btn btn--primary btn--sm" href="categories.html">Back to categories</a>
+      </div>
+    `;
+    return;
+  }
+
+  if (isEdit && existing) {
+    const titleEl = qs('[data-js="admin-page-title"]');
+    if (titleEl) titleEl.textContent = `Edit ${existing.name}`;
+  }
+
+  const parentOptions = buildCategoryTreeRows(allCats, { excludeId: existing?.id || '' });
+  const initialImg = existing?.image || '';
+  const initialBanner = existing?.banner || '';
+  const initialAlt = existing?.alt || '';
+  const initialMetaTitle = existing?.seo?.metaTitle || '';
+  const initialMetaDesc = existing?.seo?.metaDescription || '';
+  const initialVis = (existing?.seo?.visibility || 'allow') === 'disallow' ? 'disallow' : 'allow';
+
+  root.innerHTML = `
+    <form class="product-form-layout" data-js="category-page-form" novalidate>
+      <!-- Left Column: Details, Images, SEO -->
+      <div style="display:flex;flex-direction:column;gap:var(--space-5);min-width:0;">
+        <!-- 1. Category details -->
+        <section class="admin-card">
+          <div class="admin-card__head">
+            <div>
+              <h2>1. Category details</h2>
+              <p class="admin-card__sub">Name, URL slug, hierarchy, and storefront description.</p>
+            </div>
+          </div>
+
+          <div class="editor-grid-2">
+            <div class="field">
+              <label class="field__label" for="cf-name">Category name</label>
+              <input id="cf-name" class="field__input" type="text" name="name" value="${escapeHtml(existing?.name || '')}" placeholder="e.g. Knitwear" required>
+            </div>
+            <div class="field">
+              <label class="field__label" for="cf-slug">Slug</label>
+              ${
+                isEdit
+                  ? `<div class="locked-field">
+                      <input id="cf-slug" class="field__input locked-field__input" type="text" name="id" value="${escapeHtml(existing?.id || '')}" readonly>
+                      <span class="locked-field__icon" aria-hidden="true">${iconSvg('lock', 'icon--sm')}</span>
+                    </div>`
+                  : `<input id="cf-slug" class="field__input" type="text" name="id" value="" placeholder="auto-generated-slug">`
+              }
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field__label" for="cf-parent">Parent category</label>
+            <select id="cf-parent" class="field__input field__select" name="parentId">
+              <option value="" ${!existing?.parentId ? 'selected' : ''}>None (Top-level category)</option>
+              ${parentOptions
+                .map(
+                  ({ cat: p, depth }) => `<option value="${escapeHtml(p.id)}" ${existing?.parentId === p.id ? 'selected' : ''}>${depth > 0 ? `${'— '.repeat(depth)}` : ''}${escapeHtml(p.name)}</option>`
+                )
+                .join('')}
+            </select>
+          </div>
+
+          <div class="field">
+            <label class="field__label" for="cf-desc">Description</label>
+            <textarea id="cf-desc" class="field__input field__input--textarea" style="min-height:110px;" name="description" placeholder="Describe the fabrics, silhouettes, and seasonal pieces in this category...">${escapeHtml(existing?.description || '')}</textarea>
+          </div>
+        </section>
+
+        <!-- 2. Category images -->
+        <section class="admin-card">
+          <div class="admin-card__head">
+            <div>
+              <h2>2. Category images</h2>
+              <p class="admin-card__sub">Choose from your Gallery, upload a local photo, or paste an image URL/stem.</p>
+            </div>
+          </div>
+
+          <div class="cat-media-grid">
+            <!-- Thumbnail / Cover Image -->
+            <div class="cat-media-slot">
+              <strong style="font-size:var(--text-sm);">Thumbnail image</strong>
+              <div class="cat-media-slot__stage" data-js="cf-img-stage">
+                ${
+                  initialImg
+                    ? `<img src="${escapeHtml(resolveCategoryImgSrc(initialImg))}" alt="${escapeHtml(initialAlt || existing?.name || 'Category thumbnail')}">`
+                    : `${iconSvg('image', 'icon--lg')}<span style="font-size:var(--text-xs);">No thumbnail selected</span>`
+                }
+              </div>
+              <input class="field__input" type="text" name="image" data-js="cf-img-input" value="${escapeHtml(initialImg)}" placeholder="e.g. shirts or assets/img/...">
+              <div class="cat-media-slot__actions">
+                <button type="button" class="btn btn--secondary btn--sm" data-js="cf-pick-img" data-target="image">Choose from gallery</button>
+                <label class="btn btn--secondary btn--sm" style="cursor:pointer;">
+                  Upload
+                  <input type="file" accept="image/*" class="visually-hidden" data-js="cf-upload-img" data-target="image">
+                </label>
+                <button type="button" class="btn btn--ghost btn--sm" data-js="cf-clear-img" data-target="image" ${initialImg ? '' : 'hidden'}>Remove</button>
+              </div>
+            </div>
+
+            <!-- Banner Image -->
+            <div class="cat-media-slot">
+              <strong style="font-size:var(--text-sm);">Banner image (optional)</strong>
+              <div class="cat-media-slot__stage cat-media-slot__stage--banner" data-js="cf-banner-stage">
+                ${
+                  initialBanner
+                    ? `<img src="${escapeHtml(resolveCategoryImgSrc(initialBanner))}" alt="Category banner">`
+                    : `${iconSvg('image', 'icon--lg')}<span style="font-size:var(--text-xs);">Wide header banner (16:9 recommended)</span>`
+                }
+              </div>
+              <input class="field__input" type="text" name="banner" data-js="cf-banner-input" value="${escapeHtml(initialBanner)}" placeholder="assets/img/hero/hero-main-800.webp or https://...">
+              <div class="cat-media-slot__actions">
+                <button type="button" class="btn btn--secondary btn--sm" data-js="cf-pick-img" data-target="banner">Choose from gallery</button>
+                <label class="btn btn--secondary btn--sm" style="cursor:pointer;">
+                  Upload
+                  <input type="file" accept="image/*" class="visually-hidden" data-js="cf-upload-img" data-target="banner">
+                </label>
+                <button type="button" class="btn btn--ghost btn--sm" data-js="cf-clear-img" data-target="banner" ${initialBanner ? '' : 'hidden'}>Remove</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field__label" for="cf-alt">Image alt text</label>
+            <input id="cf-alt" class="field__input" type="text" name="alt" value="${escapeHtml(initialAlt)}" placeholder="Describe the category image for accessibility & SEO">
+          </div>
+        </section>
+
+        <!-- 3. SEO Metadata -->
+        <section class="admin-card">
+          <div class="admin-card__head">
+            <div>
+              <h2>3. SEO metadata</h2>
+              <p class="admin-card__sub">Control how this category appears in search engines and social previews.</p>
+            </div>
+          </div>
+
+          <div class="field">
+            <div class="seo-field-head">
+              <label class="field__label" for="cf-meta-title">Meta title</label>
+              <span class="seo-counter" data-js="cf-meta-title-count">0 / 60</span>
+            </div>
+            <input id="cf-meta-title" class="field__input" type="text" name="metaTitle" value="${escapeHtml(initialMetaTitle)}" placeholder="e.g. Linen & Cotton Shirts – Wovenly">
+          </div>
+
+          <div class="field">
+            <div class="seo-field-head">
+              <label class="field__label" for="cf-meta-desc">Meta description</label>
+              <span class="seo-counter" data-js="cf-meta-desc-count">0 / 160</span>
+            </div>
+            <textarea id="cf-meta-desc" class="field__input field__input--textarea" style="min-height:88px;" name="metaDescription" placeholder="Concise summary shown in Google search results...">${escapeHtml(initialMetaDesc)}</textarea>
+          </div>
+
+          <div class="field">
+            <span class="field__label">Search visibility</span>
+            <div class="seo-visibility-grid" data-js="cf-vis-group">
+              <label class="seo-vis-card ${initialVis === 'allow' ? 'is-selected' : ''}">
+                <input type="radio" name="seoVisibility" value="allow" ${initialVis === 'allow' ? 'checked' : ''}>
+                <span>
+                  <span class="seo-vis-card__title">Allow indexing</span>
+                  <span class="seo-vis-card__sub">Visible to Google &amp; search engines (index, follow)</span>
+                </span>
+              </label>
+              <label class="seo-vis-card ${initialVis === 'disallow' ? 'is-selected' : ''}">
+                <input type="radio" name="seoVisibility" value="disallow" ${initialVis === 'disallow' ? 'checked' : ''}>
+                <span>
+                  <span class="seo-vis-card__title">Disallow indexing</span>
+                  <span class="seo-vis-card__sub">Hide this category from search engines (noindex, nofollow)</span>
+                </span>
+              </label>
+            </div>
+          </div>
+
+          <div class="seo-preview">
+            <div class="seo-preview__label">
+              <span>Search engine preview</span>
+              <span class="status-pill ${initialVis === 'allow' ? 'status-pill--instock' : 'status-pill--out'}" data-js="cf-seo-badge">${initialVis === 'allow' ? 'Index allowed' : 'Noindex'}</span>
+            </div>
+            <span class="seo-preview__url" data-js="cf-seo-url">wovenly.example/shop.html?category=${escapeHtml(existing?.id || 'your-category')}</span>
+            <span class="seo-preview__title" data-js="cf-seo-title">${escapeHtml(initialMetaTitle || (existing?.name ? `${existing.name} – Wovenly` : 'Category name – Wovenly'))}</span>
+            <span class="seo-preview__desc" data-js="cf-seo-desc">${escapeHtml(initialMetaDesc || existing?.description || 'Meta description will appear here for shoppers searching on Google.')}</span>
+          </div>
+        </section>
+      </div>
+
+      <!-- Right Column: Sticky Storefront Preview & Actions -->
+      <aside class="product-form-side">
+        <div class="admin-card">
+          <div class="admin-card__head">
+            <h3>Storefront preview</h3>
+          </div>
+          <div class="cat-preview-card__img" data-js="cf-prev-img">
+            ${
+              initialImg
+                ? `<img src="${escapeHtml(resolveCategoryImgSrc(initialImg))}" alt="">`
+                : `${iconSvg('image', 'icon--lg')}`
+            }
+          </div>
+          <div style="display:flex;flex-direction:column;gap:var(--space-1);">
+            <strong style="font-size:var(--text-lg);" data-js="cf-prev-name">${escapeHtml(existing?.name || 'Category name')}</strong>
+            <span class="admin-card__sub" data-js="cf-prev-parent">${existing?.parentId ? `Inside ${escapeHtml(allCats.find((c) => c.id === existing.parentId)?.name || existing.parentId)}` : 'Top-level category'}</span>
+            <p class="admin-card__sub" style="margin-block-start:var(--space-1);" data-js="cf-prev-desc">${escapeHtml(existing?.description || 'Add a description to preview how this category reads on the storefront.')}</p>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;padding-block-start:var(--space-2);border-block-start:1px solid var(--color-stone);">
+            <span class="admin-card__sub">Search visibility</span>
+            <span class="status-pill ${initialVis === 'allow' ? 'status-pill--instock' : 'status-pill--out'}" data-js="cf-prev-vis">${initialVis === 'allow' ? 'Allow' : 'Disallow'}</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:var(--space-2);padding-block-start:var(--space-2);">
+            <button type="submit" class="btn btn--primary btn--full">${isEdit ? 'Save changes' : 'Create category'}</button>
+            <a class="btn btn--secondary btn--full" href="categories.html">Cancel</a>
+            ${
+              isEdit && existing
+                ? `<button type="button" class="btn btn--secondary btn--full gallery-bulk-delete" data-js="cf-delete-btn">${iconSvg('trash', 'icon--sm')}<span>Delete category</span></button>`
+                : ''
+            }
+          </div>
+        </div>
+      </aside>
+    </form>
+  `;
+
+  const form = qs('[data-js="category-page-form"]', root);
+  if (!form) return;
+
+  const nameInput = qs('#cf-name', form);
+  const slugInput = qs('#cf-slug', form);
+  const parentSelect = qs('#cf-parent', form);
+  const descInput = qs('#cf-desc', form);
+  const imgInput = qs('[data-js="cf-img-input"]', form);
+  const bannerInput = qs('[data-js="cf-banner-input"]', form);
+  const metaTitleInput = qs('#cf-meta-title', form);
+  const metaDescInput = qs('#cf-meta-desc', form);
+  let slugEditedManually = isEdit;
+
+  const updateStage = (target, val) => {
+    const src = resolveCategoryImgSrc(val);
+    const stage = qs(target === 'banner' ? '[data-js="cf-banner-stage"]' : '[data-js="cf-img-stage"]', form);
+    const clearBtn = qs(`[data-js="cf-clear-img"][data-target="${target}"]`, form);
+    if (clearBtn) clearBtn.hidden = !String(val || '').trim();
+    if (stage) {
+      stage.innerHTML = src
+        ? `<img src="${escapeHtml(src)}" alt="" onerror="this.parentElement.innerHTML='<span style=font-size:var(--text-xs);>Image not found</span>'">`
+        : `${iconSvg('image', 'icon--lg')}<span style="font-size:var(--text-xs);">${target === 'banner' ? 'Wide header banner (16:9 recommended)' : 'No thumbnail selected'}</span>`;
+    }
+    if (target === 'image') {
+      const prevImg = qs('[data-js="cf-prev-img"]', form);
+      if (prevImg) {
+        prevImg.innerHTML = src ? `<img src="${escapeHtml(src)}" alt="">` : `${iconSvg('image', 'icon--lg')}`;
+      }
+    }
+  };
+
+  const syncLivePreview = () => {
+    const name = nameInput?.value.trim() || '';
+    const slug = slugInput?.value.trim() || 'your-category';
+    const desc = descInput?.value.trim() || '';
+    const metaTitle = metaTitleInput?.value.trim() || '';
+    const metaDesc = metaDescInput?.value.trim() || '';
+    const parentVal = parentSelect?.value || '';
+    const parentText = parentVal ? (allCats.find((c) => c.id === parentVal)?.name || parentVal) : '';
+    const vis = form.querySelector('input[name="seoVisibility"]:checked')?.value || 'allow';
+
+    qsa('.seo-vis-card', form).forEach((card) => {
+      const inp = card.querySelector('input');
+      card.classList.toggle('is-selected', Boolean(inp?.checked));
+    });
+
+    const tCount = qs('[data-js="cf-meta-title-count"]', form);
+    if (tCount) {
+      tCount.textContent = `${metaTitle.length} / 60`;
+      tCount.classList.toggle('is-over', metaTitle.length > 60);
+    }
+    const dCount = qs('[data-js="cf-meta-desc-count"]', form);
+    if (dCount) {
+      dCount.textContent = `${metaDesc.length} / 160`;
+      dCount.classList.toggle('is-over', metaDesc.length > 160);
+    }
+
+    const seoUrl = qs('[data-js="cf-seo-url"]', form);
+    const seoTitle = qs('[data-js="cf-seo-title"]', form);
+    const seoDesc = qs('[data-js="cf-seo-desc"]', form);
+    const seoBadge = qs('[data-js="cf-seo-badge"]', form);
+    if (seoUrl) seoUrl.textContent = `wovenly.example/shop.html?category=${slug}`;
+    if (seoTitle) seoTitle.textContent = metaTitle || (name ? `${name} – Wovenly` : 'Category name – Wovenly');
+    if (seoDesc) seoDesc.textContent = metaDesc || desc || 'Meta description will appear here for shoppers searching on Google.';
+    if (seoBadge) {
+      seoBadge.textContent = vis === 'allow' ? 'Index allowed' : 'Noindex';
+      seoBadge.className = `status-pill ${vis === 'allow' ? 'status-pill--instock' : 'status-pill--out'}`;
+    }
+
+    const prevName = qs('[data-js="cf-prev-name"]', form);
+    const prevParent = qs('[data-js="cf-prev-parent"]', form);
+    const prevDesc = qs('[data-js="cf-prev-desc"]', form);
+    const prevVis = qs('[data-js="cf-prev-vis"]', form);
+    if (prevName) prevName.textContent = name || 'Category name';
+    if (prevParent) prevParent.textContent = parentText ? `Inside ${parentText}` : 'Top-level category';
+    if (prevDesc) prevDesc.textContent = desc || 'Add a description to preview how this category reads on the storefront.';
+    if (prevVis) {
+      prevVis.textContent = vis === 'allow' ? 'Allow' : 'Disallow';
+      prevVis.className = `status-pill ${vis === 'allow' ? 'status-pill--instock' : 'status-pill--out'}`;
+    }
+  };
+
+  if (!isEdit) {
+    nameInput?.addEventListener('input', () => {
+      if (!slugEditedManually && slugInput) slugInput.value = slugify(nameInput.value);
+      syncLivePreview();
+    });
+    slugInput?.addEventListener('input', () => {
+      slugEditedManually = Boolean(slugInput.value.trim());
+      syncLivePreview();
+    });
+  } else {
+    nameInput?.addEventListener('input', syncLivePreview);
+  }
+
+  [parentSelect, descInput, metaTitleInput, metaDescInput].forEach((el) => {
+    el?.addEventListener('input', syncLivePreview);
+    el?.addEventListener('change', syncLivePreview);
+  });
+  form.addEventListener('change', (e) => {
+    if (e.target.name === 'seoVisibility') syncLivePreview();
+  });
+
+  imgInput?.addEventListener('input', () => updateStage('image', imgInput.value));
+  bannerInput?.addEventListener('input', () => updateStage('banner', bannerInput.value));
+
+  form.addEventListener('click', (e) => {
+    const clearBtn = e.target.closest('[data-js="cf-clear-img"]');
+    if (clearBtn) {
+      const target = clearBtn.dataset.target;
+      const inp = target === 'banner' ? bannerInput : imgInput;
+      if (inp) inp.value = '';
+      updateStage(target, '');
+      return;
+    }
+
+    const pickBtn = e.target.closest('[data-js="cf-pick-img"]');
+    if (pickBtn) {
+      const target = pickBtn.dataset.target;
+      const photos = getAllMediaItems().filter((m) => m.type === 'photo');
+      openCatalogModal({
+        title: target === 'banner' ? 'Choose banner image' : 'Choose category thumbnail',
+        subtitle: 'Select any photo from your Gallery.',
+        bodyHtml: photos.length
+          ? `<div class="cat-gallery-picker">
+              ${photos
+                .map(
+                  (m) => `
+                  <button type="button" class="cat-gallery-picker__item" data-js="cf-select-media" data-src="${escapeHtml(m.src)}" title="${escapeHtml(m.title)}">
+                    <img src="${escapeHtml(assetUrl(m.thumb || m.src))}" alt="${escapeHtml(m.title)}" loading="lazy">
+                  </button>`
+                )
+                .join('')}
+            </div>`
+          : `<p class="text-muted">No photos available in your Gallery yet.</p>`,
+        onMount: (body) => {
+          body.addEventListener('click', (ev) => {
+            const tile = ev.target.closest('[data-js="cf-select-media"]');
+            if (!tile) return;
+            const val = tile.dataset.src || '';
+            const inp = target === 'banner' ? bannerInput : imgInput;
+            if (inp) inp.value = val;
+            updateStage(target, val);
+            closeCatalogModal();
+          });
+        },
+      });
+      return;
+    }
+
+    if (e.target.closest('[data-js="cf-delete-btn"]') && isEdit && existing) {
+      openConfirmModal({
+        title: 'Delete category?',
+        message: `Remove "${existing.name}" from categories? Products using it remain in your catalog.`,
+        confirmLabel: 'Delete',
+        danger: true,
+        onConfirm: () => {
+          saveCategoriesList(getCategoriesList().filter((c) => c.id !== existing.id));
+          showToast(`Deleted category "${existing.name}".`);
+          setTimeout(() => { window.location.href = 'categories.html'; }, 240);
+        },
+      });
+    }
+  });
+
+  form.addEventListener('change', (e) => {
+    const fileInp = e.target.closest('[data-js="cf-upload-img"]');
+    if (!fileInp) return;
+    const file = fileInp.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) return showToast('Please select an image file.');
+    if (file.size > 1.5 * 1024 * 1024) return showToast('Choose an image under 1.5 MB for local storage persistence.');
+    const target = fileInp.dataset.target;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || '');
+      const inp = target === 'banner' ? bannerInput : imgInput;
+      if (inp) inp.value = dataUrl;
+      updateStage(target, dataUrl);
+      showToast('Image loaded and previewed.');
+    };
+    reader.readAsDataURL(file);
+  });
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const fd = new FormData(form);
+    const name = String(fd.get('name') || '').trim();
+    const rawSlug = String(fd.get('id') || '').trim();
+    const id = isEdit && existing ? existing.id : (slugify(rawSlug || name) || `cat-${Date.now()}`);
+    if (!name) {
+      showToast('Enter a category name.');
+      nameInput?.focus();
+      return;
+    }
+    const next = getCategoriesList();
+    if (!isEdit && next.some((c) => c.id === id)) {
+      showToast(`Category slug "${id}" already exists. Choose a unique slug.`);
+      slugInput?.focus();
+      return;
+    }
+    const record = {
+      id,
+      name,
+      parentId: String(fd.get('parentId') || '').trim(),
+      description: String(fd.get('description') || '').trim(),
+      image: String(fd.get('image') || '').trim(),
+      banner: String(fd.get('banner') || '').trim(),
+      alt: String(fd.get('alt') || '').trim() || name,
+      seo: {
+        metaTitle: String(fd.get('metaTitle') || '').trim(),
+        metaDescription: String(fd.get('metaDescription') || '').trim(),
+        visibility: String(fd.get('seoVisibility') || 'allow') === 'disallow' ? 'disallow' : 'allow',
+      },
+    };
+    if (isEdit && existing) {
+      const idx = next.findIndex((c) => c.id === existing.id);
+      if (idx !== -1) next[idx] = record;
+    } else {
+      next.push(record);
+    }
+    saveCategoriesList(next);
+    showToast(isEdit ? `Saved category "${name}".` : `Created category "${name}".`);
+    setTimeout(() => { window.location.href = 'categories.html'; }, 260);
+  });
+
+  syncLivePreview();
+}
+
+function resolveBrandThumbSrc(val) {
+  const s = String(val || '').trim();
+  if (!s) return '';
+  if (/^(https?:|data:|blob:|\.\.\/|assets\/)/i.test(s)) return assetUrl(s);
+  return assetUrl(`assets/img/products/${s}-480.webp`);
+}
+
+function renderBrandsView(root) {
+  const products = getProductsList();
+  const allBrands = getBrandsList();
+  const term = state.search.trim().toLowerCase();
+  const filtered = allBrands.filter(
+    (b) =>
+      !term ||
+      b.name.toLowerCase().includes(term) ||
+      b.id.toLowerCase().includes(term) ||
+      (b.country || b.origin || '').toLowerCase().includes(term) ||
+      (b.website || '').toLowerCase().includes(term) ||
+      (b.description || '').toLowerCase().includes(term)
+  );
+  const list = buildCategoryTreeRows(filtered);
+  const pg = paginateTable(list, 'brand', 'brand', 'brands', 'Brands pagination');
+  const pageList = pg.slice;
+  const validIds = new Set(allBrands.map((b) => b.id));
+  state.brandSelected.forEach((id) => {
+    if (!validIds.has(id)) state.brandSelected.delete(id);
+  });
+  const selectedCount = state.brandSelected.size;
+  const visibleIds = pageList.map((r) => r.cat.id);
+  const allVisibleChecked = visibleIds.length > 0 && visibleIds.every((id) => state.brandSelected.has(id));
+  const someVisibleChecked = visibleIds.some((id) => state.brandSelected.has(id));
+
+  root.innerHTML = `
+    <div class="admin-toolbar">
+      <div class="admin-toolbar__filters">
+        <p class="admin-card__sub">${list.length} ${list.length === 1 ? 'brand' : 'brands'}</p>
+      </div>
+      <div class="admin-toolbar__actions">
+        <a class="btn btn--primary btn--sm" href="add-brand.html">
+          ${iconSvg('plus', 'icon--sm')}<span>Add brand</span>
+        </a>
+      </div>
+    </div>
+
+    ${
+      selectedCount > 0
+        ? `
+      <div class="gallery-bulk-bar" role="region" aria-label="Brand bulk actions">
+        <div class="gallery-bulk-bar__left">
+          <span class="gallery-bulk-bar__count">${selectedCount} selected</span>
+          <button type="button" class="btn btn--secondary btn--sm" data-js="brand-bulk-status" data-active="true">Set Active</button>
+          <button type="button" class="btn btn--secondary btn--sm" data-js="brand-bulk-status" data-active="false">Set Paused</button>
+          <button type="button" class="btn btn--secondary btn--sm" data-js="brand-bulk-clear">Clear</button>
+        </div>
+        <div class="gallery-bulk-bar__right">
+          <button type="button" class="btn btn--secondary btn--sm gallery-bulk-delete" data-js="brand-bulk-delete">
+            ${iconSvg('trash', 'icon--sm')}<span>Delete selected (${selectedCount})</span>
+          </button>
+        </div>
+      </div>
+    `
+        : ''
+    }
+
+    <div class="admin-card" style="padding:0;overflow:hidden;">
+      <div class="table-wrap">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th class="table-check-col">
+                <input type="checkbox" class="table-check" data-js="brand-select-all" aria-label="Select all brands" ${allVisibleChecked ? 'checked' : ''} ${list.length ? '' : 'disabled'}>
+              </th>
+              <th>Brand</th>
+              <th>Origin</th>
+              <th>Website</th>
+              <th>Status</th>
+              <th>Products</th>
+              <th style="text-align:right;">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${
+              pageList.length
+                ? pageList.map(({ cat: b, depth }) => {
+                    const count = products.filter((p) => (p.brand || 'wovenly-studio') === b.id).length;
+                    const thumbSrc = resolveBrandThumbSrc(b.thumbnail);
+                    const country = b.country || b.origin || '—';
+                    const siteLabel = b.website ? b.website.replace(/^https?:\/\//i, '').replace(/\/$/, '') : '';
+                    const isChecked = state.brandSelected.has(b.id);
+                    return `
+                      <tr class="${depth > 0 ? 'cat-row--child' : ''} ${isChecked ? 'cat-row--selected' : ''}">
+                        <td class="table-check-col">
+                          <input type="checkbox" class="table-check" data-js="brand-select-row" value="${escapeHtml(b.id)}" aria-label="Select ${escapeHtml(b.name)}" ${isChecked ? 'checked' : ''}>
+                        </td>
+                        <td>
+                          <div class="cat-cell-wrap" style="--cat-depth:${depth};">
+                            ${depth > 0 ? `<span class="cat-tree-branch" aria-hidden="true"></span>` : ''}
+                            ${thumbSrc ? `<img class="cat-thumb" src="${escapeHtml(assetUrl(thumbSrc))}" alt="${escapeHtml(b.name)}" loading="lazy" onerror="this.style.visibility='hidden'">` : `<span class="cat-thumb" style="display:inline-flex;align-items:center;justify-content:center;font-weight:700;color:var(--color-muted);font-size:var(--text-xs);" aria-hidden="true">${escapeHtml((b.name || 'B').slice(0, 2).toUpperCase())}</span>`}
+                            <div>
+                              <strong>${escapeHtml(b.name)}</strong>
+                              <div class="admin-card__sub">${escapeHtml(b.id)}</div>
+                            </div>
+                          </div>
+                        </td>
+                        <td>${escapeHtml(country)}</td>
+                        <td>${
+                          siteLabel
+                            ? `<a href="${escapeHtml(b.website)}" target="_blank" rel="noopener" style="color:var(--color-fern);font-size:var(--text-xs);text-decoration:underline;text-underline-offset:2px;">${escapeHtml(siteLabel)}</a>`
+                            : `<span class="text-muted">—</span>`
+                        }</td>
+                        <td><span class="status-pill ${b.active !== false ? 'status-pill--instock' : 'status-pill--out'}">${b.active !== false ? 'Active' : 'Paused'}</span></td>
+                        <td><span class="status-pill status-pill--active">${count}</span></td>
+                        <td style="text-align:right;">
+                          <div style="display:inline-flex;gap:var(--space-1);">
+                            <a class="icon-action" href="edit-brand.html?id=${encodeURIComponent(b.id)}" aria-label="Edit ${escapeHtml(b.name)}">${iconSvg('edit', 'icon--sm')}</a>
+                            <button type="button" class="icon-action icon-action--danger" data-js="delete-brand" data-id="${escapeHtml(b.id)}" aria-label="Delete ${escapeHtml(b.name)}">${iconSvg('trash', 'icon--sm')}</button>
+                          </div>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')
+                : `<tr><td colspan="7" style="text-align:center;padding:var(--space-6);"><span class="text-muted">No brands match your search.</span></td></tr>`
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+    ${pg.barHtml}
+  `;
+
+  const selectAllEl = qs('[data-js="brand-select-all"]', root);
+  if (selectAllEl) selectAllEl.indeterminate = someVisibleChecked && !allVisibleChecked;
+}
+
+function renderBrandFormView(root, { isEdit = false } = {}) {
+  const allBrands = getBrandsList();
+  const editId = isEdit ? new URLSearchParams(window.location.search).get('id') || '' : '';
+  const existing = isEdit ? allBrands.find((b) => b.id === editId) : null;
+
+  if (isEdit && !existing) {
+    root.innerHTML = `
+      <div class="admin-card" style="align-items:center;text-align:center;padding:var(--space-8);gap:var(--space-3);">
+        <h2>Brand not found</h2>
+        <p class="text-muted">The requested brand could not be located.</p>
+        <a class="btn btn--primary btn--sm" href="brands.html">Back to brands</a>
+      </div>
+    `;
+    return;
+  }
+
+  if (isEdit && existing) {
+    const titleEl = qs('[data-js="admin-page-title"]');
+    if (titleEl) titleEl.textContent = `Edit ${existing.name}`;
+  }
+
+  const parentOptions = buildCategoryTreeRows(allBrands, { excludeId: existing?.id || '' });
+  const initialThumb = existing?.thumbnail || '';
+  const initialCountry = existing?.country || existing?.origin || '';
+  const initialSite = existing?.website || '';
+  const isActive = existing?.active !== false;
+
+  root.innerHTML = `
+    <form class="product-form-layout" data-js="brand-page-form" novalidate>
+      <div style="display:flex;flex-direction:column;gap:var(--space-5);min-width:0;">
+        <!-- 1. Brand details -->
+        <section class="admin-card">
+          <div class="admin-card__head">
+            <div>
+              <h2>1. Brand details</h2>
+              <p class="admin-card__sub">Name, URL slug, parent brand hierarchy, and brand story.</p>
+            </div>
+          </div>
+
+          <div class="editor-grid-2">
+            <div class="field">
+              <label class="field__label" for="bf-name">Brand name</label>
+              <input id="bf-name" class="field__input" type="text" name="name" value="${escapeHtml(existing?.name || '')}" placeholder="e.g. Normandy Loom" required>
+            </div>
+            <div class="field">
+              <label class="field__label" for="bf-slug">Slug</label>
+              ${
+                isEdit
+                  ? `<div class="locked-field">
+                      <input id="bf-slug" class="field__input locked-field__input" type="text" name="id" value="${escapeHtml(existing?.id || '')}" readonly>
+                      <span class="locked-field__icon" aria-hidden="true">${iconSvg('lock', 'icon--sm')}</span>
+                    </div>`
+                  : `<input id="bf-slug" class="field__input" type="text" name="id" value="" placeholder="auto-generated-slug">`
+              }
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field__label" for="bf-parent">Parent brand</label>
+            <select id="bf-parent" class="field__input field__select" name="parentId">
+              <option value="" ${!existing?.parentId ? 'selected' : ''}>None (Top-level brand)</option>
+              ${parentOptions
+                .map(
+                  ({ cat: p, depth }) => `<option value="${escapeHtml(p.id)}" ${existing?.parentId === p.id ? 'selected' : ''}>${depth > 0 ? `${'— '.repeat(depth)}` : ''}${escapeHtml(p.name)}</option>`
+                )
+                .join('')}
+            </select>
+          </div>
+
+          <div class="field">
+            <label class="field__label" for="bf-desc">Description</label>
+            <textarea id="bf-desc" class="field__input field__input--textarea" style="min-height:110px;" name="description" placeholder="Describe the brand, mill heritage, or signature materials...">${escapeHtml(existing?.description || '')}</textarea>
+          </div>
+        </section>
+
+        <!-- 2. Brand Website & Country -->
+        <section class="admin-card">
+          <div class="admin-card__head">
+            <div>
+              <h2>2. Website &amp; origin</h2>
+              <p class="admin-card__sub">Official brand URL, country of origin, and catalog status.</p>
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field__label" for="bf-website">Brand website</label>
+            <input id="bf-website" class="field__input" type="url" name="website" value="${escapeHtml(initialSite)}" placeholder="https://example.com">
+          </div>
+
+          <div class="editor-grid-2">
+            <div class="field">
+              <label class="field__label" for="bf-country">Origin</label>
+              <input id="bf-country" class="field__input" type="text" name="country" list="bf-country-list" value="${escapeHtml(initialCountry)}" placeholder="Select or type origin">
+              <datalist id="bf-country-list">
+                ${BRAND_COUNTRIES.map((cn) => `<option value="${escapeHtml(cn)}"></option>`).join('')}
+              </datalist>
+            </div>
+            <div class="field">
+              <label class="field__label" for="bf-status">Status</label>
+              <select id="bf-status" class="field__input field__select" name="status">
+                <option value="active" ${isActive ? 'selected' : ''}>Active</option>
+                <option value="paused" ${!isActive ? 'selected' : ''}>Paused</option>
+              </select>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. Brand Thumbnail -->
+        <section class="admin-card">
+          <div class="admin-card__head">
+            <div>
+              <h2>3. Thumbnail</h2>
+              <p class="admin-card__sub">Upload a square logo or pick an image from your Gallery.</p>
+            </div>
+          </div>
+
+          <div class="cat-media-slot" style="max-width:340px;">
+            <div class="cat-media-slot__stage" data-js="bf-thumb-stage">
+              ${
+                initialThumb
+                  ? `<img src="${escapeHtml(resolveBrandThumbSrc(initialThumb))}" alt="${escapeHtml(existing?.name || 'Brand thumbnail')}">`
+                  : `${iconSvg('image', 'icon--lg')}<span style="font-size:var(--text-xs);">No thumbnail selected</span>`
+              }
+            </div>
+            <input class="field__input" type="text" name="thumbnail" data-js="bf-thumb-input" value="${escapeHtml(initialThumb)}" placeholder="assets/img/... or https://...">
+            <div class="cat-media-slot__actions">
+              <button type="button" class="btn btn--secondary btn--sm" data-js="bf-pick-thumb">Choose from gallery</button>
+              <label class="btn btn--secondary btn--sm" style="cursor:pointer;">
+                Upload
+                <input type="file" accept="image/*" class="visually-hidden" data-js="bf-upload-thumb">
+              </label>
+              <button type="button" class="btn btn--ghost btn--sm" data-js="bf-clear-thumb" ${initialThumb ? '' : 'hidden'}>Remove</button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Sticky Right Preview & Actions -->
+      <aside class="product-form-side">
+        <div class="admin-card">
+          <div class="admin-card__head">
+            <h3>Brand preview</h3>
+          </div>
+          <div class="cat-preview-card__img" style="aspect-ratio:1/1;" data-js="bf-prev-img">
+            ${
+              initialThumb
+                ? `<img src="${escapeHtml(resolveBrandThumbSrc(initialThumb))}" alt="">`
+                : `<span style="font-size:var(--text-2xl);font-weight:700;color:var(--color-muted);">${escapeHtml((existing?.name || 'BR').slice(0, 2).toUpperCase())}</span>`
+            }
+          </div>
+          <div style="display:flex;flex-direction:column;gap:var(--space-1);">
+            <strong style="font-size:var(--text-lg);" data-js="bf-prev-name">${escapeHtml(existing?.name || 'Brand name')}</strong>
+            <span class="admin-card__sub" data-js="bf-prev-meta">${escapeHtml([initialCountry, existing?.parentId ? `Sub-brand of ${allBrands.find((b) => b.id === existing.parentId)?.name || existing.parentId}` : 'Top-level brand'].filter(Boolean).join(' · '))}</span>
+            <p class="admin-card__sub" style="margin-block-start:var(--space-1);" data-js="bf-prev-desc">${escapeHtml(existing?.description || 'Add a description to preview how this brand appears.')}</p>
+            <span class="admin-card__sub" style="color:var(--color-fern);" data-js="bf-prev-site">${escapeHtml(initialSite || '')}</span>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;padding-block-start:var(--space-2);border-block-start:1px solid var(--color-stone);">
+            <span class="admin-card__sub">Status</span>
+            <span class="status-pill ${isActive ? 'status-pill--instock' : 'status-pill--out'}" data-js="bf-prev-status">${isActive ? 'Active' : 'Paused'}</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:var(--space-2);padding-block-start:var(--space-2);">
+            <button type="submit" class="btn btn--primary btn--full">${isEdit ? 'Save changes' : 'Create brand'}</button>
+            <a class="btn btn--secondary btn--full" href="brands.html">Cancel</a>
+            ${
+              isEdit && existing
+                ? `<button type="button" class="btn btn--secondary btn--full gallery-bulk-delete" data-js="bf-delete-btn">${iconSvg('trash', 'icon--sm')}<span>Delete brand</span></button>`
+                : ''
+            }
+          </div>
+        </div>
+      </aside>
+    </form>
+  `;
+
+  const form = qs('[data-js="brand-page-form"]', root);
+  if (!form) return;
+
+  const nameInput = qs('#bf-name', form);
+  const slugInput = qs('#bf-slug', form);
+  const parentSelect = qs('#bf-parent', form);
+  const descInput = qs('#bf-desc', form);
+  const siteInput = qs('#bf-website', form);
+  const countryInput = qs('#bf-country', form);
+  const statusSelect = qs('#bf-status', form);
+  const thumbInput = qs('[data-js="bf-thumb-input"]', form);
+  let slugEditedManually = isEdit;
+
+  const updateThumbStage = (val) => {
+    const src = resolveBrandThumbSrc(val);
+    const stage = qs('[data-js="bf-thumb-stage"]', form);
+    const clearBtn = qs('[data-js="bf-clear-thumb"]', form);
+    const prevImg = qs('[data-js="bf-prev-img"]', form);
+    if (clearBtn) clearBtn.hidden = !String(val || '').trim();
+    if (stage) {
+      stage.innerHTML = src
+        ? `<img src="${escapeHtml(src)}" alt="">`
+        : `${iconSvg('image', 'icon--lg')}<span style="font-size:var(--text-xs);">No thumbnail selected</span>`;
+    }
+    if (prevImg) {
+      const initials = (nameInput?.value.trim() || 'BR').slice(0, 2).toUpperCase();
+      prevImg.innerHTML = src
+        ? `<img src="${escapeHtml(src)}" alt="">`
+        : `<span style="font-size:var(--text-2xl);font-weight:700;color:var(--color-muted);">${escapeHtml(initials)}</span>`;
+    }
+  };
+
+  const syncPreview = () => {
+    const name = nameInput?.value.trim() || '';
+    const country = countryInput?.value.trim() || '';
+    const parentVal = parentSelect?.value || '';
+    const parentName = parentVal ? (allBrands.find((b) => b.id === parentVal)?.name || parentVal) : '';
+    const desc = descInput?.value.trim() || '';
+    const site = siteInput?.value.trim() || '';
+    const active = (statusSelect?.value || 'active') === 'active';
+
+    qs('[data-js="bf-prev-name"]', form).textContent = name || 'Brand name';
+    qs('[data-js="bf-prev-meta"]', form).textContent = [country, parentName ? `Sub-brand of ${parentName}` : 'Top-level brand'].filter(Boolean).join(' · ');
+    qs('[data-js="bf-prev-desc"]', form).textContent = desc || 'Add a description to preview how this brand appears.';
+    qs('[data-js="bf-prev-site"]', form).textContent = site;
+    const statusEl = qs('[data-js="bf-prev-status"]', form);
+    if (statusEl) {
+      statusEl.textContent = active ? 'Active' : 'Paused';
+      statusEl.className = `status-pill ${active ? 'status-pill--instock' : 'status-pill--out'}`;
+    }
+    if (!thumbInput?.value.trim()) updateThumbStage('');
+  };
+
+  if (!isEdit) {
+    nameInput?.addEventListener('input', () => {
+      if (!slugEditedManually && slugInput) slugInput.value = slugify(nameInput.value);
+      syncPreview();
+    });
+    slugInput?.addEventListener('input', () => {
+      slugEditedManually = Boolean(slugInput.value.trim());
+    });
+  } else {
+    nameInput?.addEventListener('input', syncPreview);
+  }
+
+  [parentSelect, descInput, siteInput, countryInput, statusSelect].forEach((el) => {
+    el?.addEventListener('input', syncPreview);
+    el?.addEventListener('change', syncPreview);
+  });
+  thumbInput?.addEventListener('input', () => updateThumbStage(thumbInput.value));
+
+  form.addEventListener('click', (e) => {
+    if (e.target.closest('[data-js="bf-clear-thumb"]')) {
+      if (thumbInput) thumbInput.value = '';
+      updateThumbStage('');
+      return;
+    }
+
+    if (e.target.closest('[data-js="bf-pick-thumb"]')) {
+      const photos = getAllMediaItems().filter((m) => m.type === 'photo');
+      openCatalogModal({
+        title: 'Choose brand thumbnail',
+        subtitle: 'Select any photo from your Gallery.',
+        bodyHtml: photos.length
+          ? `<div class="cat-gallery-picker">
+              ${photos
+                .map(
+                  (m) => `
+                  <button type="button" class="cat-gallery-picker__item" data-js="bf-select-media" data-src="${escapeHtml(m.src)}" title="${escapeHtml(m.title)}">
+                    <img src="${escapeHtml(assetUrl(m.thumb || m.src))}" alt="${escapeHtml(m.title)}" loading="lazy">
+                  </button>`
+                )
+                .join('')}
+            </div>`
+          : `<p class="text-muted">No photos available in your Gallery yet.</p>`,
+        onMount: (body) => {
+          body.addEventListener('click', (ev) => {
+            const tile = ev.target.closest('[data-js="bf-select-media"]');
+            if (!tile) return;
+            const val = tile.dataset.src || '';
+            if (thumbInput) thumbInput.value = val;
+            updateThumbStage(val);
+            closeCatalogModal();
+          });
+        },
+      });
+      return;
+    }
+
+    if (e.target.closest('[data-js="bf-delete-btn"]') && isEdit && existing) {
+      openConfirmModal({
+        title: 'Delete brand?',
+        message: `Remove "${existing.name}" from brands?`,
+        confirmLabel: 'Delete',
+        danger: true,
+        onConfirm: () => {
+          const next = getBrandsList()
+            .filter((b) => b.id !== existing.id)
+            .map((b) => (b.parentId === existing.id ? { ...b, parentId: '' } : b));
+          saveBrandsList(next);
+          showToast(`Deleted brand "${existing.name}".`);
+          setTimeout(() => { window.location.href = 'brands.html'; }, 240);
+        },
+      });
+    }
+  });
+
+  form.addEventListener('change', (e) => {
+    const fileInp = e.target.closest('[data-js="bf-upload-thumb"]');
+    if (!fileInp) return;
+    const file = fileInp.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) return showToast('Please select an image file.');
+    if (file.size > 1.5 * 1024 * 1024) return showToast('Choose an image under 1.5 MB for local storage persistence.');
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || '');
+      if (thumbInput) thumbInput.value = dataUrl;
+      updateThumbStage(dataUrl);
+      showToast('Thumbnail loaded and previewed.');
+    };
+    reader.readAsDataURL(file);
+  });
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const fd = new FormData(form);
+    const name = String(fd.get('name') || '').trim();
+    const rawSlug = String(fd.get('id') || '').trim();
+    const id = isEdit && existing ? existing.id : (slugify(rawSlug || name) || `brand-${Date.now()}`);
+    if (!name) {
+      showToast('Enter a brand name.');
+      nameInput?.focus();
+      return;
+    }
+    const next = getBrandsList();
+    if (!isEdit && next.some((b) => b.id === id)) {
+      showToast(`Brand slug "${id}" already exists.`);
+      slugInput?.focus();
+      return;
+    }
+    const country = String(fd.get('country') || '').trim();
+    const record = {
+      id,
+      name,
+      parentId: String(fd.get('parentId') || '').trim(),
+      description: String(fd.get('description') || '').trim(),
+      website: String(fd.get('website') || '').trim(),
+      country,
+      origin: country,
+      thumbnail: String(fd.get('thumbnail') || '').trim(),
+      active: String(fd.get('status') || 'active') === 'active',
+    };
+    if (isEdit && existing) {
+      const idx = next.findIndex((b) => b.id === existing.id);
+      if (idx !== -1) next[idx] = record;
+    } else {
+      next.push(record);
+    }
+    saveBrandsList(next);
+    showToast(isEdit ? `Saved brand "${name}".` : `Created brand "${name}".`);
+    setTimeout(() => { window.location.href = 'brands.html'; }, 260);
+  });
+}
+
+function renderTagsView(root) {
+  const products = getProductsList();
+  const allTags = getTagsList();
+  const term = state.search.trim().toLowerCase();
+  const list = allTags.filter(
+    (t) =>
+      !term ||
+      t.name.toLowerCase().includes(term) ||
+      t.id.toLowerCase().includes(term) ||
+      (t.description || '').toLowerCase().includes(term)
+  );
+  const pg = paginateTable(list, 'tag', 'tag', 'tags', 'Tags pagination');
+  const pageList = pg.slice;
+  const validIds = new Set(allTags.map((t) => t.id));
+  state.tagSelected.forEach((id) => {
+    if (!validIds.has(id)) state.tagSelected.delete(id);
+  });
+  const selectedCount = state.tagSelected.size;
+  const visibleIds = pageList.map((t) => t.id);
+  const allVisibleChecked = visibleIds.length > 0 && visibleIds.every((id) => state.tagSelected.has(id));
+  const someVisibleChecked = visibleIds.some((id) => state.tagSelected.has(id));
+
+  root.innerHTML = `
+    <div class="admin-toolbar">
+      <div class="admin-toolbar__filters">
+        <p class="admin-card__sub">${list.length} ${list.length === 1 ? 'tag' : 'tags'}</p>
+      </div>
+      <div class="admin-toolbar__actions">
+        <a class="btn btn--primary btn--sm" href="add-tag.html">
+          ${iconSvg('plus', 'icon--sm')}<span>Add tag</span>
+        </a>
+      </div>
+    </div>
+
+    ${
+      selectedCount > 0
+        ? `
+      <div class="gallery-bulk-bar" role="region" aria-label="Tag bulk actions">
+        <div class="gallery-bulk-bar__left">
+          <span class="gallery-bulk-bar__count">${selectedCount} selected</span>
+          <button type="button" class="btn btn--secondary btn--sm" data-js="tag-bulk-vis" data-vis="allow">Allow search</button>
+          <button type="button" class="btn btn--secondary btn--sm" data-js="tag-bulk-vis" data-vis="disallow">Disallow search</button>
+          <button type="button" class="btn btn--secondary btn--sm" data-js="tag-bulk-clear">Clear</button>
+        </div>
+        <div class="gallery-bulk-bar__right">
+          <button type="button" class="btn btn--secondary btn--sm gallery-bulk-delete" data-js="tag-bulk-delete">
+            ${iconSvg('trash', 'icon--sm')}<span>Delete selected (${selectedCount})</span>
+          </button>
+        </div>
+      </div>
+    `
+        : ''
+    }
+
+    <div class="admin-card" style="padding:0;overflow:hidden;">
+      <div class="table-wrap">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th class="table-check-col">
+                <input type="checkbox" class="table-check" data-js="tag-select-all" aria-label="Select all tags" ${allVisibleChecked ? 'checked' : ''} ${list.length ? '' : 'disabled'}>
+              </th>
+              <th>Tag</th>
+              <th>Description</th>
+              <th>Search</th>
+              <th>Products</th>
+              <th style="text-align:right;">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${
+              pageList.length
+                ? pageList.map((t) => {
+                    const count = products.filter((p) => (p.tags || []).includes(t.id)).length;
+                    const allowSearch = (t.seo?.visibility || 'allow') !== 'disallow';
+                    const isChecked = state.tagSelected.has(t.id);
+                    return `
+                      <tr class="${isChecked ? 'cat-row--selected' : ''}">
+                        <td class="table-check-col">
+                          <input type="checkbox" class="table-check" data-js="tag-select-row" value="${escapeHtml(t.id)}" aria-label="Select ${escapeHtml(t.name)}" ${isChecked ? 'checked' : ''}>
+                        </td>
+                        <td>
+                          <span class="status-pill status-pill--active">${escapeHtml(t.name)}</span>
+                          <div class="admin-card__sub" style="margin-block-start:2px;">${escapeHtml(t.id)}</div>
+                        </td>
+                        <td style="max-width:280px;"><span class="text-muted">${escapeHtml(t.description || '—')}</span></td>
+                        <td><span class="status-pill ${allowSearch ? 'status-pill--instock' : 'status-pill--out'}">${allowSearch ? 'Allow' : 'Disallow'}</span></td>
+                        <td>${count}</td>
+                        <td style="text-align:right;">
+                          <div style="display:inline-flex;gap:var(--space-1);">
+                            <a class="icon-action" href="edit-tag.html?id=${encodeURIComponent(t.id)}" aria-label="Edit ${escapeHtml(t.name)}">${iconSvg('edit', 'icon--sm')}</a>
+                            <button type="button" class="icon-action icon-action--danger" data-js="delete-tag" data-id="${escapeHtml(t.id)}" aria-label="Delete ${escapeHtml(t.name)}">${iconSvg('trash', 'icon--sm')}</button>
+                          </div>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')
+                : `<tr><td colspan="6" style="text-align:center;padding:var(--space-6);"><span class="text-muted">No tags match your search.</span></td></tr>`
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+    ${pg.barHtml}
+  `;
+
+  const selectAllEl = qs('[data-js="tag-select-all"]', root);
+  if (selectAllEl) selectAllEl.indeterminate = someVisibleChecked && !allVisibleChecked;
+}
+
+function renderTagFormView(root, { isEdit = false } = {}) {
+  const allTags = getTagsList();
+  const editId = isEdit ? new URLSearchParams(window.location.search).get('id') || '' : '';
+  const existing = isEdit ? allTags.find((t) => t.id === editId) : null;
+
+  if (isEdit && !existing) {
+    root.innerHTML = `
+      <div class="admin-card" style="align-items:center;text-align:center;padding:var(--space-8);gap:var(--space-3);">
+        <h2>Tag not found</h2>
+        <p class="text-muted">The requested tag could not be located.</p>
+        <a class="btn btn--primary btn--sm" href="tags.html">Back to tags</a>
+      </div>
+    `;
+    return;
+  }
+
+  if (isEdit && existing) {
+    const titleEl = qs('[data-js="admin-page-title"]');
+    if (titleEl) titleEl.textContent = `Edit ${existing.name}`;
+  }
+
+  const initialMetaTitle = existing?.seo?.metaTitle || '';
+  const initialMetaDesc = existing?.seo?.metaDescription || '';
+  const initialVis = (existing?.seo?.visibility || 'allow') === 'disallow' ? 'disallow' : 'allow';
+
+  root.innerHTML = `
+    <form class="product-form-layout" data-js="tag-page-form" novalidate>
+      <div style="display:flex;flex-direction:column;gap:var(--space-5);min-width:0;">
+        <!-- 1. Tag details -->
+        <section class="admin-card">
+          <div class="admin-card__head">
+            <div>
+              <h2>1. Tag details</h2>
+              <p class="admin-card__sub">Name, URL slug, and merchandising description.</p>
+            </div>
+          </div>
+
+          <div class="editor-grid-2">
+            <div class="field">
+              <label class="field__label" for="tf-name">Tag name</label>
+              <input id="tf-name" class="field__input" type="text" name="name" value="${escapeHtml(existing?.name || '')}" placeholder="e.g. Limited Edition" required>
+            </div>
+            <div class="field">
+              <label class="field__label" for="tf-slug">Slug</label>
+              ${
+                isEdit
+                  ? `<div class="locked-field">
+                      <input id="tf-slug" class="field__input locked-field__input" type="text" name="id" value="${escapeHtml(existing?.id || '')}" readonly>
+                      <span class="locked-field__icon" aria-hidden="true">${iconSvg('lock', 'icon--sm')}</span>
+                    </div>`
+                  : `<input id="tf-slug" class="field__input" type="text" name="id" value="" placeholder="auto-generated-slug">`
+              }
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field__label" for="tf-desc">Description</label>
+            <textarea id="tf-desc" class="field__input field__input--textarea" style="min-height:110px;" name="description" placeholder="Explain how this tag groups or promotes products...">${escapeHtml(existing?.description || '')}</textarea>
+          </div>
+        </section>
+
+        <!-- 2. SEO Metadata -->
+        <section class="admin-card">
+          <div class="admin-card__head">
+            <div>
+              <h2>2. SEO metadata</h2>
+              <p class="admin-card__sub">Control how this tag archive appears in search results.</p>
+            </div>
+          </div>
+
+          <div class="field">
+            <div class="seo-field-head">
+              <label class="field__label" for="tf-meta-title">Meta title</label>
+              <span class="seo-counter" data-js="tf-meta-title-count">0 / 60</span>
+            </div>
+            <input id="tf-meta-title" class="field__input" type="text" name="metaTitle" value="${escapeHtml(initialMetaTitle)}" placeholder="e.g. Limited Edition Pieces – Wovenly">
+          </div>
+
+          <div class="field">
+            <div class="seo-field-head">
+              <label class="field__label" for="tf-meta-desc">Meta description</label>
+              <span class="seo-counter" data-js="tf-meta-desc-count">0 / 160</span>
+            </div>
+            <textarea id="tf-meta-desc" class="field__input field__input--textarea" style="min-height:88px;" name="metaDescription" placeholder="Short summary shown in Google search results...">${escapeHtml(initialMetaDesc)}</textarea>
+          </div>
+
+          <div class="field">
+            <span class="field__label">Search visibility</span>
+            <div class="seo-visibility-grid">
+              <label class="seo-vis-card ${initialVis === 'allow' ? 'is-selected' : ''}">
+                <input type="radio" name="seoVisibility" value="allow" ${initialVis === 'allow' ? 'checked' : ''}>
+                <span>
+                  <span class="seo-vis-card__title">Allow indexing</span>
+                  <span class="seo-vis-card__sub">Visible to Google &amp; search engines (index, follow)</span>
+                </span>
+              </label>
+              <label class="seo-vis-card ${initialVis === 'disallow' ? 'is-selected' : ''}">
+                <input type="radio" name="seoVisibility" value="disallow" ${initialVis === 'disallow' ? 'checked' : ''}>
+                <span>
+                  <span class="seo-vis-card__title">Disallow indexing</span>
+                  <span class="seo-vis-card__sub">Hide this tag page from search engines (noindex, nofollow)</span>
+                </span>
+              </label>
+            </div>
+          </div>
+
+          <div class="seo-preview">
+            <div class="seo-preview__label">
+              <span>Search engine preview</span>
+              <span class="status-pill ${initialVis === 'allow' ? 'status-pill--instock' : 'status-pill--out'}" data-js="tf-seo-badge">${initialVis === 'allow' ? 'Index allowed' : 'Noindex'}</span>
+            </div>
+            <span class="seo-preview__url" data-js="tf-seo-url">wovenly.example/shop.html?tag=${escapeHtml(existing?.id || 'your-tag')}</span>
+            <span class="seo-preview__title" data-js="tf-seo-title">${escapeHtml(initialMetaTitle || (existing?.name ? `${existing.name} – Wovenly` : 'Tag name – Wovenly'))}</span>
+            <span class="seo-preview__desc" data-js="tf-seo-desc">${escapeHtml(initialMetaDesc || existing?.description || 'Meta description will appear here for shoppers searching on Google.')}</span>
+          </div>
+        </section>
+      </div>
+
+      <!-- Sticky Right Preview & Actions -->
+      <aside class="product-form-side">
+        <div class="admin-card">
+          <div class="admin-card__head">
+            <h3>Tag preview</h3>
+          </div>
+          <div style="display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-2);padding:var(--space-4);border-radius:var(--radius-md);background-color:var(--color-paper);border:1px solid var(--color-stone);">
+            <span class="status-pill status-pill--active" data-js="tf-prev-badge">${escapeHtml(existing?.name || 'Tag name')}</span>
+            <span class="admin-card__sub" data-js="tf-prev-slug">/${escapeHtml(existing?.id || 'tag-slug')}</span>
+            <p class="admin-card__sub" data-js="tf-prev-desc">${escapeHtml(existing?.description || 'Add a description to preview how this tag reads.')}</p>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;padding-block-start:var(--space-2);border-block-start:1px solid var(--color-stone);">
+            <span class="admin-card__sub">Search visibility</span>
+            <span class="status-pill ${initialVis === 'allow' ? 'status-pill--instock' : 'status-pill--out'}" data-js="tf-prev-vis">${initialVis === 'allow' ? 'Allow' : 'Disallow'}</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:var(--space-2);padding-block-start:var(--space-2);">
+            <button type="submit" class="btn btn--primary btn--full">${isEdit ? 'Save changes' : 'Create tag'}</button>
+            <a class="btn btn--secondary btn--full" href="tags.html">Cancel</a>
+            ${
+              isEdit && existing
+                ? `<button type="button" class="btn btn--secondary btn--full gallery-bulk-delete" data-js="tf-delete-btn">${iconSvg('trash', 'icon--sm')}<span>Delete tag</span></button>`
+                : ''
+            }
+          </div>
+        </div>
+      </aside>
+    </form>
+  `;
+
+  const form = qs('[data-js="tag-page-form"]', root);
+  if (!form) return;
+
+  const nameInput = qs('#tf-name', form);
+  const slugInput = qs('#tf-slug', form);
+  const descInput = qs('#tf-desc', form);
+  const metaTitleInput = qs('#tf-meta-title', form);
+  const metaDescInput = qs('#tf-meta-desc', form);
+  let slugEditedManually = isEdit;
+
+  const syncPreview = () => {
+    const name = nameInput?.value.trim() || '';
+    const slug = slugInput?.value.trim() || 'your-tag';
+    const desc = descInput?.value.trim() || '';
+    const metaTitle = metaTitleInput?.value.trim() || '';
+    const metaDesc = metaDescInput?.value.trim() || '';
+    const vis = form.querySelector('input[name="seoVisibility"]:checked')?.value || 'allow';
+
+    qsa('.seo-vis-card', form).forEach((card) => {
+      card.classList.toggle('is-selected', Boolean(card.querySelector('input')?.checked));
+    });
+
+    const tCount = qs('[data-js="tf-meta-title-count"]', form);
+    if (tCount) {
+      tCount.textContent = `${metaTitle.length} / 60`;
+      tCount.classList.toggle('is-over', metaTitle.length > 60);
+    }
+    const dCount = qs('[data-js="tf-meta-desc-count"]', form);
+    if (dCount) {
+      dCount.textContent = `${metaDesc.length} / 160`;
+      dCount.classList.toggle('is-over', metaDesc.length > 160);
+    }
+
+    qs('[data-js="tf-prev-badge"]', form).textContent = name || 'Tag name';
+    qs('[data-js="tf-prev-slug"]', form).textContent = `/${slug}`;
+    qs('[data-js="tf-prev-desc"]', form).textContent = desc || 'Add a description to preview how this tag reads.';
+    const visEl = qs('[data-js="tf-prev-vis"]', form);
+    if (visEl) {
+      visEl.textContent = vis === 'allow' ? 'Allow' : 'Disallow';
+      visEl.className = `status-pill ${vis === 'allow' ? 'status-pill--instock' : 'status-pill--out'}`;
+    }
+    qs('[data-js="tf-seo-url"]', form).textContent = `wovenly.example/shop.html?tag=${slug}`;
+    qs('[data-js="tf-seo-title"]', form).textContent = metaTitle || (name ? `${name} – Wovenly` : 'Tag name – Wovenly');
+    qs('[data-js="tf-seo-desc"]', form).textContent = metaDesc || desc || 'Meta description will appear here for shoppers searching on Google.';
+    const seoBadge = qs('[data-js="tf-seo-badge"]', form);
+    if (seoBadge) {
+      seoBadge.textContent = vis === 'allow' ? 'Index allowed' : 'Noindex';
+      seoBadge.className = `status-pill ${vis === 'allow' ? 'status-pill--instock' : 'status-pill--out'}`;
+    }
+  };
+
+  if (!isEdit) {
+    nameInput?.addEventListener('input', () => {
+      if (!slugEditedManually && slugInput) slugInput.value = slugify(nameInput.value);
+      syncPreview();
+    });
+    slugInput?.addEventListener('input', () => {
+      slugEditedManually = Boolean(slugInput.value.trim());
+      syncPreview();
+    });
+  } else {
+    nameInput?.addEventListener('input', syncPreview);
+  }
+
+  [descInput, metaTitleInput, metaDescInput].forEach((el) => {
+    el?.addEventListener('input', syncPreview);
+    el?.addEventListener('change', syncPreview);
+  });
+  form.addEventListener('change', (e) => {
+    if (e.target.name === 'seoVisibility') syncPreview();
+  });
+
+  form.addEventListener('click', (e) => {
+    if (e.target.closest('[data-js="tf-delete-btn"]') && isEdit && existing) {
+      openConfirmModal({
+        title: 'Delete tag?',
+        message: `Remove tag "${existing.name}"?`,
+        confirmLabel: 'Delete',
+        danger: true,
+        onConfirm: () => {
+          saveTagsList(getTagsList().filter((t) => t.id !== existing.id));
+          showToast(`Deleted tag "${existing.name}".`);
+          setTimeout(() => { window.location.href = 'tags.html'; }, 240);
+        },
+      });
+    }
+  });
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const fd = new FormData(form);
+    const name = String(fd.get('name') || '').trim();
+    const rawSlug = String(fd.get('id') || '').trim();
+    const id = isEdit && existing ? existing.id : (slugify(rawSlug || name) || `tag-${Date.now()}`);
+    if (!name) {
+      showToast('Enter a tag name.');
+      nameInput?.focus();
+      return;
+    }
+    const next = getTagsList();
+    if (!isEdit && next.some((t) => t.id === id)) {
+      showToast(`Tag slug "${id}" already exists.`);
+      slugInput?.focus();
+      return;
+    }
+    const record = {
+      id,
+      name,
+      description: String(fd.get('description') || '').trim(),
+      seo: {
+        metaTitle: String(fd.get('metaTitle') || '').trim(),
+        metaDescription: String(fd.get('metaDescription') || '').trim(),
+        visibility: String(fd.get('seoVisibility') || 'allow') === 'disallow' ? 'disallow' : 'allow',
+      },
+    };
+    if (isEdit && existing) {
+      const idx = next.findIndex((t) => t.id === existing.id);
+      if (idx !== -1) next[idx] = record;
+    } else {
+      next.push(record);
+    }
+    saveTagsList(next);
+    showToast(isEdit ? `Saved tag "${name}".` : `Created tag "${name}".`);
+    setTimeout(() => { window.location.href = 'tags.html'; }, 260);
+  });
+
+  syncPreview();
+}
+
+function renderAttributesView(root) {
+  const term = state.search.trim().toLowerCase();
+  const list = getAttributesList().filter(
+    (a) => !term || a.name.toLowerCase().includes(term) || (a.values || []).some((v) => String(v.label || v).toLowerCase().includes(term))
+  );
+  const pg = paginateTable(list, 'attribute', 'attribute group', 'attribute groups', 'Attributes pagination');
+  const pageList = pg.slice;
+
+  root.innerHTML = `
+    <div class="admin-toolbar">
+      <div class="admin-toolbar__filters">
+        <p class="admin-card__sub">${list.length} ${list.length === 1 ? 'attribute group' : 'attribute groups'}</p>
+      </div>
+      <div class="admin-toolbar__actions">
+        <button type="button" class="btn btn--primary btn--sm" data-js="open-add-attribute">
+          ${iconSvg('plus', 'icon--sm')}<span>Add attribute</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="admin-card" style="padding:0;overflow:hidden;">
+      <div class="table-wrap">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th>Attribute</th>
+              <th>Type</th>
+              <th>Values</th>
+              <th style="text-align:right;">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${
+              pageList.length
+                ? pageList.map((a) => `
+                  <tr>
+                    <td><strong>${escapeHtml(a.name)}</strong><div class="admin-card__sub">${escapeHtml(a.id)}</div></td>
+                    <td><span class="status-pill">${a.type === 'swatch' ? 'Color swatch' : 'Text'}</span></td>
+                    <td>
+                      <div class="attr-values">
+                        ${(a.values || []).map((v, i) => {
+                          const label = typeof v === 'string' ? v : v.label;
+                          const hex = typeof v === 'object' ? v.hex : '';
+                          return `
+                            <span class="attr-chip">
+                              ${a.type === 'swatch' && hex ? `<span class="attr-chip__dot" style="background-color:${escapeHtml(hex)};" aria-hidden="true"></span>` : ''}
+                              <span>${escapeHtml(label)}</span>
+                              <button type="button" class="attr-chip__del" data-js="remove-attr-value" data-attr-id="${escapeHtml(a.id)}" data-idx="${i}" aria-label="Remove ${escapeHtml(label)}">×</button>
+                            </span>
+                          `;
+                        }).join('')}
+                      </div>
+                    </td>
+                    <td style="text-align:right;">
+                      <div style="display:inline-flex;gap:var(--space-1);">
+                        <button type="button" class="icon-action" data-js="edit-attribute" data-id="${escapeHtml(a.id)}" aria-label="Edit ${escapeHtml(a.name)}">${iconSvg('edit', 'icon--sm')}</button>
+                        <button type="button" class="icon-action icon-action--danger" data-js="delete-attribute" data-id="${escapeHtml(a.id)}" aria-label="Delete ${escapeHtml(a.name)}">${iconSvg('trash', 'icon--sm')}</button>
+                      </div>
+                    </td>
+                  </tr>
+                `).join('')
+                : `<tr><td colspan="4" style="text-align:center;padding:var(--space-6);"><span class="text-muted">No attributes match your search.</span></td></tr>`
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+    ${pg.barHtml}
+  `;
+}
+
+function openAttributeModal(existingId = null) {
+  const list = getAttributesList();
+  const existing = existingId ? list.find((a) => a.id === existingId) : null;
+  const valuesStr = existing ? (existing.values || []).map((v) => (typeof v === 'string' ? v : v.label)).join(', ') : '';
+  openCatalogModal({
+    title: existing ? `Edit ${existing.name}` : 'Add attribute',
+    subtitle: 'Define reusable product options like Color, Size, Material, or Fit.',
+    bodyHtml: `
+      <form data-js="attribute-form" style="display:flex;flex-direction:column;gap:var(--space-4);">
+        <div class="editor-grid-2">
+          <div class="field">
+            <label class="field__label" for="at-name">Attribute name</label>
+            <input id="at-name" class="field__input" type="text" name="name" value="${escapeHtml(existing?.name || '')}" placeholder="e.g. Season" required>
+          </div>
+          <div class="field">
+            <label class="field__label" for="at-type">Display type</label>
+            <select id="at-type" class="field__input field__select" name="type">
+              <option value="text" ${existing?.type === 'swatch' ? '' : 'selected'}>Text / label</option>
+              <option value="swatch" ${existing?.type === 'swatch' ? 'selected' : ''}>Color swatch</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label class="field__label" for="at-vals">Values (comma separated)</label>
+          <textarea id="at-vals" class="field__input field__input--textarea" style="min-height:92px;" name="values" placeholder="e.g. Spring, Summer, Autumn, Winter" required>${escapeHtml(valuesStr)}</textarea>
+        </div>
+        <div class="drawer-sticky-actions">
+          <button type="button" class="btn btn--secondary" data-js="close-catalog-modal">Cancel</button>
+          <button type="submit" class="btn btn--primary">${existing ? 'Save changes' : 'Create attribute'}</button>
+        </div>
+      </form>
+    `,
+    onMount: (body) => {
+      qs('[data-js="attribute-form"]', body)?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const name = String(fd.get('name') || '').trim();
+        const type = String(fd.get('type') || 'text');
+        const id = existing ? existing.id : (slugify(name) || `attr-${Date.now()}`);
+        const prevMap = new Map((existing?.values || []).map((v) => [(typeof v === 'string' ? v : v.label).toLowerCase(), v]));
+        const values = String(fd.get('values') || '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .map((label) => prevMap.get(label.toLowerCase()) || { label });
+        if (!name || !values.length) return showToast('Enter a name and at least one value.');
+        const record = { id, name, type, values };
+        const next = getAttributesList();
+        if (existing) {
+          const idx = next.findIndex((a) => a.id === existing.id);
+          if (idx !== -1) next[idx] = record;
+        } else {
+          if (next.some((a) => a.id === id)) return showToast(`Attribute "${name}" already exists.`);
+          next.push(record);
+        }
+        saveAttributesList(next);
+        closeCatalogModal();
+        showToast(existing ? `Updated attribute "${name}".` : `Created attribute "${name}".`);
+        renderActiveTab();
+      });
+    },
+  });
+}
+
+function renderReviewsView(root) {
+  const products = getProductsList();
+  const prodMap = new Map(products.map((p) => [p.id, p]));
+  const all = getReviewsList();
+  const term = state.search.trim().toLowerCase();
+  const matched = all.filter((r) => {
+    if (!term) return true;
+    const pName = prodMap.get(r.productId)?.name || '';
+    return (
+      (r.author || '').toLowerCase().includes(term) ||
+      (r.title || '').toLowerCase().includes(term) ||
+      (r.comment || '').toLowerCase().includes(term) ||
+      pName.toLowerCase().includes(term)
+    );
+  });
+  const list = state.reviewStatusFilter === 'all' ? matched : matched.filter((r) => r.status === state.reviewStatusFilter);
+  const pg = paginateTable(list, 'review', 'review', 'reviews', 'Reviews pagination');
+  const pageList = pg.slice;
+  const tabs = [
+    { key: 'all', label: 'All', count: matched.length },
+    { key: 'approved', label: 'Approved', count: matched.filter((r) => r.status === 'approved').length },
+    { key: 'pending', label: 'Pending', count: matched.filter((r) => r.status === 'pending').length },
+    { key: 'hidden', label: 'Hidden', count: matched.filter((r) => r.status === 'hidden').length },
+  ];
+
+  root.innerHTML = `
+    <div class="admin-toolbar">
+      <div class="admin-toolbar__filters">
+        <div class="segmented" role="group" aria-label="Filter reviews by status">
+          ${tabs.map((t) => `
+            <button type="button" class="segmented__btn ${state.reviewStatusFilter === t.key ? 'is-active' : ''}" data-js="review-filter" data-filter="${t.key}">
+              <span>${escapeHtml(t.label)}</span>
+              <span class="segmented__count">${t.count}</span>
+            </button>
+          `).join('')}
+        </div>
+      </div>
+      <div class="admin-toolbar__actions">
+        <button type="button" class="btn btn--primary btn--sm" data-js="open-add-review">
+          ${iconSvg('plus', 'icon--sm')}<span>Add review</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="admin-card" style="padding:0;overflow:hidden;">
+      <div class="table-wrap">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th>Product</th>
+              <th>Reviewer</th>
+              <th>Rating &amp; Review</th>
+              <th>Status</th>
+              <th>Date</th>
+              <th style="text-align:right;">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${
+              pageList.length
+                ? pageList.map((r) => {
+                    const p = prodMap.get(r.productId);
+                    const thumb = p?.images?.[0] ? assetUrl(`assets/img/products/${p.images[0]}-480.webp`) : '';
+                    const pillCls = r.status === 'approved' ? 'status-pill--instock' : r.status === 'pending' ? 'status-pill--low' : 'status-pill--out';
+                    return `
+                      <tr>
+                        <td>
+                          <div style="display:flex;align-items:center;gap:var(--space-2);min-width:160px;">
+                            ${thumb ? `<img class="cat-thumb" src="${thumb}" alt="${escapeHtml(p?.name || '')}" loading="lazy">` : ''}
+                            <strong>${escapeHtml(p?.name || r.productId)}</strong>
+                          </div>
+                        </td>
+                        <td>${escapeHtml(r.author)}</td>
+                        <td style="max-width:300px;">
+                          <div>${renderStarsHtml(r.rating)} <strong style="font-size:var(--text-xs);">${escapeHtml(r.title || '')}</strong></div>
+                          <div class="admin-card__sub">${escapeHtml(r.comment)}</div>
+                        </td>
+                        <td>
+                          <select class="admin-select" style="height:34px;font-size:var(--text-xs);" data-js="review-status-select" data-id="${escapeHtml(r.id)}" aria-label="Review status">
+                            <option value="approved" ${r.status === 'approved' ? 'selected' : ''}>Approved</option>
+                            <option value="pending" ${r.status === 'pending' ? 'selected' : ''}>Pending</option>
+                            <option value="hidden" ${r.status === 'hidden' ? 'selected' : ''}>Hidden</option>
+                          </select>
+                        </td>
+                        <td class="num-col">${escapeHtml(formatDate(r.createdAt || r.date || ''))}</td>
+                        <td style="text-align:right;">
+                          <button type="button" class="icon-action icon-action--danger" data-js="review-delete" data-id="${escapeHtml(r.id)}" aria-label="Delete review" title="Delete">${iconSvg('trash', 'icon--sm')}</button>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')
+                : `<tr><td colspan="6" style="text-align:center;padding:var(--space-8);color:var(--color-muted);">No reviews match your filter.</td></tr>`
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+    ${pg.barHtml}
+  `;
+
+  qsa('[data-js="review-filter"]', root).forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.reviewStatusFilter = btn.dataset.filter || 'all';
+      state.reviewPage = 1;
+      renderActiveTab();
+    });
+  });
+
+  qsa('[data-js="review-status-select"]', root).forEach((sel) => {
+    sel.addEventListener('change', () => {
+      const id = sel.dataset.id;
+      const next = all.map((r) => (r.id === id ? { ...r, status: sel.value } : r));
+      saveReviewsList(next);
+      showToast(`Review marked ${sel.value}.`);
+      renderActiveTab();
+    });
+  });
+
+  qsa('[data-js="review-delete"]', root).forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = all.find((r) => r.id === btn.dataset.id);
+      if (!target) return;
+      openConfirmModal({
+        title: 'Delete review?',
+        message: `Remove review by "${target.author}"?`,
+        confirmLabel: 'Delete review',
+        danger: true,
+        onConfirm: () => {
+          saveReviewsList(all.filter((r) => r.id !== target.id));
+          showToast('Review deleted.');
+          renderActiveTab();
+        },
+      });
+    });
+  });
+
+  qs('[data-js="open-add-review"]', root)?.addEventListener('click', () => {
+    openCatalogModal({
+      title: 'Add review',
+      subtitle: 'Create a customer review for any catalog product.',
+      bodyHtml: `
+        <form data-js="add-review-form" style="display:flex;flex-direction:column;gap:var(--space-3);">
+          <div class="field">
+            <label class="field__label" for="rev-prod">Product</label>
+            <select id="rev-prod" class="field__input field__select" name="productId">
+              ${products.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="editor-grid-2">
+            <div class="field">
+              <label class="field__label" for="rev-author">Reviewer name</label>
+              <input id="rev-author" class="field__input" type="text" name="author" required placeholder="e.g. Nadia R.">
+            </div>
+            <div class="field">
+              <label class="field__label" for="rev-rating">Rating</label>
+              <select id="rev-rating" class="field__input field__select" name="rating">
+                <option value="5">5 stars</option>
+                <option value="4">4 stars</option>
+                <option value="3">3 stars</option>
+                <option value="2">2 stars</option>
+                <option value="1">1 star</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label class="field__label" for="rev-title">Title</label>
+            <input id="rev-title" class="field__input" type="text" name="title" placeholder="Short summary">
+          </div>
+          <div class="field">
+            <label class="field__label" for="rev-comment">Comment</label>
+            <textarea id="rev-comment" class="field__input field__input--textarea" name="comment" required placeholder="Share feedback..."></textarea>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:var(--space-2);padding-block-start:var(--space-2);border-block-start:1px solid var(--color-stone);">
+            <button type="button" class="btn btn--secondary btn--sm" data-js="close-catalog-modal">Cancel</button>
+            <button type="submit" class="btn btn--primary btn--sm">Save review</button>
+          </div>
+        </form>
+      `,
+      onMount: (body) => {
+        qs('[data-js="add-review-form"]', body)?.addEventListener('submit', (ev) => {
+          ev.preventDefault();
+          const fd = new FormData(ev.target);
+          const listNext = getReviewsList();
+          listNext.unshift({
+            id: `rev-${Date.now()}`,
+            productId: String(fd.get('productId') || ''),
+            author: String(fd.get('author') || '').trim(),
+            rating: Math.max(1, Math.min(5, Number(fd.get('rating') || 5))),
+            title: String(fd.get('title') || '').trim(),
+            comment: String(fd.get('comment') || '').trim(),
+            status: 'approved',
+            createdAt: new Date().toISOString().slice(0, 10),
+          });
+          saveReviewsList(listNext);
+          closeCatalogModal();
+          showToast('Review added.');
+          renderActiveTab();
+        });
+      },
+    });
+  });
+}
+
+/* ---------- Roles management (Users → Roles) ---------- */
+const ALL_ROLE_PERMISSIONS = [
+  'Place orders and track deliveries',
+  'Save shipping addresses and wishlist items',
+  'Submit product reviews and ratings',
+  'Full access to all dashboard sections',
+  'Manage users, roles, and site settings',
+  'Configure payments, shipping, and integrations',
+  'Create, edit, and delete products and orders',
+  'Manage products, categories, brands, and tags',
+  'Process orders, refunds, and user accounts',
+  'Create promotions and view analytics',
+  'Create, edit, and publish catalog content',
+  'Manage gallery photos, videos, and reviews',
+  'Update SEO metadata across categories and tags',
+  'View orders and update fulfillment notes',
+  'View user profiles and order history',
+  'Respond to and moderate product reviews',
+];
+
+function getRolesList() {
+  const stored = readJson(ADMIN_KEYS.ROLES, null);
+  if (Array.isArray(stored) && stored.length) return stored;
+  return USER_ROLES.map((r) => ({
+    id: r.id,
+    label: r.label,
+    pill: r.pill,
+    builtIn: true,
+    permissions: [...(USER_ROLE_PERMS[r.id] || [])],
+  }));
+}
+
+function saveRolesList(list) {
+  writeJson(ADMIN_KEYS.ROLES, list);
+  syncSidebarCounts();
+}
+
+function openRoleModal(existingId = null) {
+  const roles = getRolesList();
+  const existing = existingId ? roles.find((r) => r.id === existingId) : null;
+  const isEdit = Boolean(existing);
+  const selectedPerms = new Set(existing?.permissions || []);
+
+  openCatalogModal({
+    title: isEdit ? `Edit role: ${existing.label}` : 'Add role',
+    subtitle: 'Configure role name, badge style, and assigned permissions.',
+    bodyHtml: `
+      <form data-js="role-modal-form" style="display:flex;flex-direction:column;gap:var(--space-3);">
+        <div class="editor-grid-2">
+          <div class="field">
+            <label class="field__label" for="role-label">Role name</label>
+            <input id="role-label" class="field__input" type="text" name="label" value="${escapeHtml(existing?.label || '')}" placeholder="e.g. Content Lead" required>
+          </div>
+          <div class="field">
+            <label class="field__label" for="role-id">Slug</label>
+            <input id="role-id" class="field__input" type="text" name="id" value="${escapeHtml(existing?.id || '')}" placeholder="auto-generated" ${existing?.builtIn ? 'readonly' : ''}>
+          </div>
+        </div>
+        <div class="field">
+          <label class="field__label" for="role-pill">Badge style</label>
+          <select id="role-pill" class="field__input field__select" name="pill">
+            <option value="shipped" ${(existing?.pill || 'shipped') === 'shipped' ? 'selected' : ''}>Blue (Customer)</option>
+            <option value="active" ${existing?.pill === 'active' ? 'selected' : ''}>Green (Administrator)</option>
+            <option value="instock" ${existing?.pill === 'instock' ? 'selected' : ''}>Teal (Shop Manager)</option>
+            <option value="pending" ${existing?.pill === 'pending' ? 'selected' : ''}>Neutral (Editor)</option>
+            <option value="low" ${existing?.pill === 'low' ? 'selected' : ''}>Amber (Support)</option>
+          </select>
+        </div>
+        <div class="field">
+          <span class="field__label">Permissions</span>
+          <div class="pf-cat-list" style="max-height:220px;border:1px solid var(--color-stone);border-radius:var(--radius-sm);padding:var(--space-2);">
+            ${ALL_ROLE_PERMISSIONS.map(
+              (perm) => `
+                <label class="pf-cat-item">
+                  <input type="checkbox" class="checkbox__input" name="permissions" value="${escapeHtml(perm)}" ${selectedPerms.has(perm) ? 'checked' : ''}>
+                  <span class="pf-cat-item__name" style="white-space:normal;">${escapeHtml(perm)}</span>
+                </label>
+              `
+            ).join('')}
+          </div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:var(--space-2);padding-block-start:var(--space-2);border-block-start:1px solid var(--color-stone);">
+          <button type="button" class="btn btn--secondary btn--sm" data-js="close-catalog-modal">Cancel</button>
+          <button type="submit" class="btn btn--primary btn--sm">${isEdit ? 'Save role' : 'Create role'}</button>
+        </div>
+      </form>
+    `,
+    onMount: (body) => {
+      const form = qs('[data-js="role-modal-form"]', body);
+      const labelInp = qs('#role-label', body);
+      const idInp = qs('#role-id', body);
+      let idManual = isEdit;
+      labelInp?.addEventListener('input', () => {
+        if (!idManual && idInp && !existing?.builtIn) idInp.value = slugify(labelInp.value).replace(/-/g, '_');
+      });
+      idInp?.addEventListener('input', () => {
+        idManual = Boolean(idInp.value.trim());
+      });
+      form?.addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        const fd = new FormData(form);
+        const label = String(fd.get('label') || '').trim();
+        const id = existing?.builtIn ? existing.id : (slugify(String(fd.get('id') || label)).replace(/-/g, '_') || `role_${Date.now()}`);
+        if (!label) {
+          showToast('Enter a role name.');
+          return;
+        }
+        if (!isEdit && roles.some((r) => r.id === id)) {
+          showToast(`Role "${id}" already exists.`);
+          return;
+        }
+        const perms = Array.from(form.querySelectorAll('input[name="permissions"]:checked')).map((el) => el.value);
+        const record = {
+          id,
+          label,
+          pill: String(fd.get('pill') || 'shipped'),
+          builtIn: Boolean(existing?.builtIn),
+          permissions: perms,
+        };
+        const next = [...roles];
+        if (isEdit) {
+          const idx = next.findIndex((r) => r.id === existing.id);
+          if (idx !== -1) next[idx] = record;
+        } else {
+          next.push(record);
+        }
+        saveRolesList(next);
+        closeCatalogModal();
+        showToast(isEdit ? `Saved role "${label}".` : `Created role "${label}".`);
+        renderActiveTab();
+      });
+    },
+  });
+}
+
+function renderRolesView(root) {
+  const roles = getRolesList();
+  const users = getCustomersList();
+  const term = state.search.trim().toLowerCase();
+  const filtered = roles.filter((r) => !term || `${r.label} ${r.id}`.toLowerCase().includes(term));
+
+  root.innerHTML = `
+    <div class="admin-toolbar">
+      <p class="text-muted" style="font-size:var(--text-sm);">Define access roles and permissions assigned to users in <a href="users.html" style="color:var(--color-fern);font-weight:500;">All Users</a>.</p>
+      <div class="admin-toolbar__actions">
+        <button type="button" class="btn btn--primary btn--sm" data-js="open-add-role">
+          ${iconSvg('plus', 'icon--sm')}<span>Add role</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="table-scroll">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>Role</th>
+            <th>Slug</th>
+            <th class="num-col">Permissions</th>
+            <th class="num-col">Users</th>
+            <th>Type</th>
+            <th style="text-align:end;">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${
+            filtered.length
+              ? filtered
+                  .map((r) => {
+                    const userCount = users.filter((u) => (u.role || 'customer') === r.id).length;
+                    return `
+                      <tr>
+                        <td><span class="status-pill status-pill--${escapeHtml(r.pill || 'shipped')}">${escapeHtml(r.label)}</span></td>
+                        <td class="product-cell__meta">${escapeHtml(r.id)}</td>
+                        <td class="num-col">${(r.permissions || []).length}</td>
+                        <td class="num-col">${userCount}</td>
+                        <td><span class="admin-card__sub">${r.builtIn ? 'Built-in' : 'Custom'}</span></td>
+                        <td style="text-align:end;">
+                          <div class="row-actions" style="justify-content:flex-end;">
+                            <button type="button" class="icon-action" data-js="edit-role" data-role-id="${escapeHtml(r.id)}" aria-label="Edit ${escapeHtml(r.label)}" title="Edit">${iconSvg('edit', 'icon--sm')}</button>
+                            ${
+                              r.builtIn
+                                ? ''
+                                : `<button type="button" class="icon-action icon-action--danger" data-js="delete-role" data-role-id="${escapeHtml(r.id)}" aria-label="Delete ${escapeHtml(r.label)}" title="Delete">${iconSvg('trash', 'icon--sm')}</button>`
+                            }
+                          </div>
+                        </td>
+                      </tr>
+                    `;
+                  })
+                  .join('')
+              : `<tr><td colspan="6" style="text-align:center;padding:var(--space-6);" class="text-muted">No roles match your search.</td></tr>`
+          }
+        </tbody>
+      </table>
+    </div>
+  `;
+
+  qs('[data-js="open-add-role"]', root)?.addEventListener('click', () => openRoleModal());
+  qsa('[data-js="edit-role"]', root).forEach((btn) => {
+    btn.addEventListener('click', () => openRoleModal(btn.dataset.roleId));
+  });
+  qsa('[data-js="delete-role"]', root).forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = roles.find((r) => r.id === btn.dataset.roleId);
+      if (!target || target.builtIn) return;
+      openConfirmModal({
+        title: 'Delete role?',
+        message: `Remove custom role "${target.label}"?`,
+        confirmLabel: 'Delete role',
+        danger: true,
+        onConfirm: () => {
+          saveRolesList(roles.filter((r) => r.id !== target.id));
+          showToast(`Deleted role "${target.label}".`);
+          renderActiveTab();
+        },
+      });
+    });
+  });
+}
+
+/* ---------- Active tab renderer & global events ---------- */
+function renderActiveTab() {
+  const root = qs('[data-js="admin-content"]');
+  if (!root) return;
+  const meta = TAB_META[state.tab] || TAB_META.overview;
+  const titleEl = qs('[data-js="admin-page-title"]');
+  const subEl = qs('[data-js="admin-page-subtitle"]');
+  if (titleEl) titleEl.textContent = meta.title;
+  if (subEl) subEl.textContent = meta.subtitle;
+
+  const productSubTabs = ['products', 'add-product', 'edit-product', 'categories', 'add-category', 'edit-category', 'brands', 'add-brand', 'edit-brand', 'tags', 'add-tag', 'edit-tag', 'attributes', 'reviews'];
+  const isProductSection = productSubTabs.includes(state.tab);
+  const usersSubTabs = ['customers', 'roles', 'view-user', 'add-user'];
+  const isUsersSection = usersSubTabs.includes(state.tab);
+  const settingsSubTabs = ['settings', 'settings-products', 'settings-shipping', 'settings-payments', 'settings-accounts', 'settings-emails', 'settings-integration', 'settings-visibility', 'settings-advanced'];
+  const isSettingsSection = settingsSubTabs.includes(state.tab);
+
+  const activeSubTab =
+    state.tab === 'add-product' || state.tab === 'edit-product'
+      ? 'products'
+      : state.tab === 'add-category' || state.tab === 'edit-category'
+        ? 'categories'
+        : state.tab === 'add-brand' || state.tab === 'edit-brand'
+          ? 'brands'
+          : state.tab === 'add-tag' || state.tab === 'edit-tag'
+            ? 'tags'
+            : state.tab === 'view-user' || state.tab === 'add-user'
+              ? 'customers'
+              : state.tab;
+
+  const navTab =
+    state.tab === 'create-order' || state.tab === 'order-details'
+      ? 'orders'
+      : isProductSection
+        ? 'products'
+        : isUsersSection
+          ? 'customers'
+          : state.tab;
+
+  qsa('.admin-nav__item:not(.admin-nav__item--parent)').forEach((btn) => {
+    const active = btn.dataset.tab === navTab;
+    btn.classList.toggle('is-active', active);
+    if (active) btn.setAttribute('aria-current', 'page');
+    else btn.removeAttribute('aria-current');
+  });
+
+  const prodGroup = qs('[data-js="nav-group-products"]');
+  const prodToggle = qs('[data-js="nav-toggle-products"]');
+  if (prodGroup) {
+    if (isProductSection) prodGroup.classList.add('is-open');
+    prodToggle?.classList.toggle('is-active', isProductSection);
+    prodToggle?.setAttribute('aria-expanded', prodGroup.classList.contains('is-open') ? 'true' : 'false');
+  }
+  const usersGroup = qs('[data-js="nav-group-users"]');
+  const usersToggle = qs('[data-js="nav-toggle-users"]');
+  if (usersGroup) {
+    if (isUsersSection) usersGroup.classList.add('is-open');
+    usersToggle?.classList.toggle('is-active', isUsersSection);
+    usersToggle?.setAttribute('aria-expanded', usersGroup.classList.contains('is-open') ? 'true' : 'false');
+  }
+  const settingsGroup = qs('[data-js="nav-group-settings"]');
+  const settingsToggle = qs('[data-js="nav-toggle-settings"]');
+  if (settingsGroup) {
+    if (isSettingsSection) settingsGroup.classList.add('is-open');
+    settingsToggle?.classList.toggle('is-active', isSettingsSection);
+    settingsToggle?.setAttribute('aria-expanded', settingsGroup.classList.contains('is-open') ? 'true' : 'false');
+  }
+
+  qsa('.admin-nav__subitem').forEach((link) => {
+    const active = link.dataset.tab === (isSettingsSection ? state.tab : activeSubTab);
+    link.classList.toggle('is-active', active);
+    if (active) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  });
+
+  if (state.tab !== 'overview') destroyCharts();
+
+  if (state.tab === 'overview') renderOverview(root);
+  else if (state.tab === 'products') renderProductsView(root);
+  else if (state.tab === 'add-product') renderProductFormView(root, { isEdit: false });
+  else if (state.tab === 'edit-product') renderProductFormView(root, { isEdit: true });
+  else if (state.tab === 'categories') renderCategoriesView(root);
+  else if (state.tab === 'add-category') renderCategoryFormView(root, { isEdit: false });
+  else if (state.tab === 'edit-category') renderCategoryFormView(root, { isEdit: true });
+  else if (state.tab === 'brands') renderBrandsView(root);
+  else if (state.tab === 'add-brand') renderBrandFormView(root, { isEdit: false });
+  else if (state.tab === 'edit-brand') renderBrandFormView(root, { isEdit: true });
+  else if (state.tab === 'tags') renderTagsView(root);
+  else if (state.tab === 'add-tag') renderTagFormView(root, { isEdit: false });
+  else if (state.tab === 'edit-tag') renderTagFormView(root, { isEdit: true });
+  else if (state.tab === 'attributes') renderAttributesView(root);
+  else if (state.tab === 'reviews') renderReviewsView(root);
+  else if (state.tab === 'orders') renderOrdersView(root);
+  else if (state.tab === 'create-order') renderCreateOrderView(root);
+  else if (state.tab === 'order-details') renderOrderDetailsView(root);
+  else if (state.tab === 'customers') renderCustomersView(root);
+  else if (state.tab === 'roles') renderRolesView(root);
+  else if (state.tab === 'view-user') renderViewUserView(root);
+  else if (state.tab === 'add-user') renderAddUserView(root);
+  else if (state.tab === 'gallery') renderGalleryView(root);
+  else if (state.tab === 'promos') renderPromosView(root);
+  else if (state.tab === 'settings') renderSettingsView(root, 'general');
+  else if (state.tab.startsWith('settings-')) renderSettingsView(root, state.tab.replace('settings-', ''));
+
+  syncSidebarCounts();
+}
+
+function initAdmin() {
+  const sidebar = qs('[data-js="admin-sidebar"]');
+  const backdrop = qs('[data-js="admin-backdrop"]');
+  const closeMobileNav = () => {
+    sidebar?.classList.remove('is-open');
+    backdrop?.classList.remove('is-open');
+  };
+
+  qs('[data-js="admin-menu-open"]')?.addEventListener('click', () => {
+    sidebar?.classList.add('is-open');
+    backdrop?.classList.add('is-open');
+  });
+  qs('[data-js="admin-menu-close"]')?.addEventListener('click', closeMobileNav);
+  backdrop?.addEventListener('click', closeMobileNav);
+
+  const searchInp = qs('[data-js="admin-global-search"]');
+  if (searchInp) {
+    if (state.search) searchInp.value = state.search;
+    searchInp.addEventListener('input', () => {
+      state.search = searchInp.value;
+      state.productPage = 1;
+      state.categoryPage = 1;
+      state.brandPage = 1;
+      state.tagPage = 1;
+      state.attributePage = 1;
+      state.reviewPage = 1;
+      state.orderPage = 1;
+      state.customerPage = 1;
+      renderActiveTab();
+    });
+  }
+
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('[data-js="nav-toggle-products"]')) {
+      const grp = qs('[data-js="nav-group-products"]');
+      const btn = qs('[data-js="nav-toggle-products"]');
+      if (grp) {
+        const nextOpen = grp.classList.toggle('is-open');
+        btn?.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+      }
+      return;
+    }
+
+    if (e.target.closest('[data-js="nav-toggle-users"]')) {
+      const grp = qs('[data-js="nav-group-users"]');
+      const btn = qs('[data-js="nav-toggle-users"]');
+      if (grp) {
+        const nextOpen = grp.classList.toggle('is-open');
+        btn?.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+      }
+      return;
+    }
+
+    if (e.target.closest('[data-js="nav-toggle-settings"]')) {
+      const grp = qs('[data-js="nav-group-settings"]');
+      const btn = qs('[data-js="nav-toggle-settings"]');
+      if (grp) {
+        const nextOpen = grp.classList.toggle('is-open');
+        btn?.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+      }
+      return;
+    }
+
+    const sortBtn = e.target.closest('[data-js="sort-col"]');
+    if (sortBtn) {
+      const tbl = sortBtn.dataset.table;
+      const key = sortBtn.dataset.key;
+      if (tbl === 'products') {
+        if (state.productSortKey === key) state.productSortDir = state.productSortDir === 'asc' ? 'desc' : 'asc';
+        else { state.productSortKey = key; state.productSortDir = 'asc'; }
+      } else if (tbl === 'orders') {
+        if (state.orderSortKey === key) state.orderSortDir = state.orderSortDir === 'asc' ? 'desc' : 'asc';
+        else { state.orderSortKey = key; state.orderSortDir = 'desc'; }
+      } else if (tbl === 'customers') {
+        if (state.customerSortKey === key) state.customerSortDir = state.customerSortDir === 'asc' ? 'desc' : 'asc';
+        else { state.customerSortKey = key; state.customerSortDir = 'asc'; }
+      }
+      renderActiveTab();
+      return;
+    }
+
+    const pgBtn = e.target.closest('[data-js="page-btn"]');
+    if (pgBtn) {
+      const tbl = pgBtn.dataset.table;
+      const page = Number(pgBtn.dataset.page || 1);
+      if (tbl) {
+        state[`${tbl}Page`] = Math.max(1, page);
+        renderActiveTab();
+      }
+      return;
+    }
+
+    const chartBtn = e.target.closest('[data-js="chart-range"]');
+    if (chartBtn) {
+      state.chartRange = chartBtn.dataset.range || '30d';
+      renderActiveTab();
+      return;
+    }
+
+    const orderStatusBtn = e.target.closest('[data-js="filter-order-status"]');
+    if (orderStatusBtn) {
+      state.orderStatusFilter = orderStatusBtn.dataset.status || 'all';
+      state.orderPage = 1;
+      renderActiveTab();
+      return;
+    }
+
+    const galleryFilterBtn = e.target.closest('[data-js="gallery-filter"]');
+    if (galleryFilterBtn) {
+      state.galleryFilter = galleryFilterBtn.dataset.filter || 'all';
+      state.galleryLimit = 15;
+      renderActiveTab();
+      return;
+    }
+
+    if (e.target.closest('[data-js="gallery-load-more"]')) {
+      state.galleryLimit += 15;
+      renderActiveTab();
+      return;
+    }
+
+    if (e.target.closest('[data-js="open-add-media"]')) {
+      openAddMediaModal();
+      return;
+    }
+
+    const mediaTile = e.target.closest('[data-js="gallery-open-item"]');
+    if (mediaTile && !state.gallerySelectMode) {
+      openMediaPreviewModal(mediaTile.dataset.mediaId);
+      return;
+    }
+
+    if (e.target.closest('[data-js="close-media-modal"]') || e.target.closest('[data-js="close-media-preview"]')) {
+      closeMediaModals();
+      return;
+    }
+
+    if (e.target.closest('[data-js="close-drawer"]')) {
+      closeDrawers();
+      return;
+    }
+
+    const delProdBtn = e.target.closest('[data-js="delete-product"]');
+    if (delProdBtn) {
+      const id = delProdBtn.dataset.productId;
+      const target = getProductsList().find((p) => p.id === id);
+      if (!target) return;
+      openConfirmModal({
+        title: 'Delete product?',
+        message: `Remove "${target.name}" from the storefront catalog?`,
+        confirmLabel: 'Delete product',
+        danger: true,
+        onConfirm: () => {
+          saveProductsList(getProductsList().filter((p) => p.id !== id));
+          showToast(`Deleted "${target.name}".`);
+          renderActiveTab();
+        },
+      });
+      return;
+    }
+
+    const dupProdBtn = e.target.closest('[data-js="duplicate-product"]');
+    if (dupProdBtn) {
+      const id = dupProdBtn.dataset.productId;
+      const list = getProductsList();
+      const orig = list.find((p) => p.id === id);
+      if (!orig) return;
+      const copy = { ...orig, id: `${orig.id}-copy-${Date.now().toString().slice(-4)}`, name: `${orig.name} (Copy)` };
+      list.unshift(copy);
+      saveProductsList(list);
+      showToast(`Duplicated "${orig.name}".`);
+      renderActiveTab();
+      return;
+    }
+
+    if (e.target.closest('[data-js="prod-bulk-clear"]')) {
+      state.productSelected.clear();
+      renderActiveTab();
+      return;
+    }
+
+    if (e.target.closest('[data-js="prod-bulk-cat-apply"]')) {
+      const cat = qs('[data-js="prod-bulk-cat-select"]')?.value || '';
+      if (!cat) { showToast('Choose a target category first.'); return; }
+      const ids = new Set(state.productSelected);
+      if (!ids.size) return;
+      saveProductsList(getProductsList().map((p) => (ids.has(p.id) ? { ...p, category: cat } : p)));
+      state.productSelected.clear();
+      showToast(`Updated category for ${ids.size} product(s).`);
+      renderActiveTab();
+      return;
+    }
+
+    if (e.target.closest('[data-js="prod-bulk-delete"]')) {
+      const ids = new Set(state.productSelected);
+      if (!ids.size) return;
+      openConfirmModal({
+        title: `Delete ${ids.size} ${ids.size === 1 ? 'product' : 'products'}?`,
+        message: 'Removed products will no longer appear on the storefront.',
+        confirmLabel: 'Delete selected',
+        danger: true,
+        onConfirm: () => {
+          saveProductsList(getProductsList().filter((p) => !ids.has(p.id)));
+          state.productSelected.clear();
+          showToast(`Deleted ${ids.size} product(s).`);
+          renderActiveTab();
+        },
+      });
+      return;
+    }
+
+    const togglePromoBtn = e.target.closest('[data-js="toggle-promo"]');
+    if (togglePromoBtn) {
+      const code = togglePromoBtn.dataset.code;
+      const promos = getPromosMap();
+      if (promos[code]) {
+        promos[code].active = promos[code].active === false;
+        writeJson(ADMIN_KEYS.PROMOS, promos);
+        showToast(`${code} ${promos[code].active ? 'enabled' : 'paused'}.`);
+        renderActiveTab();
+      }
+      return;
+    }
+
+    const delPromoBtn = e.target.closest('[data-js="delete-promo"]');
+    if (delPromoBtn) {
+      const code = delPromoBtn.dataset.code;
+      const promos = getPromosMap();
+      if (!promos[code]) return;
+      openConfirmModal({
+        title: `Delete promo "${code}"?`,
+        message: 'Shoppers will no longer be able to apply this code at checkout.',
+        confirmLabel: 'Delete code',
+        danger: true,
+        onConfirm: () => {
+          delete promos[code];
+          writeJson(ADMIN_KEYS.PROMOS, promos);
+          showToast(`Deleted "${code}".`);
+          renderActiveTab();
+        },
+      });
+    }
+  });
+
+  document.addEventListener('change', (e) => {
+    const pgSize = e.target.closest('[data-js="page-size-select"]');
+    if (pgSize) {
+      const tbl = pgSize.dataset.table;
+      if (tbl) {
+        state[`${tbl}PageSize`] = Number(pgSize.value || 10);
+        state[`${tbl}Page`] = 1;
+        renderActiveTab();
+      }
+      return;
+    }
+
+    if (e.target.matches('[data-js="filter-product-cat"]')) {
+      state.productCategory = e.target.value || 'all';
+      state.productPage = 1;
+      renderActiveTab();
+      return;
+    }
+
+    if (e.target.matches('[data-js="filter-product-stock"]')) {
+      state.productStockFilter = e.target.value || 'all';
+      state.productPage = 1;
+      renderActiveTab();
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    closeCatalogModal();
+    closeMediaModals();
+    closeDrawers();
+    closeMobileNav();
+  });
+
+  renderActiveTab();
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initAdmin);
+} else {
+  initAdmin();
+}

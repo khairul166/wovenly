@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Roles – Wovenly Admin</title>
+  <meta name="description" content="View Wovenly customers, order counts, locations, and lifetime spend.">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#1A2238">
+  <link rel="icon" type="image/svg+xml" href="../assets/img/brand/favicon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="../assets/img/brand/favicon-32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="../assets/img/brand/apple-touch-icon.png">
+  <link rel="preload" href="../assets/fonts/bricolage-grotesque-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../assets/fonts/instrument-sans-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/pages/admin.css">
+  <script type="module" src="../js/pages/admin.js"></script>
+</head>
+<body class="page-admin" data-admin-page="roles">
+  <a class="skip-link" href="#admin-main">Skip to dashboard content</a>
+
+  <div class="admin-shell" data-js="admin-shell">
+    <!-- Sidebar Backdrop (mobile) -->
+    <div class="admin-backdrop" data-js="admin-backdrop" aria-hidden="true"></div>
+
+    <!-- Sidebar Navigation -->
+    <aside class="admin-sidebar" data-js="admin-sidebar" aria-label="Admin navigation">
+      <div class="admin-sidebar__brand">
+        <a class="brand brand--reversed" href="index.html" aria-label="Wovenly Admin home">
+          <svg class="brand__mark" width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <rect width="32" height="32" rx="9" fill="#F7F7F5"/>
+            <path d="M8.5 11.5L12.2 21.5L16 13.5L19.8 21.5L23.5 11.5" stroke="#2E6B58" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span class="brand__text">wovenly</span>
+        </a>
+        <span class="admin-role-badge">Admin</span>
+        <button type="button" class="admin-sidebar__close" data-js="admin-menu-close" aria-label="Close navigation">
+          <svg class="icon" aria-hidden="true"><use href="../assets/icons/sprite.svg#close"/></svg>
+        </button>
+      </div>
+
+      <nav class="admin-nav" aria-label="Store management">
+        <p class="admin-nav__group">Workspace</p>
+        <a class="admin-nav__item" href="index.html" data-js="admin-nav-link" data-tab="overview">
+          <svg class="icon icon--sm" aria-hidden="true"><use href="../assets/icons/sprite.svg#dashboard"/></svg>
+          <span>Overview</span>
+        </a>
+        <div class="admin-nav__group-wrap" data-js="nav-group-products">
+          <button type="button" class="admin-nav__item admin-nav__item--parent" data-js="nav-toggle-products" aria-expanded="false" aria-controls="admin-submenu-products">
+            <svg class="icon icon--sm" aria-hidden="true"><use href="../assets/icons/sprite.svg#package"/></svg>
+            <span>Products</span>
+            <span class="admin-nav__count" data-js="nav-count-products">24</span>
+            <svg class="admin-nav__chevron" aria-hidden="true"><use href="../assets/icons/sprite.svg#chevron-right"/></svg>
+          </button>
+          <div class="admin-nav__submenu" id="admin-submenu-products">
+            <div class="admin-nav__submenu-inner">
+              <a class="admin-nav__subitem" href="products.html" data-js="admin-nav-link" data-tab="products">
+                <span>All Products</span>
+                <span class="admin-nav__subcount" data-js="nav-count-products">0</span>
+              </a>
+              <a class="admin-nav__subitem" href="categories.html" data-js="admin-nav-link" data-tab="categories">
+                <span>Categories</span>
+                <span class="admin-nav__subcount" data-js="nav-count-categories">0</span>
+              </a>
+              <a class="admin-nav__subitem" href="brands.html" data-js="admin-nav-link" data-tab="brands">
+                <span>Brands</span>
+                <span class="admin-nav__subcount" data-js="nav-count-brands">0</span>
+              </a>
+              <a class="admin-nav__subitem" href="tags.html" data-js="admin-nav-link" data-tab="tags">
+                <span>Tags</span>
+                <span class="admin-nav__subcount" data-js="nav-count-tags">0</span>
+              </a>
+              <a class="admin-nav__subitem" href="attributes.html" data-js="admin-nav-link" data-tab="attributes">
+                <span>Attributes</span>
+                <span class="admin-nav__subcount" data-js="nav-count-attributes">0</span>
+              </a>
+              <a class="admin-nav__subitem" href="reviews.html" data-js="admin-nav-link" data-tab="reviews">
+                <span>Reviews</span>
+                <span class="admin-nav__subcount" data-js="nav-count-reviews">0</span>
+              </a>
+            </div>
+          </div>
+        </div>
+        <a class="admin-nav__item" href="orders.html" data-js="admin-nav-link" data-tab="orders">
+          <svg class="icon icon--sm" aria-hidden="true"><use href="../assets/icons/sprite.svg#bag"/></svg>
+          <span>Orders</span>
+          <span class="admin-nav__count" data-js="nav-count-orders">0</span>
+        </a>
+        <div class="admin-nav__group-wrap" data-js="nav-group-users">
+          <button type="button" class="admin-nav__item admin-nav__item--parent" data-js="nav-toggle-users" aria-expanded="false" aria-controls="admin-submenu-users">
+            <svg class="icon icon--sm" aria-hidden="true"><use href="../assets/icons/sprite.svg#users"/></svg>
+            <span>Users</span>
+            <span class="admin-nav__count" data-js="nav-count-customers">0</span>
+            <svg class="admin-nav__chevron" aria-hidden="true"><use href="../assets/icons/sprite.svg#chevron-right"/></svg>
+          </button>
+          <div class="admin-nav__submenu" id="admin-submenu-users">
+            <div class="admin-nav__submenu-inner">
+              <a class="admin-nav__subitem" href="users.html" data-js="admin-nav-link" data-tab="customers">
+                <span>All Users</span>
+                <span class="admin-nav__subcount" data-js="nav-count-customers">0</span>
+              </a>
+              <a class="admin-nav__subitem" href="roles.html" data-js="admin-nav-link" data-tab="roles">
+                <span>Roles</span>
+                <span class="admin-nav__subcount" data-js="nav-count-roles">0</span>
+              </a>
+            </div>
+          </div>
+        </div>
+        <a class="admin-nav__item" href="gallery.html" data-js="admin-nav-link" data-tab="gallery">
+          <svg class="icon icon--sm" aria-hidden="true"><use href="../assets/icons/sprite.svg#image"/></svg>
+          <span>Gallery</span>
+          <span class="admin-nav__count" data-js="nav-count-gallery">0</span>
+        </a>
+
+        <p class="admin-nav__group">Growth</p>
+        <a class="admin-nav__item" href="promos.html" data-js="admin-nav-link" data-tab="promos">
+          <svg class="icon icon--sm" aria-hidden="true"><use href="../assets/icons/sprite.svg#tag"/></svg>
+          <span>Promotions</span>
+        </a>
+        <p class="admin-nav__group">System</p>
+<div class="admin-nav__group-wrap" data-js="nav-group-settings">
+          <button type="button" class="admin-nav__item admin-nav__item--parent" data-js="nav-toggle-settings" aria-expanded="false" aria-controls="admin-submenu-settings">
+            <svg class="icon icon--sm" aria-hidden="true"><use href="../assets/icons/sprite.svg#settings"/></svg>
+            <span>Settings</span>
+            <svg class="admin-nav__chevron" style="margin-inline-start:auto;" aria-hidden="true"><use href="../assets/icons/sprite.svg#chevron-right"/></svg>
+          </button>
+          <div class="admin-nav__submenu" id="admin-submenu-settings">
+            <div class="admin-nav__submenu-inner">
+              <a class="admin-nav__subitem" href="settings.html" data-js="admin-nav-link" data-tab="settings">
+                <span>General</span>
+              </a>
+              <a class="admin-nav__subitem" href="settings-products.html" data-js="admin-nav-link" data-tab="settings-products">
+                <span>Products</span>
+              </a>
+              <a class="admin-nav__subitem" href="settings-shipping.html" data-js="admin-nav-link" data-tab="settings-shipping">
+                <span>Shipping</span>
+              </a>
+              <a class="admin-nav__subitem" href="settings-payments.html" data-js="admin-nav-link" data-tab="settings-payments">
+                <span>Payments</span>
+              </a>
+              <a class="admin-nav__subitem" href="settings-accounts.html" data-js="admin-nav-link" data-tab="settings-accounts">
+                <span>Accounts &amp; Privacy</span>
+              </a>
+              <a class="admin-nav__subitem" href="settings-emails.html" data-js="admin-nav-link" data-tab="settings-emails">
+                <span>Emails</span>
+              </a>
+              <a class="admin-nav__subitem" href="settings-integration.html" data-js="admin-nav-link" data-tab="settings-integration">
+                <span>Integration</span>
+              </a>
+              <a class="admin-nav__subitem" href="settings-visibility.html" data-js="admin-nav-link" data-tab="settings-visibility">
+                <span>Site visibility</span>
+              </a>
+              <a class="admin-nav__subitem" href="settings-advanced.html" data-js="admin-nav-link" data-tab="settings-advanced">
+                <span>Advanced</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      </nav>
+
+      <div class="admin-sidebar__footer">
+        <a class="admin-store-link" href="../index.html" target="_blank" rel="noopener">
+          <svg class="icon icon--sm" aria-hidden="true"><use href="../assets/icons/sprite.svg#external-link"/></svg>
+          <span>View storefront</span>
+        </a>
+        <div class="admin-user-chip">
+          <span class="admin-user-chip__avatar" aria-hidden="true">AR</span>
+          <div class="admin-user-chip__meta">
+            <strong>Store Admin</strong>
+            <span>Local sync enabled</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="admin-main-col">
+      <!-- Topbar -->
+      <header class="admin-topbar">
+        <div class="admin-topbar__left">
+          <button type="button" class="btn--icon admin-topbar__menu" data-js="admin-menu-open" aria-label="Open navigation">
+            <svg class="icon" aria-hidden="true"><use href="../assets/icons/sprite.svg#menu"/></svg>
+          </button>
+          <div>
+            <h1 class="admin-topbar__title" data-js="admin-page-title">Roles</h1>
+            <p class="admin-topbar__subtitle" data-js="admin-page-subtitle">Manage user roles, badge styles, and dashboard permissions.</p>
+          </div>
+        </div>
+
+        <div class="admin-topbar__right">
+          <div class="admin-search-box">
+            <svg class="icon icon--sm admin-search-box__icon" aria-hidden="true"><use href="../assets/icons/sprite.svg#search"/></svg>
+            <input type="search" class="admin-search-box__input" data-js="admin-global-search" placeholder="Search products, orders..." aria-label="Search dashboard">
+          </div>
+          <span class="admin-sync-pill" title="Changes save to browser localStorage and update the storefront immediately">
+            <span class="admin-sync-pill__dot" aria-hidden="true"></span>
+            <span>Live sync</span>
+          </span>
+          <a class="btn btn--primary btn--sm" href="add-product.html">
+            <svg class="icon icon--sm" aria-hidden="true"><use href="../assets/icons/sprite.svg#plus"/></svg>
+            <span>Add product</span>
+          </a>
+        </div>
+      </header>
+
+      <!-- Workspace Content -->
+      <main id="admin-main" class="admin-content" data-js="admin-content" tabindex="-1">
+        <div class="admin-loading">Loading dashboard...</div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Product Add / Edit Drawer -->
+  <div id="admin-product-modal" class="admin-drawer" data-js="product-drawer" role="dialog" aria-modal="true" aria-labelledby="admin-product-drawer-title" aria-hidden="true">
+    <div class="admin-drawer__backdrop" data-js="close-admin-drawer"></div>
+    <div class="admin-drawer__panel admin-drawer__panel--lg">
+      <div class="admin-drawer__head">
+        <h2 id="admin-product-drawer-title" data-js="product-drawer-title">Add product</h2>
+        <button type="button" class="btn--icon" data-js="close-admin-drawer" aria-label="Close product editor">
+          <svg class="icon" aria-hidden="true"><use href="../assets/icons/sprite.svg#close"/></svg>
+        </button>
+      </div>
+      <div class="admin-drawer__body" data-js="product-drawer-body"></div>
+    </div>
+  </div>
+
+  <!-- Order / Customer Detail Drawer -->
+  <div id="admin-detail-drawer" class="admin-drawer" data-js="detail-drawer" role="dialog" aria-modal="true" aria-labelledby="admin-detail-drawer-title" aria-hidden="true">
+    <div class="admin-drawer__backdrop" data-js="close-admin-drawer"></div>
+    <div class="admin-drawer__panel">
+      <div class="admin-drawer__head">
+        <h2 id="admin-detail-drawer-title" data-js="detail-drawer-title">Details</h2>
+        <button type="button" class="btn--icon" data-js="close-admin-drawer" aria-label="Close details panel">
+          <svg class="icon" aria-hidden="true"><use href="../assets/icons/sprite.svg#close"/></svg>
+        </button>
+      </div>
+      <div class="admin-drawer__body" data-js="detail-drawer-body"></div>
+    </div>
+  </div>
+
+  <!-- Promo Modal -->
+  <div id="admin-promo-drawer" class="admin-drawer" data-js="promo-drawer" role="dialog" aria-modal="true" aria-labelledby="admin-promo-drawer-title" aria-hidden="true">
+    <div class="admin-drawer__backdrop" data-js="close-admin-drawer"></div>
+    <div class="admin-drawer__panel admin-drawer__panel--sm">
+      <div class="admin-drawer__head">
+        <h2 id="admin-promo-drawer-title" data-js="promo-drawer-title">New promo code</h2>
+        <button type="button" class="btn--icon" data-js="close-admin-drawer" aria-label="Close promo editor">
+          <svg class="icon" aria-hidden="true"><use href="../assets/icons/sprite.svg#close"/></svg>
+        </button>
+      </div>
+      <div class="admin-drawer__body" data-js="promo-drawer-body"></div>
+    </div>
+  </div>
+
+  <!-- Product / Order / Promo toasts are created automatically by ui.js showToast() -->
+</body>
+</html>

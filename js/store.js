@@ -1,0 +1,272 @@
+/**
+ * Wovenly — Application state, localStorage persistence (wv: prefix), and custom events.
+ * Cart stores only productId/size/color/qty; prices are always looked up from products.js.
+ */
+
+import { FREE_SHIPPING_CENTS, PROMO_CODES, SHIPPING_METHODS, TAX_RATE } from './config.js';
+import { getProduct } from './data/products.js';
+
+export const STORAGE_KEYS = {
+  CART: 'wv:cart',
+  WISHLIST: 'wv:wishlist',
+  USER: 'wv:user',
+  ORDERS: 'wv:orders',
+  CONSENT: 'wv:consent',
+  RECENT: 'wv:recent',
+  ANNOUNCEMENT: 'wv:announcement-dismissed',
+  NOTE: 'wv:note',
+};
+
+const memoryFallback = new Map();
+
+function readStorage(key, defaultValue) {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : defaultValue;
+  } catch {
+    return memoryFallback.has(key) ? memoryFallback.get(key) : defaultValue;
+  }
+}
+
+function writeStorage(key, value) {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    memoryFallback.set(key, value);
+  }
+}
+
+export function cartLineKey(item) {
+  return `${item.productId}|${item.size}|${item.color}`;
+}
+
+function getMaxQty(product, size) {
+  const stockQty = product?.stock?.[size];
+  return typeof stockQty === 'number' ? Math.min(stockQty, 10) : 10;
+}
+
+export function getCart() {
+  const raw = readStorage(STORAGE_KEYS.CART, []);
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((item) => item && getProduct(item.productId) && item.qty > 0);
+}
+
+function saveCart(items) {
+  writeStorage(STORAGE_KEYS.CART, items);
+  document.dispatchEvent(new CustomEvent('cart:change', { detail: { items } }));
+}
+
+export function addToCart({ productId, size, color, qty = 1 }) {
+  const product = getProduct(productId);
+  if (!product) return null;
+
+  const chosenSize = size || product.sizes[0];
+  const chosenColor = color || product.colors[0]?.key || 'default';
+  const items = getCart();
+  const key = cartLineKey({ productId, size: chosenSize, color: chosenColor });
+  const maxQty = getMaxQty(product, chosenSize);
+
+  const existing = items.find((i) => cartLineKey(i) === key);
+  if (existing) {
+    existing.qty = Math.min(existing.qty + qty, maxQty);
+  } else {
+    items.push({ productId, size: chosenSize, color: chosenColor, qty: Math.min(Math.max(qty, 1), maxQty) });
+  }
+
+  saveCart(items);
+  return { product, size: chosenSize, color: chosenColor };
+}
+
+export function updateQty(key, qty) {
+  const items = getCart();
+  const idx = items.findIndex((i) => cartLineKey(i) === key);
+  if (idx === -1) return;
+
+  if (qty <= 0) {
+    items.splice(idx, 1);
+  } else {
+    const product = getProduct(items[idx].productId);
+    const maxQty = getMaxQty(product, items[idx].size);
+    items[idx].qty = Math.min(qty, maxQty);
+  }
+  saveCart(items);
+}
+
+export function removeFromCart(key) {
+  const items = getCart().filter((i) => cartLineKey(i) !== key);
+  saveCart(items);
+}
+
+export function clearCart() {
+  saveCart([]);
+}
+
+export function cartCount() {
+  return getCart().reduce((sum, item) => sum + item.qty, 0);
+}
+
+export function cartTotals({ promo = '', shippingMethod = 'standard' } = {}) {
+  const items = getCart();
+  const subtotal = items.reduce((sum, item) => {
+    const product = getProduct(item.productId);
+    return sum + (product ? product.price * item.qty : 0);
+  }, 0);
+
+  const code = promo.trim().toUpperCase();
+  const promoRule = PROMO_CODES[code];
+  let discount = 0;
+  if (promoRule && subtotal > 0) {
+    discount = promoRule.type === 'percent' ? Math.round(subtotal * (promoRule.value / 100)) : promoRule.value;
+  }
+
+  const discountedSubtotal = Math.max(0, subtotal - discount);
+  const method = SHIPPING_METHODS.find((m) => m.id === shippingMethod) || SHIPPING_METHODS[0];
+  let shipping = 0;
+  if (discountedSubtotal > 0) {
+    const qualifiesFree = method.freeOverThreshold && discountedSubtotal >= FREE_SHIPPING_CENTS;
+    shipping = qualifiesFree ? 0 : method.priceCents;
+  }
+
+  const tax = Math.round(discountedSubtotal * TAX_RATE);
+  const total = discountedSubtotal + shipping + tax;
+  const remainingForFreeShipping = Math.max(0, FREE_SHIPPING_CENTS - discountedSubtotal);
+  const freeShippingProgress = Math.min(1, discountedSubtotal / FREE_SHIPPING_CENTS);
+
+  return {
+    subtotal,
+    discount,
+    shipping,
+    tax,
+    total,
+    remainingForFreeShipping,
+    freeShippingProgress,
+  };
+}
+
+export function getWishlist() {
+  const raw = readStorage(STORAGE_KEYS.WISHLIST, []);
+  return Array.isArray(raw) ? raw.filter((id) => Boolean(getProduct(id))) : [];
+}
+
+export function isWished(productId) {
+  return getWishlist().includes(productId);
+}
+
+export function wishlistCount() {
+  return getWishlist().length;
+}
+
+export function toggleWishlist(productId) {
+  if (!getProduct(productId)) return false;
+  const list = getWishlist();
+  const exists = list.includes(productId);
+  const next = exists ? list.filter((id) => id !== productId) : [...list, productId];
+  writeStorage(STORAGE_KEYS.WISHLIST, next);
+  document.dispatchEvent(new CustomEvent('wishlist:change', { detail: { list: next, productId, wished: !exists } }));
+  return !exists;
+}
+
+// DEMO ONLY – replace with real API
+export function getUser() {
+  return readStorage(STORAGE_KEYS.USER, null);
+}
+
+// DEMO ONLY – replace with real API
+export function login(user) {
+  const existing = getUser();
+  const next = {
+    id: user.id || existing?.id || `usr_${Date.now()}`,
+    name: user.name || existing?.name || 'Alex Rivera',
+    email: user.email,
+    phone: user.phone ?? existing?.phone ?? '',
+    birthday: user.birthday ?? existing?.birthday ?? '',
+    addresses: user.addresses || existing?.addresses || [
+      {
+        id: 'addr_default',
+        label: 'Home',
+        name: user.name || 'Alex Rivera',
+        line1: 'House 14, Road 9/A',
+        division: 'Dhaka',
+        city: 'Dhanmondi',
+        area: 'Dhaka',
+        postal: '1209',
+        country: 'Bangladesh',
+        isDefault: true,
+      },
+    ],
+  };
+  writeStorage(STORAGE_KEYS.USER, next);
+  return next;
+}
+
+// DEMO ONLY – replace with real API
+export function updateUser(patch) {
+  const current = getUser();
+  if (!current) return null;
+  const next = { ...current, ...patch };
+  writeStorage(STORAGE_KEYS.USER, next);
+  return next;
+}
+
+// DEMO ONLY – replace with real API
+export function logout() {
+  writeStorage(STORAGE_KEYS.USER, null);
+}
+
+// DEMO ONLY – replace with real API
+export function getOrders() {
+  const raw = readStorage(STORAGE_KEYS.ORDERS, []);
+  return Array.isArray(raw) ? raw : [];
+}
+
+// DEMO ONLY – replace with real API
+export function getOrderNote() {
+  const val = readStorage(STORAGE_KEYS.NOTE, '');
+  return typeof val === 'string' ? val : '';
+}
+
+export function setOrderNote(note) {
+  writeStorage(STORAGE_KEYS.NOTE, String(note || '').slice(0, 250));
+}
+
+export function placeOrder(orderPayload) {
+  const orders = getOrders();
+  const order = {
+    id: `WV-${Math.floor(100000 + Math.random() * 900000)}`,
+    createdAt: new Date().toISOString(),
+    status: 'processing',
+    ...orderPayload,
+  };
+  writeStorage(STORAGE_KEYS.ORDERS, [order, ...orders]);
+  clearCart();
+  setOrderNote('');
+  return order;
+}
+
+export function addRecentProduct(productId) {
+  if (!getProduct(productId)) return;
+  const list = readStorage(STORAGE_KEYS.RECENT, []);
+  const next = [productId, ...(Array.isArray(list) ? list.filter((id) => id !== productId) : [])].slice(0, 8);
+  writeStorage(STORAGE_KEYS.RECENT, next);
+}
+
+export function getRecentProducts() {
+  const list = readStorage(STORAGE_KEYS.RECENT, []);
+  return Array.isArray(list) ? list.filter((id) => Boolean(getProduct(id))) : [];
+}
+
+export function getConsent() {
+  return readStorage(STORAGE_KEYS.CONSENT, null);
+}
+
+export function setConsent(choice) {
+  writeStorage(STORAGE_KEYS.CONSENT, choice);
+}
+
+export function isAnnouncementDismissed() {
+  return Boolean(readStorage(STORAGE_KEYS.ANNOUNCEMENT, false));
+}
+
+export function dismissAnnouncement() {
+  writeStorage(STORAGE_KEYS.ANNOUNCEMENT, true);
+}

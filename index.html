@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wovenly – Everyday pieces, made to last</title>
+  <meta name="description" content="Small-batch organic cotton, European linen, and calm everyday essentials crafted to last. Free shipping over $75 and 30-day easy returns.">
+  <link rel="canonical" href="https://wovenly.example/">
+
+  <!-- Open Graph & Twitter -->
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Wovenly – Everyday pieces, made to last">
+  <meta property="og:description" content="Small-batch organic cotton, European linen, and calm everyday essentials crafted to last. Free shipping over $75 and 30-day easy returns.">
+  <meta property="og:image" content="assets/img/brand/og-image.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#F7F7F5">
+
+  <!-- Icons & manifest -->
+  <link rel="icon" href="assets/img/brand/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/img/brand/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="assets/img/brand/apple-touch-icon.png">
+  <link rel="manifest" href="site.webmanifest">
+
+  <!-- Preload the 2 above-the-fold variable fonts + LCP hero image -->
+  <link rel="preload" href="assets/fonts/bricolage-grotesque-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/instrument-sans-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link
+    rel="preload"
+    as="image"
+    href="assets/img/hero/hero-main-800.webp"
+    imagesrcset="assets/img/hero/hero-main-480.webp 480w, assets/img/hero/hero-main-800.webp 800w, assets/img/hero/hero-main-1200.webp 1200w"
+    imagesizes="(min-width:1024px) 38vw, 72vw"
+    fetchpriority="high"
+  >
+
+  <!-- Stylesheets -->
+  <link rel="stylesheet" href="assets/vendor/swiper-bundle.min.css">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/pages/home.css">
+
+  <!-- Structured Data (Organization + WebSite SearchAction) -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "name": "Wovenly",
+        "url": "https://wovenly.example/",
+        "logo": "https://wovenly.example/assets/img/brand/logo-mark.svg",
+        "sameAs": [
+          "https://instagram.com/wovenly",
+          "https://facebook.com/wovenly",
+          "https://youtube.com/@wovenly",
+          "https://tiktok.com/@wovenly"
+        ]
+      },
+      {
+        "@type": "WebSite",
+        "name": "Wovenly",
+        "url": "https://wovenly.example/",
+        "potentialAction": {
+          "@type": "SearchAction",
+          "target": "https://wovenly.example/shop.html?q={search_term_string}",
+          "query-input": "required name=search_term_string"
+        }
+      }
+    ]
+  }
+  </script>
+</head>
+<body class="page-home">
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <div id="site-header" class="site-header-slot"></div>
+
+  <main id="main">
+    <!-- 1. Editorial Hero Showcase Slider (the signature bold moment) -->
+    <section class="hero-showcase" data-js="hero" aria-label="Featured seasonal campaigns">
+      <div class="container">
+        <div class="swiper hero-swiper" data-js="hero-swiper">
+          <div class="swiper-wrapper">
+            <!-- Slide 1: Linen Edit (contains the single page primary heading) -->
+            <div class="swiper-slide">
+              <div class="hero-slide">
+                <div class="hero-slide__copy">
+                  <span class="hero-slide__tag" data-js="hero-support">
+                    <span class="hero-slide__tag-dot" aria-hidden="true"></span>
+                    <span>Autumn / Spring capsule</span>
+                  </span>
+                  <h1 class="hero-slide__title">
+                    <span class="hero-slide__line-wrap"><span class="hero-slide__line" data-js="hero-line">Everyday pieces,</span></span>
+                    <span class="hero-slide__line-wrap"><span class="hero-slide__line" data-js="hero-line">made to last.</span></span>
+                  </h1>
+                  <p class="hero-slide__lead" data-js="hero-support">
+                    Calm, breathable staples sewn in small batches from Normandy flax linen, GOTS organic cotton, and extra-fine merino.
+                  </p>
+                  <div class="hero-slide__actions" data-js="hero-support">
+                    <a class="btn btn--primary btn--lg" href="shop.html?tag=new" data-js="magnetic">Shop new in</a>
+                    <a class="btn btn--secondary btn--lg" href="#shop-the-look" data-js="magnetic">Shop the look</a>
+                  </div>
+
+                  <div class="hero-spotlight" data-js="hero-support">
+                    <img
+                      class="hero-spotlight__thumb"
+                      src="assets/img/products/linen-shirt-sage-front-480.webp"
+                      alt="Relaxed linen shirt in sage"
+                      width="56"
+                      height="70"
+                      decoding="async"
+                    >
+                    <div class="hero-spotlight__info">
+                      <span class="hero-spotlight__kicker">Featured in this look</span>
+                      <span class="hero-spotlight__name">Relaxed linen shirt</span>
+                      <span class="hero-spotlight__price">$68.00</span>
+                    </div>
+                    <button type="button" class="btn btn--secondary btn--sm" data-js="open-quick-view" data-product-id="relaxed-linen-shirt">Quick view</button>
+                  </div>
+                </div>
+
+                <div class="hero-stage">
+                  <figure class="hero-stage__frame hero-stage__frame--main" data-js="hero-photo">
+                    <img
+                      src="assets/img/hero/hero-main-800.webp"
+                      srcset="assets/img/hero/hero-main-480.webp 480w, assets/img/hero/hero-main-800.webp 800w, assets/img/hero/hero-main-1200.webp 1200w"
+                      sizes="(min-width:1024px) 38vw, 72vw"
+                      alt="Model wearing a sage-green relaxed European linen shirt and cream wide-leg trousers in soft window daylight"
+                      width="800"
+                      height="1067"
+                      fetchpriority="high"
+                      decoding="async"
+                    >
+                  </figure>
+                  <figure class="hero-stage__frame hero-stage__frame--inset" data-js="hero-photo">
+                    <img
+                      src="assets/img/hero/hero-secondary-480.webp"
+                      srcset="assets/img/hero/hero-secondary-480.webp 480w, assets/img/hero/hero-secondary-800.webp 800w"
+                      sizes="(min-width:1024px) 18vw, 38vw"
+                      alt="Close-up of hands buttoning a textured oatmeal slub-linen cuff in morning light"
+                      width="480"
+                      height="600"
+                      decoding="async"
+                    >
+                  </figure>
+                  <div class="hero-stage__badge" data-js="hero-badge" aria-label="New season collection">
+                    <span>New season</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Slide 2: Chore Twill Outerwear -->
+            <div class="swiper-slide">
+              <div class="hero-slide">
+                <div class="hero-slide__copy">
+                  <span class="hero-slide__tag" data-js="hero-support">
+                    <span class="hero-slide__tag-dot" aria-hidden="true"></span>
+                    <span>Three-season layers</span>
+                  </span>
+                  <p class="hero-slide__title" role="heading" aria-level="2">
+                    <span class="hero-slide__line-wrap"><span class="hero-slide__line" data-js="hero-line">Structured for</span></span>
+                    <span class="hero-slide__line-wrap"><span class="hero-slide__line" data-js="hero-line">open mornings.</span></span>
+                  </p>
+                  <p class="hero-slide__lead" data-js="hero-support">
+                    Unlined 10 oz organic cotton twill chore jackets with deep utility patch pockets and natural corozo buttons.
+                  </p>
+                  <div class="hero-slide__actions" data-js="hero-support">
+                    <a class="btn btn--primary btn--lg" href="shop.html?category=outerwear" data-js="magnetic">Explore outerwear</a>
+                    <a class="btn btn--secondary btn--lg" href="about.html#materials" data-js="magnetic">Our workshops</a>
+                  </div>
+
+                  <div class="hero-spotlight" data-js="hero-support">
+                    <img
+                      class="hero-spotlight__thumb"
+                      src="assets/img/products/chore-jacket-fern-front-480.webp"
+                      alt="Brushed twill chore jacket in fern"
+                      width="56"
+                      height="70"
+                      loading="lazy"
+                      decoding="async"
+                    >
+                    <div class="hero-spotlight__info">
+                      <span class="hero-spotlight__kicker">Featured in this look</span>
+                      <span class="hero-spotlight__name">Brushed twill chore jacket</span>
+                      <span class="hero-spotlight__price">$128.00</span>
+                    </div>
+                    <button type="button" class="btn btn--secondary btn--sm" data-js="open-quick-view" data-product-id="fern-twill-chore-jacket">Quick view</button>
+                  </div>
+                </div>
+
+                <div class="hero-stage">
+                  <figure class="hero-stage__frame hero-stage__frame--main" data-js="hero-photo">
+                    <img
+                      src="assets/img/categories/outerwear-800.webp"
+                      srcset="assets/img/categories/outerwear-480.webp 480w, assets/img/categories/outerwear-800.webp 800w"
+                      sizes="(min-width:1024px) 38vw, 72vw"
+                      alt="Model wearing a deep fern-green brushed cotton twill chore jacket over a white tee"
+                      width="800"
+                      height="1000"
+                      loading="lazy"
+                      decoding="async"
+                    >
+                  </figure>
+                  <figure class="hero-stage__frame hero-stage__frame--inset" data-js="hero-photo">
+                    <img
+                      src="assets/img/ui/editorial-linen-480.webp"
+                      srcset="assets/img/ui/editorial-linen-480.webp 480w, assets/img/ui/editorial-linen-800.webp 800w"
+                      sizes="(min-width:1024px) 18vw, 38vw"
+                      alt="Architectural street look wearing fern chore jacket and cream trousers"
+                      width="480"
+                      height="600"
+                      loading="lazy"
+                      decoding="async"
+                    >
+                  </figure>
+                  <div class="hero-stage__badge" data-js="hero-badge" aria-label="Small batch outerwear">
+                    <span>Small batch</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Slide 3: Heavy Canvas & Merino Carry -->
+            <div class="swiper-slide">
+              <div class="hero-slide">
+                <div class="hero-slide__copy">
+                  <span class="hero-slide__tag" data-js="hero-support">
+                    <span class="hero-slide__tag-dot" aria-hidden="true"></span>
+                    <span>Studio carry &amp; knits</span>
+                  </span>
+                  <p class="hero-slide__title" role="heading" aria-level="2">
+                    <span class="hero-slide__line-wrap"><span class="hero-slide__line" data-js="hero-line">Carried well,</span></span>
+                    <span class="hero-slide__line-wrap"><span class="hero-slide__line" data-js="hero-line">every day.</span></span>
+                  </p>
+                  <p class="hero-slide__lead" data-js="hero-support">
+                    18 oz unbleached duck canvas totes with vegetable-tanned leather straps alongside Biella-woven merino wraps.
+                  </p>
+                  <div class="hero-slide__actions" data-js="hero-support">
+                    <a class="btn btn--primary btn--lg" href="shop.html?category=accessories" data-js="magnetic">Shop accessories</a>
+                    <a class="btn btn--secondary btn--lg" href="#categories" data-js="magnetic">All categories</a>
+                  </div>
+
+                  <div class="hero-spotlight" data-js="hero-support">
+                    <img
+                      class="hero-spotlight__thumb"
+                      src="assets/img/products/canvas-tote-oat-front-480.webp"
+                      alt="Heavy canvas everyday tote in oatmeal"
+                      width="56"
+                      height="70"
+                      loading="lazy"
+                      decoding="async"
+                    >
+                    <div class="hero-spotlight__info">
+                      <span class="hero-spotlight__kicker">Featured in this look</span>
+                      <span class="hero-spotlight__name">Heavy canvas everyday tote</span>
+                      <span class="hero-spotlight__price">$54.00</span>
+                    </div>
+                    <button type="button" class="btn btn--secondary btn--sm" data-js="open-quick-view" data-product-id="heavy-canvas-everyday-tote">Quick view</button>
+                  </div>
+                </div>
+
+                <div class="hero-stage">
+                  <figure class="hero-stage__frame hero-stage__frame--main" data-js="hero-photo">
+                    <img
+                      src="assets/img/categories/accessories-800.webp"
+                      srcset="assets/img/categories/accessories-480.webp 480w, assets/img/categories/accessories-800.webp 800w"
+                      sizes="(min-width:1024px) 38vw, 72vw"
+                      alt="Heavy natural ecru canvas tote bag and brushed oatmeal merino wool scarf on a pale stone block"
+                      width="800"
+                      height="1000"
+                      loading="lazy"
+                      decoding="async"
+                    >
+                  </figure>
+                  <figure class="hero-stage__frame hero-stage__frame--inset" data-js="hero-photo">
+                    <img
+                      src="assets/img/hero/hero-accent-480.webp"
+                      srcset="assets/img/hero/hero-accent-480.webp 480w, assets/img/hero/hero-accent-800.webp 800w"
+                      sizes="(min-width:1024px) 18vw, 38vw"
+                      alt="Sage linen shirt, tortoiseshell frames, and heavy organic canvas tote arranged on oak"
+                      width="480"
+                      height="480"
+                      loading="lazy"
+                      decoding="async"
+                    >
+                  </figure>
+                  <div class="hero-stage__badge" data-js="hero-badge" aria-label="18 oz organic canvas">
+                    <span>18 oz canvas</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Editorial Campaign Slide Controls -->
+        <div class="hero-controls">
+          <div class="hero-chapters" role="group" aria-label="Select campaign slide">
+            <button type="button" class="hero-chapter is-active" data-js="hero-chapter" aria-current="true">
+              <span class="hero-chapter__meta">
+                <span class="hero-chapter__num">01</span>
+                <span class="hero-chapter__label">The linen edit</span>
+              </span>
+              <span class="hero-chapter__bar" aria-hidden="true"><span class="hero-chapter__fill"></span></span>
+            </button>
+            <button type="button" class="hero-chapter" data-js="hero-chapter" aria-current="false">
+              <span class="hero-chapter__meta">
+                <span class="hero-chapter__num">02</span>
+                <span class="hero-chapter__label">Chore twill</span>
+              </span>
+              <span class="hero-chapter__bar" aria-hidden="true"><span class="hero-chapter__fill"></span></span>
+            </button>
+            <button type="button" class="hero-chapter" data-js="hero-chapter" aria-current="false">
+              <span class="hero-chapter__meta">
+                <span class="hero-chapter__num">03</span>
+                <span class="hero-chapter__label">Everyday carry</span>
+              </span>
+              <span class="hero-chapter__bar" aria-hidden="true"><span class="hero-chapter__fill"></span></span>
+            </button>
+          </div>
+
+          <div class="hero-controls__right">
+            <span class="hero-counter" aria-live="polite">
+              <span class="hero-counter__current" data-js="hero-current">01</span> / 03
+            </span>
+            <div class="slider-controls">
+              <button type="button" class="btn--icon slider-btn" data-js="hero-prev" aria-label="Previous campaign slide">
+                <svg class="icon"><use href="assets/icons/sprite.svg#chevron-left"></use></svg>
+              </button>
+              <button type="button" class="btn--icon slider-btn" data-js="hero-next" aria-label="Next campaign slide">
+                <svg class="icon"><use href="assets/icons/sprite.svg#chevron-right"></use></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Editorial Craft Ticker (pauses on hover & reduced motion) -->
+    <div class="craft-ticker" aria-hidden="true">
+      <div class="craft-ticker__track">
+        <div class="craft-ticker__group">
+          <span class="craft-ticker__item">Normandy flax linen<span class="craft-ticker__dot"></span></span>
+          <span class="craft-ticker__item">Small-batch partner workshops<span class="craft-ticker__dot"></span></span>
+          <span class="craft-ticker__item">GOTS organic cotton twill<span class="craft-ticker__dot"></span></span>
+          <span class="craft-ticker__item">Free shipping over $75<span class="craft-ticker__dot"></span></span>
+          <span class="craft-ticker__item">30-day easy returns<span class="craft-ticker__dot"></span></span>
+          <span class="craft-ticker__item">Plastic-free recycled parcels<span class="craft-ticker__dot"></span></span>
+        </div>
+        <div class="craft-ticker__group">
+          <span class="craft-ticker__item">Normandy flax linen<span class="craft-ticker__dot"></span></span>
+          <span class="craft-ticker__item">Small-batch partner workshops<span class="craft-ticker__dot"></span></span>
+          <span class="craft-ticker__item">GOTS organic cotton twill<span class="craft-ticker__dot"></span></span>
+          <span class="craft-ticker__item">Free shipping over $75<span class="craft-ticker__dot"></span></span>
+          <span class="craft-ticker__item">30-day easy returns<span class="craft-ticker__dot"></span></span>
+          <span class="craft-ticker__item">Plastic-free recycled parcels<span class="craft-ticker__dot"></span></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. Trust bar -->
+    <section class="trust-bar" aria-label="Store promises">
+      <div class="container">
+        <ul class="trust-bar__list">
+          <li class="trust-bar__item">
+            <span class="trust-bar__icon" aria-hidden="true">
+              <svg class="icon"><use href="assets/icons/sprite.svg#truck"></use></svg>
+            </span>
+            <span class="trust-bar__text">Free shipping over $75</span>
+          </li>
+          <li class="trust-bar__item">
+            <span class="trust-bar__icon" aria-hidden="true">
+              <svg class="icon"><use href="assets/icons/sprite.svg#refresh"></use></svg>
+            </span>
+            <span class="trust-bar__text">30-day easy returns</span>
+          </li>
+          <li class="trust-bar__item">
+            <span class="trust-bar__icon" aria-hidden="true">
+              <svg class="icon"><use href="assets/icons/sprite.svg#shield-check"></use></svg>
+            </span>
+            <span class="trust-bar__text">Secure checkout</span>
+          </li>
+          <li class="trust-bar__item">
+            <span class="trust-bar__icon" aria-hidden="true">
+              <svg class="icon"><use href="assets/icons/sprite.svg#message-circle"></use></svg>
+            </span>
+            <span class="trust-bar__text">Support 7 days</span>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 3. Shop by category -->
+    <section id="categories" class="section" aria-labelledby="categories-heading">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-header__copy">
+            <h2 id="categories-heading">Shop by category</h2>
+            <p class="text-muted">Fewer categories, refined silhouettes, restocked in small batches.</p>
+          </div>
+          <a class="section-header__link" href="shop.html">
+            <span>View all products</span>
+            <svg class="icon icon--sm" aria-hidden="true"><use href="assets/icons/sprite.svg#arrow-right"></use></svg>
+          </a>
+        </div>
+        <div class="category-strip" data-js="category-grid"></div>
+      </div>
+    </section>
+
+    <!-- 4. New arrivals (Full-breakpoint Swiper Product Carousel) -->
+    <section class="section section--surface" aria-labelledby="arrivals-heading">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-header__copy">
+            <h2 id="arrivals-heading">New arrivals</h2>
+            <p class="text-muted">Freshly arrived from our partner workshops in Portugal and Northern Italy.</p>
+          </div>
+          <div class="arrivals-header__right">
+            <a class="section-header__link" href="shop.html?tag=new">
+              <span>View all</span>
+              <svg class="icon icon--sm" aria-hidden="true"><use href="assets/icons/sprite.svg#arrow-right"></use></svg>
+            </a>
+            <div class="slider-controls">
+              <button type="button" class="btn--icon slider-btn" data-js="arrivals-prev" aria-label="Previous new arrivals">
+                <svg class="icon"><use href="assets/icons/sprite.svg#chevron-left"></use></svg>
+              </button>
+              <button type="button" class="btn--icon slider-btn" data-js="arrivals-next" aria-label="Next new arrivals">
+                <svg class="icon"><use href="assets/icons/sprite.svg#chevron-right"></use></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="swiper arrivals-swiper" data-js="arrivals-swiper">
+          <div class="swiper-wrapper" data-js="arrivals-wrapper"></div>
+        </div>
+        <div class="slider-scrollbar" data-js="arrivals-scrollbar"></div>
+      </div>
+    </section>
+
+    <!-- 5. Interactive "Shop the Look" Editorial Split & Hotspot Slider -->
+    <section id="shop-the-look" class="section section--fern-tint" aria-labelledby="editorial-heading">
+      <div class="container look-editorial">
+        <div class="look-editorial__stage">
+          <div class="swiper look-swiper" data-js="look-swiper">
+            <div class="swiper-wrapper" data-js="look-wrapper"></div>
+          </div>
+          <div class="look-stage-bar">
+            <p class="look-stage-bar__hint">Select any pin on the photo to inspect the piece.</p>
+            <div class="slider-controls">
+              <button type="button" class="btn--icon slider-btn" data-js="look-prev" aria-label="Previous editorial look">
+                <svg class="icon"><use href="assets/icons/sprite.svg#chevron-left"></use></svg>
+              </button>
+              <button type="button" class="btn--icon slider-btn" data-js="look-next" aria-label="Next editorial look">
+                <svg class="icon"><use href="assets/icons/sprite.svg#chevron-right"></use></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="look-panel">
+          <div class="look-panel__intro">
+            <h2 id="editorial-heading" data-js="look-title">The linen edit</h2>
+            <p class="look-panel__text" data-js="look-text"></p>
+          </div>
+
+          <div class="look-items" data-js="look-items" aria-live="polite"></div>
+
+          <div class="look-panel__footer">
+            <a class="btn btn--primary" href="shop.html?q=linen" data-js="look-cta">Shop the linen edit</a>
+            <a class="btn btn--ghost" href="about.html#materials">Read about our materials</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. Best sellers (tabbed by category) -->
+    <section class="section" aria-labelledby="bestsellers-heading">
+      <div class="container">
+        <div class="bestsellers__header">
+          <div class="section-header__copy">
+            <h2 id="bestsellers-heading">Best sellers</h2>
+            <p class="text-muted">The everyday pieces customers wear on repeat.</p>
+          </div>
+
+          <div class="tabs" role="tablist" aria-label="Filter best sellers by category" data-js="bestsellers-tabs">
+            <button type="button" class="tabs__tab" role="tab" aria-selected="true" data-tab-value="all">All</button>
+            <button type="button" class="tabs__tab" role="tab" aria-selected="false" data-tab-value="shirts">Shirts</button>
+            <button type="button" class="tabs__tab" role="tab" aria-selected="false" data-tab-value="trousers">Trousers</button>
+            <button type="button" class="tabs__tab" role="tab" aria-selected="false" data-tab-value="outerwear">Outerwear</button>
+            <button type="button" class="tabs__tab" role="tab" aria-selected="false" data-tab-value="accessories">Accessories</button>
+            <span class="tabs__indicator" data-js="tab-indicator" aria-hidden="true"></span>
+          </div>
+        </div>
+
+        <div class="product-grid" data-js="bestsellers-grid" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- 7. Brand values (Editorial magazine craft showcase, unnumbered) -->
+    <section class="section section--surface" aria-labelledby="values-heading">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-header__copy">
+            <h2 id="values-heading">Made with care, built for years</h2>
+            <p class="text-muted">Three simple standards behind every garment we put our label on.</p>
+          </div>
+        </div>
+
+        <div class="craft-grid">
+          <article class="craft-card">
+            <div class="craft-card__media">
+              <img
+                class="craft-card__img"
+                src="assets/img/hero/hero-secondary-480.webp"
+                srcset="assets/img/hero/hero-secondary-480.webp 480w, assets/img/hero/hero-secondary-800.webp 800w"
+                sizes="(min-width:1024px) 31vw, 94vw"
+                alt="Close-up weave of unbleached European slub linen"
+                width="480"
+                height="300"
+                loading="lazy"
+                decoding="async"
+              >
+            </div>
+            <div class="craft-card__body">
+              <span class="craft-card__stat">
+                <svg class="icon icon--sm" aria-hidden="true"><use href="assets/icons/sprite.svg#leaf"></use></svg>
+                <span>165 gsm Normandy flax</span>
+              </span>
+              <h3 class="craft-card__title">Better materials</h3>
+              <p class="craft-card__text">Every piece starts with European flax linen, GOTS-certified organic cotton, or RWS extra-fine merino wool.</p>
+            </div>
+          </article>
+
+          <article class="craft-card">
+            <div class="craft-card__media">
+              <img
+                class="craft-card__img"
+                src="assets/img/ui/editorial-linen-480.webp"
+                srcset="assets/img/ui/editorial-linen-480.webp 480w, assets/img/ui/editorial-linen-800.webp 800w"
+                sizes="(min-width:1024px) 31vw, 94vw"
+                alt="Tailored fern twill chore jacket worn in soft daylight"
+                width="480"
+                height="300"
+                loading="lazy"
+                decoding="async"
+              >
+            </div>
+            <div class="craft-card__body">
+              <span class="craft-card__stat">
+                <svg class="icon icon--sm" aria-hidden="true"><use href="assets/icons/sprite.svg#scissors"></use></svg>
+                <span>12 partner workshops</span>
+              </span>
+              <h3 class="craft-card__title">Small-batch craft</h3>
+              <p class="craft-card__text">Sewn in long-term family workshops with French seams, corozo nut buttons, and individual garment inspection.</p>
+            </div>
+          </article>
+
+          <article class="craft-card">
+            <div class="craft-card__media">
+              <img
+                class="craft-card__img"
+                src="assets/img/hero/hero-accent-480.webp"
+                srcset="assets/img/hero/hero-accent-480.webp 480w, assets/img/hero/hero-accent-800.webp 800w"
+                sizes="(min-width:1024px) 31vw, 94vw"
+                alt="Minimalist linen wardrobe and heavy canvas tote prepared for dispatch"
+                width="480"
+                height="300"
+                loading="lazy"
+                decoding="async"
+              >
+            </div>
+            <div class="craft-card__body">
+              <span class="craft-card__stat">
+                <svg class="icon icon--sm" aria-hidden="true"><use href="assets/icons/sprite.svg#truck"></use></svg>
+                <span>Plastic-free parcels</span>
+              </span>
+              <h3 class="craft-card__title">Honest delivery</h3>
+              <p class="craft-card__text">Orders ship within 24 hours in recycled paper wraps, backed by free standard shipping over $75 and 30-day returns.</p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8. Testimonials (Swiper 1 mobile / 3 desktop with verified product thumbnails) -->
+    <section class="section" aria-labelledby="testimonials-heading">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-header__copy">
+            <h2 id="testimonials-heading">Worn and kept</h2>
+            <p class="text-muted">Notes from customers living in their Wovenly pieces.</p>
+          </div>
+          <div class="slider-controls">
+            <button type="button" class="btn--icon slider-btn" data-js="testimonials-prev" aria-label="Previous testimonials">
+              <svg class="icon"><use href="assets/icons/sprite.svg#chevron-left"></use></svg>
+            </button>
+            <button type="button" class="btn--icon slider-btn" data-js="testimonials-next" aria-label="Next testimonials">
+              <svg class="icon"><use href="assets/icons/sprite.svg#chevron-right"></use></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="swiper testimonials-swiper" data-js="testimonials-swiper">
+          <div class="swiper-wrapper" data-js="testimonials-wrapper"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 9. Lookbook Editorial Gallery Carousel -->
+    <section class="section section--surface" aria-labelledby="lookbook-heading">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-header__copy">
+            <h2 id="lookbook-heading">From the lookbook</h2>
+            <p class="text-muted">Tap any frame to quick-view the piece worn.</p>
+          </div>
+          <div class="arrivals-header__right">
+            <a class="section-header__link" href="https://instagram.com/wovenly" target="_blank" rel="noopener noreferrer">
+              <svg class="icon icon--sm" aria-hidden="true"><use href="assets/icons/sprite.svg#instagram"></use></svg>
+              <span>Follow @wovenly</span>
+            </a>
+            <div class="slider-controls">
+              <button type="button" class="btn--icon slider-btn" data-js="lookbook-prev" aria-label="Previous lookbook frames">
+                <svg class="icon"><use href="assets/icons/sprite.svg#chevron-left"></use></svg>
+              </button>
+              <button type="button" class="btn--icon slider-btn" data-js="lookbook-next" aria-label="Next lookbook frames">
+                <svg class="icon"><use href="assets/icons/sprite.svg#chevron-right"></use></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="swiper lookbook-swiper" data-js="lookbook-swiper">
+          <div class="swiper-wrapper" data-js="lookbook-wrapper"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 10. Newsletter (ink band) -->
+    <section class="section section--dark home-newsletter" aria-labelledby="newsletter-heading">
+      <div class="container home-newsletter__grid">
+        <div class="home-newsletter__copy">
+          <h2 id="newsletter-heading">First word on small-batch restocks</h2>
+          <p class="home-newsletter__lead">
+            Join our dispatch for seasonal releases, material notes, and 10% off your first order with code WELCOME10.
+          </p>
+        </div>
+
+        <form class="newsletter-form" data-js="newsletter-form" data-theme="dark">
+          <div class="newsletter-form__row">
+            <div class="field newsletter-form__field">
+              <label class="visually-hidden" for="home-newsletter-email">Email address</label>
+              <input
+                id="home-newsletter-email"
+                class="field__input field__input--dark"
+                type="email"
+                name="email"
+                autocomplete="email"
+                placeholder="name@example.com"
+                required
+                data-error-required="Enter your email address."
+                aria-describedby="home-newsletter-error"
+              >
+              <p id="home-newsletter-error" class="field__error field__error--dark" data-js="field-error" aria-live="polite" hidden></p>
+            </div>
+            <button type="submit" class="btn btn--primary">
+              <span class="btn__label">Subscribe</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <div id="site-footer" class="site-footer-slot"></div>
+
+  <noscript>Please enable JavaScript to use the bag, wishlist, and interactive filters.</noscript>
+
+  <!-- Pinned vendor scripts (loaded only on pages that use them) -->
+  <script src="assets/vendor/gsap.min.js" defer></script>
+  <script src="assets/vendor/ScrollTrigger.min.js" defer></script>
+  <script src="assets/vendor/swiper-bundle.min.js" defer></script>
+
+  <!-- ES modules -->
+  <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/pages/home.js"></script>
+</body>
+</html>

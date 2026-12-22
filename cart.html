@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Your bag – Wovenly</title>
+  <meta name="description" content="Review the pieces in your Wovenly bag, apply promo codes, and proceed to checkout.">
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://wovenly.example/cart.html">
+
+  <meta property="og:title" content="Your bag – Wovenly">
+  <meta property="og:description" content="Review the pieces in your Wovenly bag, apply promo codes, and proceed to checkout.">
+  <meta property="og:image" content="assets/img/brand/og-image.jpg">
+  <meta name="theme-color" content="#F7F7F5">
+
+  <link rel="icon" href="assets/img/brand/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/img/brand/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="assets/img/brand/apple-touch-icon.png">
+  <link rel="manifest" href="site.webmanifest">
+
+  <link rel="preload" href="assets/fonts/bricolage-grotesque-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/instrument-sans-var.woff2" as="font" type="font/woff2" crossorigin>
+
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/pages/cart.css">
+</head>
+<body class="page-cart">
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <div id="site-header" class="site-header-slot"></div>
+
+  <main id="main">
+    <section class="page-header">
+      <div class="container page-header__inner">
+        <nav aria-label="Breadcrumb">
+          <ol class="breadcrumb">
+            <li><a class="breadcrumb__link" href="index.html">Home</a></li>
+            <li aria-hidden="true"><svg class="icon icon--sm"><use href="assets/icons/sprite.svg#chevron-right"></use></svg></li>
+            <li><span class="breadcrumb__current">Your bag</span></li>
+          </ol>
+        </nav>
+        <h1 class="page-header__title" data-js="cart-title">Your bag (0)</h1>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container" data-js="cart-root"></div>
+    </section>
+  </main>
+
+  <div id="site-footer" class="site-footer-slot"></div>
+
+  <noscript>Please enable JavaScript to view and update your bag.</noscript>
+  <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/pages/cart.js"></script>
+</body>
+</html>

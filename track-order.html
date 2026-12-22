@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Track your order – Wovenly</title>
+  <meta name="description" content="Enter your Wovenly order number to check live parcel milestones, estimated arrival, and carrier scan history.">
+  <link rel="canonical" href="https://wovenly.example/track-order.html">
+
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Track your order – Wovenly">
+  <meta property="og:description" content="Enter your Wovenly order number to check live parcel milestones, estimated arrival, and carrier scan history.">
+  <meta property="og:image" content="assets/img/brand/og-image.jpg">
+  <meta name="theme-color" content="#F7F7F5">
+
+  <link rel="icon" href="assets/img/brand/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/img/brand/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="assets/img/brand/apple-touch-icon.png">
+  <link rel="manifest" href="site.webmanifest">
+
+  <link rel="preload" href="assets/fonts/bricolage-grotesque-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/instrument-sans-var.woff2" as="font" type="font/woff2" crossorigin>
+
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/pages/track-order.css">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://wovenly.example/" },
+      { "@type": "ListItem", "position": 2, "name": "Track order", "item": "https://wovenly.example/track-order.html" }
+    ]
+  }
+  </script>
+</head>
+<body class="page-track-order">
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <div id="site-header" class="site-header-slot"></div>
+
+  <main id="main">
+    <section class="page-header">
+      <div class="container page-header__inner">
+        <nav aria-label="Breadcrumb">
+          <ol class="breadcrumb">
+            <li><a class="breadcrumb__link" href="index.html">Home</a></li>
+            <li aria-hidden="true"><svg class="icon icon--sm"><use href="assets/icons/sprite.svg#chevron-right"></use></svg></li>
+            <li><span class="breadcrumb__current">Track order</span></li>
+          </ol>
+        </nav>
+        <h1 class="page-header__title">Track your order</h1>
+        <p class="page-header__lead">Enter the order number from your confirmation email to see live parcel progress and delivery estimates.</p>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="track-lookup">
+          <form class="track-lookup__form" data-js="track-form">
+            <div class="field">
+              <label class="field__label" for="track-order-id">Order number</label>
+              <input
+                id="track-order-id"
+                class="field__input"
+                type="text"
+                name="orderId"
+                required
+                placeholder="WV-100245"
+                data-error-required="Enter your order number, like WV-100245."
+                aria-describedby="track-order-err"
+              >
+              <p id="track-order-err" class="field__error" data-js="field-error" aria-live="polite" hidden></p>
+            </div>
+
+            <div class="field">
+              <label class="field__label" for="track-email">Email address (optional)</label>
+              <input
+                id="track-email"
+                class="field__input"
+                type="email"
+                name="email"
+                autocomplete="email"
+                placeholder="name@example.com"
+                aria-describedby="track-email-err"
+              >
+              <p id="track-email-err" class="field__error" data-js="field-error" aria-live="polite" hidden></p>
+            </div>
+
+            <div class="track-lookup__submit">
+              <button type="submit" class="btn btn--primary btn--lg btn--full">
+                <span class="btn__label">Track parcel</span>
+              </button>
+            </div>
+          </form>
+
+          <div class="track-quick">
+            <span>Quick lookup:</span>
+            <div class="cluster" data-js="track-quick-chips"></div>
+          </div>
+        </div>
+
+        <div class="track-result" data-js="track-result" aria-live="polite" hidden></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="site-footer" class="site-footer-slot"></div>
+
+  <noscript>Please enable JavaScript to look up your order status.</noscript>
+  <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/pages/track-order.js"></script>
+</body>
+</html>

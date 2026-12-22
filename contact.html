@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Contact us – Wovenly</title>
+  <meta name="description" content="Get in touch with Wovenly for order questions, sizing advice, wholesale inquiries, or studio pickup appointments.">
+  <link rel="canonical" href="https://wovenly.example/contact.html">
+
+  <meta property="og:title" content="Contact us – Wovenly">
+  <meta property="og:description" content="Get in touch with Wovenly for order questions, sizing advice, wholesale inquiries, or studio pickup appointments.">
+  <meta property="og:image" content="assets/img/brand/og-image.jpg">
+  <meta name="theme-color" content="#F7F7F5">
+
+  <link rel="icon" href="assets/img/brand/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/img/brand/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="assets/img/brand/apple-touch-icon.png">
+  <link rel="manifest" href="site.webmanifest">
+
+  <link rel="preload" href="assets/fonts/bricolage-grotesque-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/instrument-sans-var.woff2" as="font" type="font/woff2" crossorigin>
+
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/pages/content.css">
+</head>
+<body class="page-contact">
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <div id="site-header" class="site-header-slot"></div>
+
+  <main id="main">
+    <section class="page-header">
+      <div class="container page-header__inner">
+        <nav aria-label="Breadcrumb">
+          <ol class="breadcrumb">
+            <li><a class="breadcrumb__link" href="index.html">Home</a></li>
+            <li aria-hidden="true"><svg class="icon icon--sm"><use href="assets/icons/sprite.svg#chevron-right"></use></svg></li>
+            <li><span class="breadcrumb__current">Contact</span></li>
+          </ol>
+        </nav>
+        <h1 class="page-header__title">Contact our studio</h1>
+        <p class="page-header__lead">Questions about fit, fabric care, or an order? Write to us directly and a real person will respond within one business day.</p>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container contact-layout">
+        <div class="contact-card">
+          <h2>Send a message</h2>
+          <form class="stack" data-js="contact-form">
+            <div class="field">
+              <label class="field__label" for="ct-name">Full name</label>
+              <input id="ct-name" class="field__input" type="text" name="name" autocomplete="name" required data-error-required="Enter your name." aria-describedby="ct-name-err">
+              <p id="ct-name-err" class="field__error" data-js="field-error" aria-live="polite" hidden></p>
+            </div>
+
+            <div class="field">
+              <label class="field__label" for="ct-email">Email address</label>
+              <input id="ct-email" class="field__input" type="email" name="email" autocomplete="email" required placeholder="name@example.com" data-error-required="Enter a valid email address." aria-describedby="ct-email-err">
+              <p id="ct-email-err" class="field__error" data-js="field-error" aria-live="polite" hidden></p>
+            </div>
+
+            <div class="field">
+              <label class="field__label" for="ct-topic">Topic</label>
+              <select id="ct-topic" class="field__input field__select" name="topic">
+                <option value="order">Order or delivery</option>
+                <option value="sizing">Sizing &amp; fit advice</option>
+                <option value="returns">Returns &amp; exchanges</option>
+                <option value="other">General inquiry</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label class="field__label" for="ct-order">Order number (optional)</label>
+              <input id="ct-order" class="field__input" type="text" name="orderNumber" placeholder="WV-100245">
+            </div>
+
+            <div class="field">
+              <label class="field__label" for="ct-msg">Message</label>
+              <textarea id="ct-msg" class="field__input field__input--textarea" name="message" required minlength="10" data-error-required="Tell us how we can help." aria-describedby="ct-msg-err"></textarea>
+              <p id="ct-msg-err" class="field__error" data-js="field-error" aria-live="polite" hidden></p>
+            </div>
+
+            <div class="field">
+              <label class="checkbox">
+                <input id="ct-consent" class="checkbox__input" type="checkbox" required data-error-required="Confirm we can reply to your email." aria-describedby="ct-consent-err">
+                <span>You may use these details to reply to my inquiry per the <a href="privacy.html" style="text-decoration:underline;">Privacy policy</a>.</span>
+              </label>
+              <p id="ct-consent-err" class="field__error" data-js="field-error" aria-live="polite" hidden></p>
+            </div>
+
+            <div>
+              <button type="submit" class="btn btn--primary btn--lg"><span class="btn__label">Send message</span></button>
+            </div>
+          </form>
+        </div>
+
+        <div class="stack">
+          <div class="contact-card">
+            <h2>Direct contact</h2>
+            <div class="stack" style="gap:var(--space-3);font-size:var(--text-sm);">
+              <p class="cluster"><svg class="icon icon--sm"><use href="assets/icons/sprite.svg#mail"></use></svg> <a href="mailto:hello@wovenly.example" style="text-decoration:underline;">hello@wovenly.example</a></p>
+              <p class="cluster"><svg class="icon icon--sm"><use href="assets/icons/sprite.svg#phone"></use></svg> <a href="tel:+15552348910">+1 (555) 234-8910</a></p>
+              <p class="cluster"><svg class="icon icon--sm"><use href="assets/icons/sprite.svg#map-pin"></use></svg> <span>42 Mercer Walk, Portland, OR 97209</span></p>
+              <p class="text-muted">Support hours: Daily, 9:00 AM – 7:00 PM EST</p>
+            </div>
+          </div>
+
+          <div class="contact-map" data-js="contact-map">
+            <h3>Visit the Portland studio</h3>
+            <p class="text-muted" style="font-size:var(--text-sm);">We keep map embeds off on initial load to keep the page fast. Load studio directions on demand.</p>
+            <button type="button" class="btn btn--secondary btn--sm" data-js="load-map">Show studio details &amp; map link</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="site-footer" class="site-footer-slot"></div>
+
+  <noscript>Please enable JavaScript to submit the contact form.</noscript>
+  <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/pages/contact.js"></script>
+</body>
+</html>

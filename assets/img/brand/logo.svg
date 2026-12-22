@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 156 40" width="156" height="40" role="img" aria-label="Wovenly">
+  <rect width="40" height="40" rx="11" fill="#2E6B58"/>
+  <path d="M9 14l5.5 14L20 17l5.5 11L31 14" fill="none" stroke="#F7F7F5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="31" cy="9" r="3" fill="#E9A23B"/>
+  <text x="48" y="28" fill="#1A2238" font-family="'Bricolage Grotesque', system-ui, sans-serif" font-size="25" font-weight="600" letter-spacing="-0.02em">wovenly</text>
+</svg>

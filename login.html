@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in – Wovenly</title>
+  <meta name="description" content="Sign in to your Wovenly account to track orders, manage addresses, and view saved pieces.">
+  <link rel="canonical" href="https://wovenly.example/login.html">
+
+  <meta property="og:title" content="Sign in – Wovenly">
+  <meta property="og:description" content="Sign in to your Wovenly account to track orders, manage addresses, and view saved pieces.">
+  <meta property="og:image" content="assets/img/brand/og-image.jpg">
+  <meta name="theme-color" content="#F7F7F5">
+
+  <link rel="icon" href="assets/img/brand/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/img/brand/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="assets/img/brand/apple-touch-icon.png">
+  <link rel="manifest" href="site.webmanifest">
+
+  <link rel="preload" href="assets/fonts/bricolage-grotesque-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/instrument-sans-var.woff2" as="font" type="font/woff2" crossorigin>
+
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/pages/auth.css">
+</head>
+<body class="page-login">
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <div id="site-header" class="site-header-slot"></div>
+
+  <main id="main">
+    <section class="auth-split">
+      <div class="auth-split__media">
+        <img src="assets/img/hero/hero-main-800.webp" alt="Model wearing a sage relaxed linen shirt in morning light" width="800" height="1067" loading="lazy" decoding="async">
+      </div>
+
+      <div class="auth-split__panel">
+        <div class="auth-card">
+          <div class="auth-card__head">
+            <h1 class="auth-card__title">Sign in</h1>
+            <p class="text-muted">Access your orders, saved addresses, and wishlist. (Demo: use any valid email + 8-character password.)</p>
+          </div>
+
+          <form class="stack" data-js="login-form">
+            <div class="auth-alert" data-js="login-alert" role="alert" hidden></div>
+
+            <div class="field">
+              <label class="field__label" for="login-email">Email address</label>
+              <input id="login-email" class="field__input" type="email" name="email" autocomplete="email" required placeholder="name@example.com" data-error-required="Enter your email address." aria-describedby="login-email-err">
+              <p id="login-email-err" class="field__error" data-js="field-error" aria-live="polite" hidden></p>
+            </div>
+
+            <div class="field">
+              <label class="field__label" for="login-password">Password</label>
+              <div class="field__password-wrap">
+                <input id="login-password" class="field__input" type="password" name="password" autocomplete="current-password" minlength="8" required data-error-required="Enter your password." aria-describedby="login-pw-err">
+                <button type="button" class="field__password-toggle" data-js="toggle-password" aria-controls="login-password" aria-pressed="false" aria-label="Show password">
+                  <svg class="icon icon--sm" aria-hidden="true"><use href="assets/icons/sprite.svg#eye"></use></svg>
+                </button>
+              </div>
+              <p id="login-pw-err" class="field__error" data-js="field-error" aria-live="polite" hidden></p>
+            </div>
+
+            <div class="auth-row">
+              <label class="checkbox">
+                <input class="checkbox__input" type="checkbox" checked>
+                <span>Remember me</span>
+              </label>
+              <a class="btn btn--ghost btn--sm" href="forgot-password.html">Forgot password?</a>
+            </div>
+
+            <button type="submit" class="btn btn--primary btn--lg btn--full">
+              <span class="btn__label">Sign in</span>
+            </button>
+          </form>
+
+          <div class="auth-divider"><span>or continue with</span></div>
+
+          <div class="auth-social" data-js="social-auth">
+            <button type="button" class="btn btn--secondary btn--sm" data-provider="Google">Google</button>
+            <button type="button" class="btn btn--secondary btn--sm" data-provider="Facebook">Facebook</button>
+          </div>
+
+          <p class="text-muted" style="font-size:var(--text-sm);text-align:center;">
+            New to Wovenly? <a class="btn btn--ghost btn--sm" href="register.html">Create an account</a>
+          </p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="site-footer" class="site-footer-slot"></div>
+
+  <noscript>Please enable JavaScript to sign in.</noscript>
+  <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/pages/auth.js"></script>
+</body>
+</html>

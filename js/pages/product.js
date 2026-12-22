@@ -1,0 +1,825 @@
+/**
+ * Wovenly — Product detail page controller (product.html?id=slug).
+ * Handles variant selection, custom lightbox + mobile Swiper gallery, size guide modal,
+ * sticky mobile Add-to-Bag bar, reviews tabs, related products, and Product JSON-LD.
+ */
+
+import { CATEGORIES, PRODUCTS, TESTIMONIALS, getProduct } from '../data/products.js';
+import { flyToBag, staggerCards } from '../animations.js';
+import { openPhotoZoom } from '../layout.js';
+import { addRecentProduct, addToCart, cartCount, isWished } from '../store.js';
+import {
+  announce,
+  escapeHtml,
+  formatPrice,
+  iconSvg,
+  initAccordions,
+  initTabs,
+  openOverlay,
+  qs,
+  qsa,
+  renderProductCard,
+  renderRating,
+  showToast,
+} from '../ui.js';
+
+function stripHtml(raw) {
+  const tmp = document.createElement('div');
+  tmp.innerHTML = String(raw || '');
+  return (tmp.textContent || '').replace(/\s+/g, ' ').trim();
+}
+
+function safeRichHtml(raw) {
+  const str = String(raw || '').trim();
+  if (!str) return '';
+  if (!/<[a-z][\s\S]*>/i.test(str)) return escapeHtml(str);
+  const doc = new DOMParser().parseFromString(str, 'text/html');
+  const allowed = new Set(['P', 'BR', 'H2', 'H3', 'H4', 'STRONG', 'B', 'EM', 'I', 'U', 'S', 'STRIKE', 'UL', 'OL', 'LI', 'BLOCKQUOTE', 'A', 'DIV', 'SPAN']);
+  const walk = (node) => {
+    Array.from(node.childNodes).forEach((child) => {
+      if (child.nodeType === 1) {
+        if (!allowed.has(child.tagName)) {
+          if (['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED'].includes(child.tagName)) {
+            child.remove();
+            return;
+          }
+          const frag = document.createDocumentFragment();
+          while (child.firstChild) frag.appendChild(child.firstChild);
+          walk(frag);
+          child.replaceWith(frag);
+          return;
+        }
+        Array.from(child.attributes).forEach((attr) => {
+          const n = attr.name.toLowerCase();
+          if (n === 'href' && child.tagName === 'A') {
+            if (/^(javascript|data):/i.test(attr.value.trim())) child.removeAttribute('href');
+          } else if (n === 'style') {
+            const align = attr.value.match(/text-align\s*:\s*(left|center|right|justify)/i);
+            if (align) child.setAttribute('style', `text-align:${align[1].toLowerCase()}`);
+            else child.removeAttribute('style');
+          } else if (n !== 'rel' && n !== 'target') {
+            child.removeAttribute(attr.name);
+          }
+        });
+        walk(child);
+      }
+    });
+  };
+  walk(doc.body);
+  return doc.body.innerHTML;
+}
+
+function injectJsonLd(product) {
+  const script = document.createElement('script');
+  script.type = 'application/ld+json';
+  script.textContent = JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: product.name,
+    description: stripHtml(product.description),
+    image: `https://wovenly.example/assets/img/products/${product.images[0]}-800.webp`,
+    brand: { '@type': 'Brand', name: 'Wovenly' },
+    offers: {
+      '@type': 'Offer',
+      priceCurrency: 'USD',
+      price: (product.price / 100).toFixed(2),
+      availability: 'https://schema.org/InStock',
+    },
+    aggregateRating: {
+      '@type': 'AggregateRating',
+      ratingValue: product.rating,
+      reviewCount: product.reviewCount,
+    },
+  });
+  document.head.appendChild(script);
+}
+
+function renderNotFound() {
+  const root = qs('[data-js="pdp-root"]');
+  if (!root) return;
+  document.title = 'Product not found – Wovenly';
+  const shareUrl = window.location.href;
+  const shareText = `${product.name} — ${formatPrice(product.price)} at Wovenly`;
+  const fbShareHref = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`;
+  const waShareHref = `https://wa.me/?text=${encodeURIComponent(`${shareText} ${shareUrl}`)}`;
+  const mailShareHref = `mailto:?subject=${encodeURIComponent(shareText)}&body=${encodeURIComponent(`${stripHtml(product.description)}\n\n${shareUrl}`)}`;
+  const canNativeShare = typeof navigator.share === 'function';
+
+  root.innerHTML = `
+    <section class="section">
+      <div class="container">
+        <div class="empty-state">
+          <div class="empty-state__icon">${iconSvg('search', 'icon--lg')}</div>
+          <h1>We couldn't find that piece</h1>
+          <p class="empty-state__text">It may have been archived or the link is incomplete. Browse our current small-batch collection instead.</p>
+          <a class="btn btn--primary" href="shop.html">Browse all products</a>
+        </div>
+      </div>
+    </section>
+  `;
+}
+
+function initProductPage() {
+  const params = new URLSearchParams(window.location.search);
+  const id = params.get('id');
+  const product = getProduct(id);
+
+  if (!product) {
+    renderNotFound();
+    return;
+  }
+
+  addRecentProduct(product.id);
+  document.title = `${product.name} – Wovenly`;
+  qs('meta[name="description"]')?.setAttribute('content', stripHtml(product.description));
+  injectJsonLd(product);
+
+  const catObj = CATEGORIES.find((c) => c.id === product.category);
+  const wished = isWished(product.id);
+  let selectedColor = product.colors[0]?.key || 'default';
+  let selectedSize = product.sizes.includes('M') ? 'M' : product.sizes[0];
+  let qty = 1;
+  let activeImageIdx = 0;
+  const rawVideos = Array.isArray(product.videos)
+    ? product.videos.filter(Boolean)
+    : product.video
+      ? [product.video]
+      : [];
+  const isDirectImg = (ref) => /^(https?:|data:|blob:|\/|assets\/)/i.test(String(ref || ''));
+  const imgUrl = (ref, size = 800) => (isDirectImg(ref) ? String(ref) : `assets/img/products/${ref}-${size}.webp`);
+  const defaultPoster = imgUrl(product.images[0], 800);
+  const allVideos = rawVideos
+    .map((entry, i) => {
+      if (typeof entry === 'string') {
+        return { src: entry, poster: defaultPoster, label: `Product video ${i + 1}` };
+      }
+      if (entry && typeof entry.src === 'string' && entry.src.trim()) {
+        return {
+          src: entry.src,
+          poster: entry.poster || defaultPoster,
+          label: entry.label || `Product video ${i + 1}`,
+        };
+      }
+      return null;
+    })
+    .filter(Boolean);
+
+  const renderThumbsHtml = () => {
+    const imgThumbs = product.images
+      .map(
+        (stem, idx) => `
+          <div class="pdp-thumb-slot">
+            <button type="button" class="pdp-thumb ${idx === activeImageIdx ? 'is-active' : ''}" data-js="pdp-thumb" data-idx="${idx}" aria-label="View image ${idx + 1}">
+              <img src="${escapeHtml(imgUrl(stem, 480))}" alt="" width="88" height="110" loading="lazy" decoding="async">
+            </button>
+          </div>
+        `
+      )
+      .join('');
+
+    const vidThumbs = allVideos
+      .map((vid, vIdx) => {
+        const slideIdx = product.images.length + vIdx;
+        return `
+          <div class="pdp-thumb-slot">
+            <button type="button" class="pdp-thumb ${slideIdx === activeImageIdx ? 'is-active' : ''}" data-js="pdp-thumb" data-idx="${slideIdx}" aria-label="Play video: ${escapeHtml(vid.label)}">
+              <video src="${escapeHtml(vid.src)}" poster="${escapeHtml(vid.poster)}" muted playsinline preload="metadata" aria-hidden="true"></video>
+              <span class="pdp-thumb__play" aria-hidden="true">
+                <span class="pdp-thumb__play-circle">${iconSvg('play', 'icon--sm')}</span>
+              </span>
+            </button>
+          </div>
+        `;
+      })
+      .join('');
+
+    return `${imgThumbs}${vidThumbs}`;
+  };
+
+  const renderSlidesHtml = () => {
+    const imgSlides = product.images
+      .map(
+        (stem, idx) => `
+          <div class="swiper-slide">
+            <button type="button" class="pdp-main-btn" data-js="open-lightbox" data-idx="${idx}" aria-label="Open full-size image ${idx + 1}">
+              <img
+                src="${escapeHtml(imgUrl(stem, 800))}"
+                ${isDirectImg(stem) ? '' : `srcset="assets/img/products/${escapeHtml(stem)}-480.webp 480w, assets/img/products/${escapeHtml(stem)}-800.webp 800w" sizes="(min-width:1024px) 48vw, 94vw"`}
+                alt="${escapeHtml(product.alt)}${idx > 0 ? ' — close-up detail' : ''}"
+                width="800"
+                height="1000"
+                ${idx === 0 ? 'fetchpriority="high"' : 'loading="lazy"'}
+                decoding="async"
+              >
+            </button>
+          </div>
+        `
+      )
+      .join('');
+
+    const vidSlides = allVideos
+      .map(
+        (vid) => `
+          <div class="swiper-slide">
+            <div class="pdp-video-slide">
+              <span class="pdp-video-badge">${iconSvg('video', 'icon--sm')} Video</span>
+              <video
+                class="pdp-video-player"
+                src="${escapeHtml(vid.src)}"
+                poster="${escapeHtml(vid.poster)}"
+                controls
+                playsinline
+                preload="metadata"
+                aria-label="${escapeHtml(product.name)} — ${escapeHtml(vid.label)}"
+              ></video>
+            </div>
+          </div>
+        `
+      )
+      .join('');
+
+    return `${imgSlides}${vidSlides}`;
+  };
+
+  const savings = product.comparePrice ? product.comparePrice - product.price : 0;
+  const stockForSize = (size) => product.stock?.[size] ?? 10;
+
+  const root = qs('[data-js="pdp-root"]');
+  const shareUrl = window.location.href;
+  const shareText = `${product.name} — ${formatPrice(product.price)} at Wovenly`;
+  const fbShareHref = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`;
+  const waShareHref = `https://wa.me/?text=${encodeURIComponent(`${shareText} ${shareUrl}`)}`;
+  const mailShareHref = `mailto:?subject=${encodeURIComponent(shareText)}&body=${encodeURIComponent(`${stripHtml(product.description)}\n\n${shareUrl}`)}`;
+  const canNativeShare = typeof navigator.share === 'function';
+
+  root.innerHTML = `
+    <div class="container pdp-crumb">
+      <nav aria-label="Breadcrumb">
+        <ol class="breadcrumb">
+          <li><a class="breadcrumb__link" href="index.html">Home</a></li>
+          <li aria-hidden="true">${iconSvg('chevron-right', 'icon--sm')}</li>
+          <li><a class="breadcrumb__link" href="shop.html?category=${encodeURIComponent(product.category)}">${escapeHtml(catObj ? catObj.name : product.category)}</a></li>
+          <li aria-hidden="true">${iconSvg('chevron-right', 'icon--sm')}</li>
+          <li><span class="breadcrumb__current">${escapeHtml(product.name)}</span></li>
+        </ol>
+      </nav>
+    </div>
+
+    <section class="section section--compact">
+      <div class="container pdp-layout">
+        <!-- Gallery -->
+        <div class="pdp-gallery" data-js="pdp-gallery">
+          <div class="pdp-thumbs" role="group" aria-label="${allVideos.length ? 'Product photos and videos' : 'Product views'}" data-js="pdp-thumbs">
+            ${renderThumbsHtml()}
+          </div>
+
+          <div class="pdp-main-media">
+            <div class="swiper pdp-gallery-swiper" data-js="pdp-gallery-swiper">
+              <div class="swiper-wrapper" data-js="pdp-gallery-wrapper">
+                ${renderSlidesHtml()}
+              </div>
+              <div class="swiper-pagination" data-js="pdp-gallery-dots"></div>
+            </div>
+            <div class="pdp-magnifier" data-js="pdp-magnifier" aria-hidden="true"></div>
+          </div>
+        </div>
+
+        <!-- Sticky Purchase Panel -->
+        <div class="pdp-panel">
+          <div class="pdp-panel__header">
+            <h1 class="pdp-panel__title">${escapeHtml(product.name)}</h1>
+            <a href="#reviews-section">${renderRating(product.rating, product.reviewCount)}</a>
+          </div>
+
+          <div class="pdp-panel__price-row">
+            <div class="price pdp-panel__price">
+              <span class="price__current">${escapeHtml(formatPrice(product.price))}</span>
+              ${product.comparePrice ? `<span class="price__old">${escapeHtml(formatPrice(product.comparePrice))}</span>` : ''}
+            </div>
+            ${savings > 0 ? `<span class="badge badge--sale">Save ${escapeHtml(formatPrice(savings))}</span>` : ''}
+          </div>
+
+          <div class="pdp-panel__desc">${safeRichHtml(product.shortDescription || product.description)}</div>
+
+          <div class="pdp-option">
+            <div class="pdp-option__head">
+              <span>Color: <strong data-js="pdp-color-label">${escapeHtml(product.colors[0]?.name || '')}</strong></span>
+            </div>
+            <div class="quick-view__swatches">
+              ${product.colors
+                .map(
+                  (c, i) => `
+                <button type="button" class="swatch-btn ${i === 0 ? 'is-selected' : ''}" data-js="pdp-color" data-key="${escapeHtml(c.key)}" data-name="${escapeHtml(c.name)}" aria-label="${escapeHtml(c.name)}">
+                  <span class="swatch-btn__fill" style="--swatch-color:${escapeHtml(c.hex)}"></span>
+                </button>
+              `
+                )
+                .join('')}
+            </div>
+          </div>
+
+          <div class="pdp-option">
+            <div class="pdp-option__head">
+              <span>Size: <strong data-js="pdp-size-label">${escapeHtml(selectedSize)}</strong></span>
+              <button type="button" class="btn btn--ghost btn--sm" data-js="open-size-guide">Size guide</button>
+            </div>
+            <div class="quick-view__sizes">
+              ${product.sizes
+                .map(
+                  (s) => `
+                <button type="button" class="size-chip ${s === selectedSize ? 'is-selected' : ''}" data-js="pdp-size" data-size="${escapeHtml(s)}">${escapeHtml(s)}</button>
+              `
+                )
+                .join('')}
+            </div>
+            <p class="pdp-stock-note ${stockForSize(selectedSize) > 5 ? 'pdp-stock-note--ok' : ''}" data-js="pdp-stock-note">
+              ${stockForSize(selectedSize) <= 5 ? `Only ${stockForSize(selectedSize)} left in size ${selectedSize}` : 'In stock · Ships within 24 hours'}
+            </p>
+          </div>
+
+          <div class="pdp-cta-row" data-js="pdp-main-cta">
+            <div class="qty-stepper" aria-label="Quantity">
+              <button type="button" class="qty-stepper__btn" data-js="pdp-dec" aria-label="Decrease quantity">${iconSvg('minus', 'icon--sm')}</button>
+              <span class="qty-stepper__value" data-js="pdp-qty">1</span>
+              <button type="button" class="qty-stepper__btn" data-js="pdp-inc" aria-label="Increase quantity">${iconSvg('plus', 'icon--sm')}</button>
+            </div>
+
+            <button type="button" class="btn btn--primary btn--lg btn--full" data-js="pdp-add">
+              <span class="btn__label">Add to bag</span>
+            </button>
+
+            <button
+              type="button"
+              class="btn--icon pdp-wish-btn"
+              data-js="toggle-wishlist"
+              data-product-id="${escapeHtml(product.id)}"
+              aria-pressed="${String(wished)}"
+              aria-label="${wished ? 'Remove from wishlist' : 'Save to wishlist'}: ${escapeHtml(product.name)}"
+            >
+              ${iconSvg(wished ? 'heart-filled' : 'heart')}
+            </button>
+          </div>
+
+          <div class="pdp-share" aria-label="Share this product">
+            <span class="pdp-share__label">
+              ${iconSvg('share', 'icon--sm')}
+              <span>Share</span>
+            </span>
+            <div class="pdp-share__actions">
+              <button type="button" class="pdp-share__btn pdp-share__btn--pill" data-js="pdp-copy-link">
+                <span>Copy link</span>
+              </button>
+              <a class="pdp-share__btn" href="${escapeHtml(fbShareHref)}" target="_blank" rel="noopener noreferrer" aria-label="Share on Facebook">
+                ${iconSvg('facebook', 'icon--sm')}
+              </a>
+              <a class="pdp-share__btn" href="${escapeHtml(waShareHref)}" target="_blank" rel="noopener noreferrer" aria-label="Share on WhatsApp">
+                ${iconSvg('message-circle', 'icon--sm')}
+              </a>
+              <a class="pdp-share__btn" href="${escapeHtml(mailShareHref)}" aria-label="Share via email">
+                ${iconSvg('mail', 'icon--sm')}
+              </a>
+              ${
+                canNativeShare
+                  ? `<button type="button" class="pdp-share__btn pdp-share__btn--pill" data-js="pdp-native-share" aria-label="More share options">More</button>`
+                  : ''
+              }
+            </div>
+          </div>
+
+          <div class="pdp-delivery-box">
+            <div class="pdp-delivery-row">
+              ${iconSvg('truck', 'icon--sm')}
+              <span>Free standard shipping on orders over $75 (3–5 business days)</span>
+            </div>
+            <div class="pdp-delivery-row">
+              ${iconSvg('refresh', 'icon--sm')}
+              <span>30-day free returns and size exchanges</span>
+            </div>
+          </div>
+
+          <!-- Details Accordions -->
+          <div>
+            <div class="accordion__item">
+              <button type="button" class="accordion__trigger" data-js="accordion-trigger" aria-expanded="true" aria-controls="pdp-acc-details">
+                <span>Details &amp; care</span>
+                ${iconSvg('chevron-down', 'icon--sm accordion__icon')}
+              </button>
+              <div id="pdp-acc-details" class="accordion__panel is-open">
+                <div class="accordion__body">
+                  <div class="accordion__inner">
+                    <ul class="pdp-details-list">
+                      ${product.details.map((d) => `<li>${escapeHtml(d)}</li>`).join('')}
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="accordion__item">
+              <button type="button" class="accordion__trigger" data-js="accordion-trigger" aria-expanded="false" aria-controls="pdp-acc-materials">
+                <span>Materials &amp; origin</span>
+                ${iconSvg('chevron-down', 'icon--sm accordion__icon')}
+              </button>
+              <div id="pdp-acc-materials" class="accordion__panel">
+                <div class="accordion__body">
+                  <div class="accordion__inner text-muted">
+                    Woven in small runs from certified natural fibres and finished without harsh synthetic softeners. Sewn at our audited partner workshops in Northern Portugal.
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="accordion__item">
+              <button type="button" class="accordion__trigger" data-js="accordion-trigger" aria-expanded="false" aria-controls="pdp-acc-shipping">
+                <span>Shipping &amp; returns</span>
+                ${iconSvg('chevron-down', 'icon--sm accordion__icon')}
+              </button>
+              <div id="pdp-acc-shipping" class="accordion__panel">
+                <div class="accordion__body">
+                  <div class="accordion__inner text-muted">
+                    Orders placed before 2:00 PM EST ship the same business day in plastic-free paper packaging. Try it at home for 30 days with prepaid return labels.
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Description & Reviews Tabs -->
+    <section id="reviews-section" class="section section--surface">
+      <div class="container">
+        <div class="tabs" role="tablist" aria-label="Product information" data-js="pdp-tabs">
+          <button type="button" class="tabs__tab" role="tab" aria-selected="true" data-tab-value="description">Description</button>
+          <button type="button" class="tabs__tab" role="tab" aria-selected="false" data-tab-value="reviews">Reviews (${product.reviewCount})</button>
+          <span class="tabs__indicator" data-js="tab-indicator" aria-hidden="true"></span>
+        </div>
+
+        <div class="pdp-tabs-content" data-js="pdp-tab-panel-description">
+          <div class="prose stack">
+            <h2>Designed for calm, daily wear</h2>
+            <div>${safeRichHtml(product.description)}</div>
+            <ul class="pdp-details-list">
+              ${product.details.map((d) => `<li>${escapeHtml(d)}</li>`).join('')}
+            </ul>
+          </div>
+        </div>
+
+        <div class="pdp-tabs-content" data-js="pdp-tab-panel-reviews" hidden>
+          <div class="reviews-layout">
+            <div class="reviews-summary">
+              <span class="reviews-summary__score">${product.rating.toFixed(1)}</span>
+              ${renderRating(product.rating, product.reviewCount)}
+              <div class="stack" style="gap:var(--space-2);">
+                <div class="rating-bar"><span>5 star</span><div class="rating-bar__track"><div class="rating-bar__fill" style="width:82%"></div></div><span>82%</span></div>
+                <div class="rating-bar"><span>4 star</span><div class="rating-bar__track"><div class="rating-bar__fill" style="width:14%"></div></div><span>14%</span></div>
+                <div class="rating-bar"><span>3 star</span><div class="rating-bar__track"><div class="rating-bar__fill" style="width:3%"></div></div><span>3%</span></div>
+                <div class="rating-bar"><span>2 star</span><div class="rating-bar__track"><div class="rating-bar__fill" style="width:1%"></div></div><span>1%</span></div>
+                <div class="rating-bar"><span>1 star</span><div class="rating-bar__track"><div class="rating-bar__fill" style="width:0%"></div></div><span>0%</span></div>
+              </div>
+            </div>
+
+            <div class="reviews-list">
+              ${TESTIMONIALS.slice(0, 3)
+                .map(
+                  (r) => `
+                <article class="review-card">
+                  <div class="review-card__top">
+                    <strong>${escapeHtml(r.author)}</strong>
+                    <span class="text-muted" style="font-size:var(--text-xs);">Verified buyer &middot; ${escapeHtml(r.location)}</span>
+                  </div>
+                  ${renderRating(5, 1).replace('(1)', '')}
+                  <p class="text-muted">${escapeHtml(r.quote)}</p>
+                </article>
+              `
+                )
+                .join('')}
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Complete the look -->
+    <section class="section">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-header__copy">
+            <h2>Complete the look</h2>
+            <p class="text-muted">Pieces tailored to pair effortlessly with ${escapeHtml(product.name)}.</p>
+          </div>
+        </div>
+        <div class="product-grid" data-js="complete-look"></div>
+      </div>
+    </section>
+
+    <!-- You may also like -->
+    <section class="section section--surface">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-header__copy">
+            <h2>You may also like</h2>
+          </div>
+          <a class="section-header__link" href="shop.html?category=${encodeURIComponent(product.category)}">View more</a>
+        </div>
+        <div class="product-grid" data-js="related-products"></div>
+      </div>
+    </section>
+
+    <!-- Sticky mobile bottom bar -->
+    <div class="pdp-sticky-bar" data-js="pdp-sticky-bar" aria-hidden="true">
+      <div>
+        <p style="font-weight:600;font-size:var(--text-sm);">${escapeHtml(product.name)}</p>
+        <p class="price__current">${escapeHtml(formatPrice(product.price))}</p>
+      </div>
+      <button type="button" class="btn btn--primary" data-js="pdp-add">Add to bag</button>
+    </div>
+
+    <!-- Size guide modal -->
+    <div id="size-guide-modal" class="modal" data-js="size-guide-modal" role="dialog" aria-modal="true" aria-label="Size guide" aria-hidden="true">
+      <div class="modal__dialog" style="max-width:620px;padding:var(--space-6);">
+        <button type="button" class="btn--icon modal__close" data-js="close-overlay" aria-label="Close size guide">${iconSvg('close')}</button>
+        <div class="stack">
+          <h2>Size guide</h2>
+          <p class="text-muted">Body measurements in inches. Wovenly garments have a relaxed, true-to-size cut.</p>
+          <table class="size-table">
+            <thead>
+              <tr><th>Size</th><th>Chest</th><th>Waist</th><th>Hip</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>XS</td><td>33–35</td><td>26–28</td><td>35–37</td></tr>
+              <tr><td>S</td><td>36–38</td><td>29–31</td><td>38–40</td></tr>
+              <tr><td>M</td><td>39–41</td><td>32–34</td><td>41–43</td></tr>
+              <tr><td>L</td><td>42–44</td><td>35–37</td><td>44–46</td></tr>
+              <tr><td>XL</td><td>45–47</td><td>38–40</td><td>47–49</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  `;
+
+  initAccordions(root);
+
+  const pauseAllVideos = () => {
+    qsa('video.pdp-video-player', root).forEach((v) => {
+      if (!v.paused) v.pause();
+    });
+  };
+
+  // Gallery Swiper synced with desktop/mobile thumbnails
+  let gallerySwiper = null;
+  if (typeof window.Swiper !== 'undefined') {
+    gallerySwiper = new window.Swiper(qs('[data-js="pdp-gallery-swiper"]', root), {
+      slidesPerView: 1,
+      pagination: { el: '[data-js="pdp-gallery-dots"]', clickable: true },
+      on: {
+        slideChange(sw) {
+          activeImageIdx = sw.activeIndex;
+          qsa('[data-js="pdp-thumb"]', root).forEach((t) => {
+            t.classList.toggle('is-active', Number(t.dataset.idx) === activeImageIdx);
+          });
+          pauseAllVideos();
+          if (activeImageIdx >= product.images.length) {
+            qs('[data-js="pdp-magnifier"]', root)?.classList.remove('is-active');
+          }
+        },
+      },
+    });
+  }
+
+  // Tabs
+  initTabs(qs('[data-js="pdp-tabs"]', root), (val) => {
+    qs('[data-js="pdp-tab-panel-description"]', root).hidden = val !== 'description';
+    qs('[data-js="pdp-tab-panel-reviews"]', root).hidden = val !== 'reviews';
+  });
+
+  // Complete the look (other categories) & Related (same category)
+  const complementary = PRODUCTS.filter((p) => p.category !== product.category).slice(0, 4);
+  const completeGrid = qs('[data-js="complete-look"]', root);
+  completeGrid.innerHTML = complementary
+    .map((p) => renderProductCard(p, { wishlisted: isWished(p.id) }))
+    .join('');
+  staggerCards(completeGrid);
+
+  const related = PRODUCTS.filter((p) => p.id !== product.id && p.category === product.category).slice(0, 4);
+  const relatedGrid = qs('[data-js="related-products"]', root);
+  relatedGrid.innerHTML = related
+    .map((p) => renderProductCard(p, { wishlisted: isWished(p.id) }))
+    .join('');
+  staggerCards(relatedGrid);
+
+  // Sticky mobile bar via IntersectionObserver
+  const mainCta = qs('[data-js="pdp-main-cta"]', root);
+  const stickyBar = qs('[data-js="pdp-sticky-bar"]', root);
+  if (mainCta && stickyBar && 'IntersectionObserver' in window) {
+    const io = new IntersectionObserver((entries) => {
+      const hiddenAbove = !entries[0].isIntersecting;
+      stickyBar.classList.toggle('is-visible', hiddenAbove);
+      stickyBar.setAttribute('aria-hidden', String(!hiddenAbove));
+    });
+    io.observe(mainCta);
+  }
+
+  const mainMedia = qs('.pdp-main-media', root);
+  const lensEl = qs('[data-js="pdp-magnifier"]', root);
+  const LENS_SIZE = 176;
+  const LENS_RADIUS = LENS_SIZE / 2;
+  const LENS_ZOOM = 2.4;
+
+  const hideLens = () => {
+    lensEl?.classList.remove('is-active');
+  };
+
+  if (mainMedia && lensEl) {
+    const updateLens = (e) => {
+      if (e.pointerType !== 'mouse') return;
+      if (activeImageIdx >= product.images.length) {
+        hideLens();
+        return;
+      }
+      const rect = mainMedia.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const x = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+      const y = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
+      const stem = product.images[activeImageIdx] || product.images[0];
+      const imgUrlStr = `url("${imgUrl(stem, 800)}")`;
+      if (lensEl.style.backgroundImage !== imgUrlStr) {
+        lensEl.style.backgroundImage = imgUrlStr;
+      }
+      lensEl.style.setProperty('--lens-x', `${(x - LENS_RADIUS).toFixed(1)}px`);
+      lensEl.style.setProperty('--lens-y', `${(y - LENS_RADIUS).toFixed(1)}px`);
+      lensEl.style.backgroundSize = `${(rect.width * LENS_ZOOM).toFixed(1)}px ${(rect.height * LENS_ZOOM).toFixed(1)}px`;
+      lensEl.style.backgroundPosition = `${(LENS_RADIUS - x * LENS_ZOOM).toFixed(1)}px ${(LENS_RADIUS - y * LENS_ZOOM).toFixed(1)}px`;
+      lensEl.classList.add('is-active');
+    };
+
+    mainMedia.addEventListener('pointerenter', updateLens);
+    mainMedia.addEventListener('pointermove', updateLens);
+    mainMedia.addEventListener('pointerleave', hideLens);
+  }
+
+  const syncPdpImage = (idx) => {
+    const totalSlides = product.images.length + allVideos.length;
+    activeImageIdx = ((idx % totalSlides) + totalSlides) % totalSlides;
+    gallerySwiper?.slideTo(activeImageIdx);
+    qsa('[data-js="pdp-thumb"]', root).forEach((t) => {
+      t.classList.toggle('is-active', Number(t.dataset.idx) === activeImageIdx);
+    });
+    if (activeImageIdx < product.images.length) {
+      if (lensEl) {
+        const stem = product.images[activeImageIdx] || product.images[0];
+        lensEl.style.backgroundImage = `url("${imgUrl(stem, 800)}")`;
+      }
+    } else {
+      hideLens();
+    }
+  };
+
+  root.addEventListener('click', (e) => {
+    const thumb = e.target.closest('[data-js="pdp-thumb"]');
+    if (thumb) {
+      syncPdpImage(Number(thumb.dataset.idx));
+      return;
+    }
+
+    const lbOpen = e.target.closest('[data-js="open-lightbox"]');
+    if (lbOpen) {
+      hideLens();
+      openPhotoZoom({
+        images: product.images,
+        index: Number(lbOpen.dataset.idx),
+        alt: product.alt,
+        triggerEl: lbOpen,
+        onChange: syncPdpImage,
+      });
+      return;
+    }
+
+    const copyBtn = e.target.closest('[data-js="pdp-copy-link"]');
+    if (copyBtn) {
+      const url = window.location.href;
+      const markCopied = () => {
+        copyBtn.classList.add('is-copied');
+        copyBtn.innerHTML = `${iconSvg('check', 'icon--sm')}<span>Copied</span>`;
+        announce('Product link copied to clipboard.');
+        showToast('Product link copied.');
+        setTimeout(() => {
+          copyBtn.classList.remove('is-copied');
+          copyBtn.innerHTML = '<span>Copy link</span>';
+        }, 1800);
+      };
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(url).then(markCopied).catch(() => {
+          const ta = document.createElement('textarea');
+          ta.value = url;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+          markCopied();
+        });
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = url;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+        markCopied();
+      }
+      return;
+    }
+
+    const nativeShareBtn = e.target.closest('[data-js="pdp-native-share"]');
+    if (nativeShareBtn && typeof navigator.share === 'function') {
+      navigator
+        .share({
+          title: product.name,
+          text: `${product.name} — ${formatPrice(product.price)} at Wovenly`,
+          url: window.location.href,
+        })
+        .catch(() => {});
+      return;
+    }
+
+    const sizeGuideBtn = e.target.closest('[data-js="open-size-guide"]');
+    if (sizeGuideBtn) {
+      openOverlay(qs('[data-js="size-guide-modal"]', root), sizeGuideBtn);
+      return;
+    }
+
+    const colorBtn = e.target.closest('[data-js="pdp-color"]');
+    if (colorBtn) {
+      selectedColor = colorBtn.dataset.key;
+      qsa('[data-js="pdp-color"]', root).forEach((b) => b.classList.toggle('is-selected', b === colorBtn));
+      qs('[data-js="pdp-color-label"]', root).textContent = colorBtn.dataset.name;
+      return;
+    }
+
+    const sizeBtn = e.target.closest('[data-js="pdp-size"]');
+    if (sizeBtn) {
+      selectedSize = sizeBtn.dataset.size;
+      qsa('[data-js="pdp-size"]', root).forEach((b) => b.classList.toggle('is-selected', b === sizeBtn));
+      qs('[data-js="pdp-size-label"]', root).textContent = selectedSize;
+      const st = stockForSize(selectedSize);
+      const note = qs('[data-js="pdp-stock-note"]', root);
+      note.textContent = st <= 5 ? `Only ${st} left in size ${selectedSize}` : 'In stock · Ships within 24 hours';
+      note.classList.toggle('pdp-stock-note--ok', st > 5);
+      return;
+    }
+
+    if (e.target.closest('[data-js="pdp-dec"]')) {
+      qty = Math.max(1, qty - 1);
+      qs('[data-js="pdp-qty"]', root).textContent = String(qty);
+      return;
+    }
+
+    if (e.target.closest('[data-js="pdp-inc"]')) {
+      qty = Math.min(stockForSize(selectedSize), 10, qty + 1);
+      qs('[data-js="pdp-qty"]', root).textContent = String(qty);
+      return;
+    }
+
+    const addBtn = e.target.closest('[data-js="pdp-add"]');
+    if (addBtn && addBtn.dataset.busy !== '1') {
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const originalHtml = addBtn.innerHTML;
+      addBtn.dataset.busy = '1';
+
+      const finishPdpAdd = () => {
+        addToCart({ productId: product.id, size: selectedSize, color: selectedColor, qty });
+        flyToBag(addBtn, `assets/img/products/${product.images[0]}-480.webp`);
+
+        addBtn.classList.remove('is-adding');
+        addBtn.classList.add('is-added');
+        addBtn.innerHTML =
+          '<svg class="add-check-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Added to bag</span>';
+
+        const total = cartCount();
+        announce(`Added ${product.name} to bag. ${total} ${total === 1 ? 'item' : 'items'} in bag.`);
+
+        setTimeout(() => {
+          addBtn.classList.remove('is-added');
+          addBtn.innerHTML = originalHtml;
+          delete addBtn.dataset.busy;
+        }, 1200);
+      };
+
+      if (reduced) {
+        finishPdpAdd();
+      } else {
+        addBtn.classList.add('is-adding');
+        addBtn.innerHTML = '<span class="add-mini-spinner" aria-hidden="true"></span><span>Adding</span>';
+        setTimeout(finishPdpAdd, 240);
+      }
+    }
+  });
+}
+
+initProductPage();

@@ -1,0 +1,14 @@
+# Netlify local state
+.netlify/
+
+# Dependencies & build artifacts
+node_modules/
+dist/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+.vscode/
+.idea/
