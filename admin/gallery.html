@@ -111,10 +111,24 @@
         </a>
 
         <p class="admin-nav__group">Growth</p>
-        <a class="admin-nav__item" href="promos.html" data-js="admin-nav-link" data-tab="promos">
-          <svg class="icon icon--sm" aria-hidden="true"><use href="../assets/icons/sprite.svg#tag"/></svg>
-          <span>Promotions</span>
-        </a>
+        <div class="admin-nav__group-wrap" data-js="nav-group-promos">
+          <button type="button" class="admin-nav__item admin-nav__item--parent" data-js="nav-toggle-promos" aria-expanded="false" aria-controls="admin-submenu-promos">
+            <svg class="icon icon--sm" aria-hidden="true"><use href="../assets/icons/sprite.svg#tag"/></svg>
+            <span>Promotions</span>
+            <svg class="admin-nav__chevron" style="margin-inline-start:auto;" aria-hidden="true"><use href="../assets/icons/sprite.svg#chevron-right"/></svg>
+          </button>
+          <div class="admin-nav__submenu" id="admin-submenu-promos">
+            <div class="admin-nav__submenu-inner">
+              <a class="admin-nav__subitem" href="promos.html" data-js="admin-nav-link" data-tab="promos">
+                <span>Coupons</span>
+              </a>
+              <a class="admin-nav__subitem" href="discounts.html" data-js="admin-nav-link" data-tab="discounts">
+                <span>Discounts</span>
+                <span class="admin-nav__subcount" data-js="nav-count-discounts">0</span>
+              </a>
+            </div>
+          </div>
+        </div>
         <div class="admin-nav__group-wrap" data-js="nav-group-analytics">
           <button type="button" class="admin-nav__item admin-nav__item--parent" data-js="nav-toggle-analytics" aria-expanded="false" aria-controls="admin-submenu-analytics">
             <svg class="icon icon--sm" aria-hidden="true"><use href="../assets/icons/sprite.svg#trending-up"/></svg>

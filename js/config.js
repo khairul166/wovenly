@@ -18,6 +18,7 @@ export const ADMIN_KEYS = {
   REVIEWS: 'wv:admin:reviews',
   USERS: 'wv:admin:users',
   ROLES: 'wv:admin:roles',
+  DISCOUNTS: 'wv:admin:discounts',
 };
 
 export const DEFAULT_BRAND = {

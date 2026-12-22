@@ -178,7 +178,8 @@ const TAB_META = {
   'view-user': { title: 'User details', subtitle: 'View profile, assigned role, permissions, and order history.' },
   'add-user': { title: 'Add user', subtitle: 'Create a new user account with role-based permissions.' },
   gallery: { title: 'Gallery', subtitle: 'All storefront photos, banners, lookbook imagery, and product videos in one place.' },
-  promos: { title: 'Promotions', subtitle: 'Create and toggle discount codes synced to Cart and Checkout.' },
+  promos: { title: 'Coupons', subtitle: 'Create and toggle promo codes synced to Cart and Checkout.' },
+  discounts: { title: 'Category discounts', subtitle: 'Create automatic percentage or fixed discounts for specific categories.' },
   analytics: { title: 'Analytics overview', subtitle: 'Revenue, orders, and store performance with previous period comparison.' },
   'analytics-products': { title: 'Products analytics', subtitle: 'Track units sold, product revenue, and category performance.' },
   'analytics-orders': { title: 'Orders analytics', subtitle: 'Monitor order volume, average order value, and fulfillment trends.' },
@@ -222,6 +223,7 @@ const TAB_PAGES = {
   'add-user': 'add-user.html',
   gallery: 'gallery.html',
   promos: 'promos.html',
+  discounts: 'discounts.html',
   analytics: 'analytics.html',
   'analytics-products': 'analytics-products.html',
   'analytics-orders': 'analytics-orders.html',
@@ -987,6 +989,7 @@ function syncSidebarCounts() {
   qsa('[data-js="nav-count-attributes"]').forEach((el) => { el.textContent = String(attributes.length); });
   qsa('[data-js="nav-count-reviews"]').forEach((el) => { el.textContent = String(reviews.length); });
   qsa('[data-js="nav-count-roles"]').forEach((el) => { el.textContent = String(getRolesList().length); });
+  qsa('[data-js="nav-count-discounts"]').forEach((el) => { el.textContent = String(getDiscountRules().length); });
   qsa('[data-js="nav-count-customers"]').forEach((el) => { el.textContent = String(customers.length); });
   const oEl = qs('[data-js="nav-count-orders"]');
   const gEl = qs('[data-js="nav-count-gallery"]');
@@ -12045,6 +12048,269 @@ function renderAnalyticsView(root, section = 'overview') {
   });
 }
 
+/* ---------- Category & Bulk Discount Rules (Promotions → Discounts) ---------- */
+function getDiscountRules() {
+  const raw = readJson(ADMIN_KEYS.DISCOUNTS, null);
+  return Array.isArray(raw) ? raw : [];
+}
+
+function saveDiscountRules(list) {
+  writeJson(ADMIN_KEYS.DISCOUNTS, list);
+  syncSidebarCounts();
+}
+
+function getProductsForDiscountRule(rule, products) {
+  if (!rule || !rule.targetCategory || rule.targetCategory === 'all') return products;
+  return products.filter(
+    (p) =>
+      p.category === rule.targetCategory ||
+      (Array.isArray(p.categories) && p.categories.includes(rule.targetCategory))
+  );
+}
+
+function openDiscountRuleModal(existingId = null) {
+  const rules = getDiscountRules();
+  const existing = existingId ? rules.find((r) => r.id === existingId) : null;
+  const isEdit = Boolean(existing);
+  const catRows = buildCategoryTreeRows(getCategoriesList());
+
+  openCatalogModal({
+    title: isEdit ? 'Edit discount rule' : 'Add category discount',
+    subtitle: 'Apply a percentage or fixed discount across every product in a category.',
+    bodyHtml: `
+      <form data-js="discount-rule-form" style="display:flex;flex-direction:column;gap:var(--space-3);">
+        <div class="field">
+          <label class="field__label" for="dr-title">Rule name</label>
+          <input id="dr-title" class="field__input" type="text" name="title" value="${escapeHtml(existing?.title || '')}" placeholder="e.g. Shirts 30% Off Sale" required>
+        </div>
+        <div class="field">
+          <label class="field__label" for="dr-cat">Target category</label>
+          <select id="dr-cat" class="field__input field__select" name="targetCategory">
+            <option value="all" ${(existing?.targetCategory || 'all') === 'all' ? 'selected' : ''}>All products</option>
+            ${catRows
+              .map(
+                ({ cat, depth }) =>
+                  `<option value="${escapeHtml(cat.id)}" ${existing?.targetCategory === cat.id ? 'selected' : ''}>${'— '.repeat(Math.min(depth, 4))}${escapeHtml(cat.name)}</option>`
+              )
+              .join('')}
+          </select>
+        </div>
+        <div class="editor-grid-2">
+          <div class="field">
+            <label class="field__label" for="dr-type">Discount type</label>
+            <select id="dr-type" class="field__input field__select" name="type">
+              <option value="percent" ${(existing?.type || 'percent') === 'percent' ? 'selected' : ''}>Percentage (%)</option>
+              <option value="fixed" ${existing?.type === 'fixed' ? 'selected' : ''}>Fixed amount ($)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field__label" for="dr-val">Discount value</label>
+            <input id="dr-val" class="field__input" type="number" step="0.01" min="0.01" name="value" value="${escapeHtml(existing?.value ?? 30)}" placeholder="30" required>
+          </div>
+        </div>
+        <div class="editor-grid-2">
+          <div class="field">
+            <label class="field__label" for="dr-from">Start date (optional)</label>
+            <input id="dr-from" class="field__input" type="date" name="startDate" value="${escapeHtml(existing?.startDate || '')}">
+          </div>
+          <div class="field">
+            <label class="field__label" for="dr-to">End date (optional)</label>
+            <input id="dr-to" class="field__input" type="date" name="endDate" value="${escapeHtml(existing?.endDate || '')}">
+          </div>
+        </div>
+        <label class="checkbox">
+          <input type="checkbox" class="checkbox__input" name="active" ${existing?.active !== false ? 'checked' : ''}>
+          <span>Rule is active</span>
+        </label>
+        <div style="display:flex;justify-content:flex-end;gap:var(--space-2);padding-block-start:var(--space-2);border-block-start:1px solid var(--color-stone);">
+          <button type="button" class="btn btn--secondary btn--sm" data-js="close-catalog-modal">Cancel</button>
+          <button type="submit" class="btn btn--primary btn--sm">${isEdit ? 'Save rule' : 'Create rule'}</button>
+        </div>
+      </form>
+    `,
+    onMount: (body) => {
+      const form = qs('[data-js="discount-rule-form"]', body);
+      form?.addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        const fd = new FormData(form);
+        const title = String(fd.get('title') || '').trim();
+        const type = String(fd.get('type') || 'percent');
+        const value = Number(fd.get('value') || 0);
+        const startDate = String(fd.get('startDate') || '').trim();
+        const endDate = String(fd.get('endDate') || '').trim();
+
+        if (!title || value <= 0) {
+          showToast('Enter a rule name and valid discount value.');
+          return;
+        }
+        if (type === 'percent' && value > 95) {
+          showToast('Percentage discount cannot exceed 95%.');
+          return;
+        }
+        if (startDate && endDate && endDate < startDate) {
+          showToast('End date cannot be earlier than start date.');
+          return;
+        }
+
+        const record = {
+          id: existing?.id || `disc-${Date.now()}`,
+          title,
+          targetCategory: String(fd.get('targetCategory') || 'all'),
+          type,
+          value,
+          startDate,
+          endDate,
+          active: Boolean(fd.get('active')),
+          appliedCount: existing?.appliedCount || 0,
+        };
+        const next = [...rules];
+        if (isEdit) {
+          const idx = next.findIndex((r) => r.id === existing.id);
+          if (idx !== -1) next[idx] = record;
+        } else {
+          next.unshift(record);
+        }
+        saveDiscountRules(next);
+        closeCatalogModal();
+        showToast(isEdit ? `Saved "${title}".` : `Created discount rule "${title}".`);
+        renderActiveTab();
+      });
+    },
+  });
+}
+
+function renderDiscountsView(root) {
+  const rules = getDiscountRules();
+  const products = getProductsList();
+  const cats = getCategoriesList();
+  const catName = (id) => (id === 'all' ? 'All products' : (cats.find((c) => c.id === id)?.name || id));
+
+  root.innerHTML = `
+    <div class="admin-toolbar">
+      <p class="text-muted" style="font-size:var(--text-sm);">Automatically discount all products in a category (no coupon code required). Click <strong>Apply</strong> to update live product sale prices.</p>
+      <div class="admin-toolbar__actions">
+        <button type="button" class="btn btn--primary btn--sm" data-js="open-add-discount">
+          ${iconSvg('plus', 'icon--sm')}<span>Add discount rule</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="table-scroll">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>Rule</th>
+            <th>Category</th>
+            <th>Discount</th>
+            <th class="num-col">Products</th>
+            <th>Schedule</th>
+            <th>Status</th>
+            <th style="text-align:end;">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${
+            rules.length
+              ? rules
+                  .map((r) => {
+                    const matched = getProductsForDiscountRule(r, products);
+                    const discLabel = r.type === 'percent' ? `${r.value}% off` : `$${Number(r.value).toFixed(2)} off`;
+                    const schedLabel = r.startDate || r.endDate ? `${r.startDate || 'Now'} → ${r.endDate || 'No limit'}` : 'Always on';
+                    return `
+                      <tr>
+                        <td><strong>${escapeHtml(r.title)}</strong></td>
+                        <td>${escapeHtml(catName(r.targetCategory))}</td>
+                        <td><span class="status-pill status-pill--active">${escapeHtml(discLabel)}</span></td>
+                        <td class="num-col">${matched.length}</td>
+                        <td class="admin-card__sub">${escapeHtml(schedLabel)}</td>
+                        <td><span class="status-pill ${r.active !== false ? 'status-pill--instock' : 'status-pill--out'}">${r.active !== false ? 'Active' : 'Paused'}</span></td>
+                        <td style="text-align:end;">
+                          <div class="row-actions" style="justify-content:flex-end;">
+                            <button type="button" class="btn btn--primary btn--sm" data-js="apply-discount-rule" data-id="${escapeHtml(r.id)}">Apply</button>
+                            <button type="button" class="btn btn--secondary btn--sm" data-js="toggle-discount-rule" data-id="${escapeHtml(r.id)}">${r.active !== false ? 'Pause' : 'Enable'}</button>
+                            <button type="button" class="icon-action" data-js="edit-discount-rule" data-id="${escapeHtml(r.id)}" aria-label="Edit rule" title="Edit">${iconSvg('edit', 'icon--sm')}</button>
+                            <button type="button" class="icon-action icon-action--danger" data-js="delete-discount-rule" data-id="${escapeHtml(r.id)}" aria-label="Delete rule" title="Delete">${iconSvg('trash', 'icon--sm')}</button>
+                          </div>
+                        </td>
+                      </tr>
+                    `;
+                  })
+                  .join('')
+              : `<tr><td colspan="7" style="text-align:center;padding:var(--space-8);" class="text-muted">No category discount rules yet. Click <strong>Add discount rule</strong> to discount a whole category (e.g. 30% off Shirts).</td></tr>`
+          }
+        </tbody>
+      </table>
+    </div>
+  `;
+
+  qs('[data-js="open-add-discount"]', root)?.addEventListener('click', () => openDiscountRuleModal());
+  qsa('[data-js="edit-discount-rule"]', root).forEach((btn) => {
+    btn.addEventListener('click', () => openDiscountRuleModal(btn.dataset.id));
+  });
+  qsa('[data-js="toggle-discount-rule"]', root).forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const next = rules.map((r) => (r.id === btn.dataset.id ? { ...r, active: r.active === false } : r));
+      saveDiscountRules(next);
+      showToast('Discount rule status updated.');
+      renderActiveTab();
+    });
+  });
+  qsa('[data-js="delete-discount-rule"]', root).forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = rules.find((r) => r.id === btn.dataset.id);
+      if (!target) return;
+      openConfirmModal({
+        title: 'Delete discount rule?',
+        message: `Remove "${target.title}"? Already-applied product prices can be edited in Products.`,
+        confirmLabel: 'Delete',
+        danger: true,
+        onConfirm: () => {
+          saveDiscountRules(rules.filter((r) => r.id !== target.id));
+          showToast(`Deleted "${target.title}".`);
+          renderActiveTab();
+        },
+      });
+    });
+  });
+  qsa('[data-js="apply-discount-rule"]', root).forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const rule = rules.find((r) => r.id === btn.dataset.id);
+      if (!rule) return;
+      const matched = getProductsForDiscountRule(rule, products);
+      if (!matched.length) {
+        showToast('No products match this category.');
+        return;
+      }
+      const label = rule.type === 'percent' ? `${rule.value}% off` : `$${Number(rule.value).toFixed(2)} off`;
+      openConfirmModal({
+        title: `Apply ${label} to ${matched.length} product(s)?`,
+        message: `This sets the sale price (keeping regular price as comparePrice) for every product in "${catName(rule.targetCategory)}".`,
+        confirmLabel: 'Apply discount',
+        onConfirm: () => {
+          const matchedIds = new Set(matched.map((p) => p.id));
+          const updated = getProductsList().map((p) => {
+            if (!matchedIds.has(p.id)) return p;
+            const regularCents = p.comparePrice && p.comparePrice > p.price ? p.comparePrice : p.price;
+            const nextCents =
+              rule.type === 'percent'
+                ? Math.max(100, Math.round(regularCents * (1 - rule.value / 100)))
+                : Math.max(100, Math.round(regularCents - rule.value * 100));
+            return {
+              ...p,
+              comparePrice: regularCents,
+              price: nextCents,
+              ...(rule.startDate || rule.endDate ? { saleSchedule: { from: rule.startDate || '', to: rule.endDate || '' } } : {}),
+            };
+          });
+          saveProductsList(updated);
+          showToast(`Applied ${label} to ${matched.length} product(s).`);
+          renderActiveTab();
+        },
+      });
+    });
+  });
+}
+
 /* ---------- Active tab renderer & global events ---------- */
 function renderActiveTab() {
   const root = qs('[data-js="admin-content"]');
@@ -12060,6 +12326,8 @@ function renderActiveTab() {
   const usersSubTabs = ['customers', 'roles', 'view-user', 'add-user'];
   const analyticsSubTabs = ['analytics', 'analytics-products', 'analytics-orders', 'analytics-revenue', 'analytics-coupons', 'analytics-stock', 'analytics-taxes'];
   const isAnalyticsSection = analyticsSubTabs.includes(state.tab);
+  const promosSubTabs = ['promos', 'discounts'];
+  const isPromosSection = promosSubTabs.includes(state.tab);
   const isUsersSection = usersSubTabs.includes(state.tab);
   const settingsSubTabs = ['settings', 'settings-products', 'settings-shipping', 'settings-payments', 'settings-accounts', 'settings-emails', 'settings-integration', 'settings-visibility', 'settings-advanced'];
   const isSettingsSection = settingsSubTabs.includes(state.tab);
@@ -12084,7 +12352,9 @@ function renderActiveTab() {
         ? 'products'
         : isUsersSection
           ? 'customers'
-          : state.tab;
+          : isPromosSection
+            ? 'promos'
+            : state.tab;
 
   qsa('.admin-nav__item:not(.admin-nav__item--parent)').forEach((btn) => {
     const active = btn.dataset.tab === navTab;
@@ -12099,6 +12369,13 @@ function renderActiveTab() {
     if (isProductSection) prodGroup.classList.add('is-open');
     prodToggle?.classList.toggle('is-active', isProductSection);
     prodToggle?.setAttribute('aria-expanded', prodGroup.classList.contains('is-open') ? 'true' : 'false');
+  }
+  const promosGroup = qs('[data-js="nav-group-promos"]');
+  const promosToggle = qs('[data-js="nav-toggle-promos"]');
+  if (promosGroup) {
+    if (isPromosSection) promosGroup.classList.add('is-open');
+    promosToggle?.classList.toggle('is-active', isPromosSection);
+    promosToggle?.setAttribute('aria-expanded', promosGroup.classList.contains('is-open') ? 'true' : 'false');
   }
   const analyticsGroup = qs('[data-js="nav-group-analytics"]');
   const analyticsToggle = qs('[data-js="nav-toggle-analytics"]');
@@ -12123,7 +12400,7 @@ function renderActiveTab() {
   }
 
   qsa('.admin-nav__subitem').forEach((link) => {
-    const active = link.dataset.tab === ((isSettingsSection || isAnalyticsSection) ? state.tab : activeSubTab);
+    const active = link.dataset.tab === ((isSettingsSection || isAnalyticsSection || isPromosSection) ? state.tab : activeSubTab);
     link.classList.toggle('is-active', active);
     if (active) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
@@ -12155,6 +12432,7 @@ function renderActiveTab() {
   else if (state.tab === 'add-user') renderAddUserView(root);
   else if (state.tab === 'gallery') renderGalleryView(root);
   else if (state.tab === 'promos') renderPromosView(root);
+  else if (state.tab === 'discounts') renderDiscountsView(root);
   else if (state.tab === 'analytics') renderAnalyticsView(root, 'overview');
   else if (state.tab.startsWith('analytics-')) renderAnalyticsView(root, state.tab.replace('analytics-', ''));
   else if (state.tab === 'settings') renderSettingsView(root, 'general');
@@ -12199,6 +12477,16 @@ function initAdmin() {
     if (e.target.closest('[data-js="nav-toggle-products"]')) {
       const grp = qs('[data-js="nav-group-products"]');
       const btn = qs('[data-js="nav-toggle-products"]');
+      if (grp) {
+        const nextOpen = grp.classList.toggle('is-open');
+        btn?.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+      }
+      return;
+    }
+
+    if (e.target.closest('[data-js="nav-toggle-promos"]')) {
+      const grp = qs('[data-js="nav-group-promos"]');
+      const btn = qs('[data-js="nav-toggle-promos"]');
       if (grp) {
         const nextOpen = grp.classList.toggle('is-open');
         btn?.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
