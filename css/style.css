@@ -3528,3 +3528,64 @@ h4 {
     transform: none;
   }
 }
+
+/* Social Ordering Buttons (WhatsApp & Facebook Messenger) */
+.social-order-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--space-2);
+  margin-block-start: var(--space-2);
+}
+
+.social-order-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: 40px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-stone);
+  background-color: var(--color-surface);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard);
+}
+
+.social-order-btn:active {
+  transform: translateY(1px);
+}
+
+.social-order-btn--wa {
+  border-color: color-mix(in srgb, var(--color-fern) 40%, var(--color-stone));
+  color: var(--color-fern-dark);
+}
+
+.social-order-btn--wa:hover {
+  background-color: var(--color-fern-tint);
+  border-color: var(--color-fern);
+}
+
+.social-order-btn--msgr {
+  border-color: color-mix(in srgb, var(--color-ink) 26%, var(--color-stone));
+  color: var(--color-ink);
+}
+
+.social-order-btn--msgr:hover {
+  background-color: var(--color-paper);
+  border-color: var(--color-ink);
+}
+
+.social-order-btn svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}

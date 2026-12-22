@@ -4,6 +4,7 @@
  * and an animated recalculation state on Order summary whenever quantity or promo changes.
  */
 
+import { buildMessengerOrderUrl, buildWhatsAppOrderUrl, getSocialChannels } from '../channels.js';
 import { PROMO_CODES } from '../config.js';
 import { PRODUCTS, getProduct } from '../data/products.js';
 import { flyToWishlist } from '../animations.js';
@@ -229,6 +230,25 @@ function renderCartPage({ animateSummary = false } = {}) {
           </div>
 
           <a class="btn btn--primary btn--lg btn--full" data-js="cart-checkout-btn" href="checkout.html${appliedPromo ? `?promo=${encodeURIComponent(appliedPromo)}` : ''}">Checkout</a>
+          ${(() => {
+            const ch = getSocialChannels();
+            if (!ch.whatsapp.enabled && !ch.messenger.enabled) return '';
+            const payload = {
+              items: getCart().map((it) => {
+                const pr = getProduct(it.productId);
+                return { name: pr?.name || it.productId, color: it.color, size: it.size, qty: it.qty, lineTotal: (pr?.price || 0) * it.qty };
+              }),
+              subtotal: totals.subtotal,
+              discount: totals.discount,
+              total: totals.total,
+            };
+            return `
+              <div class="social-order-row" aria-label="Order via chat">
+                ${ch.whatsapp.enabled ? `<a class="social-order-btn social-order-btn--wa" href="${escapeHtml(buildWhatsAppOrderUrl(payload, ch))}" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg><span>WhatsApp</span></a>` : ''}
+                ${ch.messenger.enabled ? `<a class="social-order-btn social-order-btn--msgr" href="${escapeHtml(buildMessengerOrderUrl(payload, ch))}" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2C6.48 2 2 6.14 2 11.24c0 2.9 1.45 5.49 3.72 7.18V22l3.42-1.88c.91.25 1.87.39 2.86.39 5.52 0 10-4.14 10-9.27C22 6.14 17.52 2 12 2z"/><path d="m7.5 13.5 3.1-3.3 2.4 2.3 3.5-3.5"/></svg><span>Messenger</span></a>` : ''}
+              </div>
+            `;
+          })()}
           <a class="btn btn--secondary btn--full" href="shop.html">Continue shopping</a>
 
           <div class="summary-card__trust">

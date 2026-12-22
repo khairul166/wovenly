@@ -17,6 +17,7 @@ import {
 import { initBangladeshAddressSelector } from '../data/bd-locations.js';
 import { CATEGORIES, DEFAULT_PRODUCTS, PRODUCTS } from '../data/products.js';
 import { STORAGE_KEYS, getOrders, getUser } from '../store.js';
+import { DEFAULT_MSGR_TEMPLATE, DEFAULT_WA_TEMPLATE, buildWhatsAppInvoiceUrl } from '../channels.js';
 import { escapeHtml, formatPrice, iconSvg, qs, qsa, showToast } from '../ui.js';
 
 const ROOT_BASE = /\/admin(\/|$)/.test(window.location.pathname) || document.body?.dataset?.adminPage ? '../' : '';
@@ -1777,7 +1778,10 @@ function renderOrdersView(root) {
                     <td class="table-check-col">
                       <input type="checkbox" class="table-check" data-js="order-select-row" value="${escapeHtml(o.id)}" aria-label="Select order ${escapeHtml(o.id)}" ${isChecked ? 'checked' : ''}>
                     </td>
-                    <td class="num-col"><strong>${escapeHtml(o.id)}</strong></td>
+                    <td class="num-col">
+                      <strong>${escapeHtml(o.id)}</strong>
+                      ${o.channel && o.channel !== 'Website' ? `<span class="product-cell__meta" style="display:block;">${escapeHtml(o.channel)}</span>` : ''}
+                    </td>
                     <td class="num-col">
                       <span>${escapeHtml(formatDate(o.createdAt))}</span>
                       <span class="product-cell__meta" style="display:block;">${escapeHtml(formatTime(o.createdAt))}</span>
@@ -4813,41 +4817,102 @@ function renderSettingsView(root, section = 'general') {
 
   if (section === 'integration') {
     const ig = s.integration || {};
+    const waOn = ig.whatsappEnabled ?? Boolean(ig.whatsappNumber);
+    const msgrOn = ig.messengerEnabled ?? Boolean(ig.messengerUsername);
     root.innerHTML = `
-      <form class="admin-card settings-card-max" data-js="settings-section-form" data-section="integration">
-        <div class="admin-card__head">
-          <div>
-            <h2 class="admin-card__title">Analytics &amp; integrations</h2>
-            <p class="admin-card__sub">Connect third-party tracking, messaging widgets, and webhooks.</p>
+      <form style="display:flex;flex-direction:column;gap:var(--space-5);max-width:780px;" data-js="settings-section-form" data-section="integration">
+        <section class="admin-card">
+          <div class="admin-card__head">
+            <div>
+              <h2 class="admin-card__title">WhatsApp Business ordering</h2>
+              <p class="admin-card__sub">Let shoppers send pre-filled product, Bag &amp; Checkout orders directly to your WhatsApp.</p>
+            </div>
+            <label class="checkbox" style="margin:0;">
+              <input class="checkbox__input" type="checkbox" name="whatsappEnabled" ${waOn ? 'checked' : ''}>
+              <span>Enabled</span>
+            </label>
           </div>
-        </div>
-        <div class="editor-grid-2">
+          <div class="editor-grid-2">
+            <div class="field">
+              <label class="field__label" for="si-wa">WhatsApp Business number</label>
+              <input id="si-wa" class="field__input" type="text" name="whatsappNumber" value="${escapeHtml(ig.whatsappNumber || '')}" placeholder="e.g. +880 1711-000000">
+              <p class="admin-card__sub" style="margin-block-start:var(--space-1);">Include country code. Used by <code>wa.me</code> order &amp; invoice links.</p>
+            </div>
+            <div class="field">
+              <label class="field__label" for="si-wa-pid">Meta Phone Number ID (Laravel API)</label>
+              <input id="si-wa-pid" class="field__input" type="text" name="waPhoneNumberId" value="${escapeHtml(ig.waPhoneNumberId || '')}" placeholder="Optional — for Cloud API webhooks">
+            </div>
+          </div>
           <div class="field">
-            <label class="field__label" for="si-ga">Google Analytics (GA4) ID</label>
-            <input id="si-ga" class="field__input" type="text" name="gaId" value="${escapeHtml(ig.gaId || '')}" placeholder="G-XXXXXXXXXX">
+            <label class="field__label" for="si-wa-tpl">Order message template</label>
+            <textarea id="si-wa-tpl" class="field__input" rows="4" name="whatsappTemplate" style="resize:vertical;">${escapeHtml(ig.whatsappTemplate || DEFAULT_WA_TEMPLATE)}</textarea>
+            <p class="admin-card__sub" style="margin-block-start:var(--space-1);">Placeholders: <code>{store}</code>, <code>{items}</code>, <code>{subtotal}</code>, <code>{discount}</code>, <code>{total}</code></p>
+          </div>
+        </section>
+
+        <section class="admin-card">
+          <div class="admin-card__head">
+            <div>
+              <h2 class="admin-card__title">Facebook Messenger ordering</h2>
+              <p class="admin-card__sub">Route shoppers straight to your Page inbox via <code>m.me</code> with their order summary.</p>
+            </div>
+            <label class="checkbox" style="margin:0;">
+              <input class="checkbox__input" type="checkbox" name="messengerEnabled" ${msgrOn ? 'checked' : ''}>
+              <span>Enabled</span>
+            </label>
+          </div>
+          <div class="editor-grid-2">
+            <div class="field">
+              <label class="field__label" for="si-msgr">Facebook Page username</label>
+              <input id="si-msgr" class="field__input" type="text" name="messengerUsername" value="${escapeHtml(ig.messengerUsername || '')}" placeholder="e.g. wovenlystudio">
+              <p class="admin-card__sub" style="margin-block-start:var(--space-1);">Creates <code>https://m.me/&lt;username&gt;</code> links.</p>
+            </div>
+            <div class="field">
+              <label class="field__label" for="si-msgr-pid">Facebook Page ID (Laravel API)</label>
+              <input id="si-msgr-pid" class="field__input" type="text" name="messengerPageId" value="${escapeHtml(ig.messengerPageId || '')}" placeholder="Optional — for Messenger Send API">
+            </div>
           </div>
           <div class="field">
-            <label class="field__label" for="si-pixel">Meta / Facebook Pixel ID</label>
-            <input id="si-pixel" class="field__input" type="text" name="metaPixelId" value="${escapeHtml(ig.metaPixelId || '')}" placeholder="e.g. 123456789012345">
+            <label class="field__label" for="si-msgr-tpl">Order message template</label>
+            <textarea id="si-msgr-tpl" class="field__input" rows="3" name="messengerTemplate" style="resize:vertical;">${escapeHtml(ig.messengerTemplate || DEFAULT_MSGR_TEMPLATE)}</textarea>
           </div>
-        </div>
-        <div class="editor-grid-2">
-          <div class="field">
-            <label class="field__label" for="si-wa">WhatsApp Business number</label>
-            <input id="si-wa" class="field__input" type="text" name="whatsappNumber" value="${escapeHtml(ig.whatsappNumber || '')}" placeholder="+880 17XX-XXXXXX">
+        </section>
+
+        <section class="admin-card">
+          <div class="admin-card__head">
+            <div>
+              <h2 class="admin-card__title">Analytics, webhooks &amp; API</h2>
+              <p class="admin-card__sub">Prepared for Laravel dynamic backend integration (Meta Cloud API &amp; order webhooks).</p>
+            </div>
           </div>
-          <div class="field">
-            <label class="field__label" for="si-webhook">Order webhook URL</label>
-            <input id="si-webhook" class="field__input" type="url" name="webhookUrl" value="${escapeHtml(ig.webhookUrl || '')}" placeholder="https://example.com/webhooks/orders">
+          <div class="editor-grid-2">
+            <div class="field">
+              <label class="field__label" for="si-ga">Google Analytics (GA4) ID</label>
+              <input id="si-ga" class="field__input" type="text" name="gaId" value="${escapeHtml(ig.gaId || '')}" placeholder="G-XXXXXXXXXX">
+            </div>
+            <div class="field">
+              <label class="field__label" for="si-pixel">Meta / Facebook Pixel ID</label>
+              <input id="si-pixel" class="field__input" type="text" name="metaPixelId" value="${escapeHtml(ig.metaPixelId || '')}" placeholder="e.g. 123456789012345">
+            </div>
           </div>
-        </div>
-        <label class="checkbox">
-          <input class="checkbox__input" type="checkbox" name="enableApi" ${ig.enableApi ? 'checked' : ''}>
-          <span>Enable REST API access (connect external ERP / courier apps)</span>
-        </label>
-        <div class="drawer-sticky-actions">
-          <button type="submit" class="btn btn--primary">Save integrations</button>
-        </div>
+          <div class="editor-grid-2">
+            <div class="field">
+              <label class="field__label" for="si-webhook">Order webhook URL</label>
+              <input id="si-webhook" class="field__input" type="url" name="webhookUrl" value="${escapeHtml(ig.webhookUrl || '')}" placeholder="https://your-laravel-app.com/api/webhooks/orders">
+            </div>
+            <div class="field">
+              <label class="field__label" for="si-vtoken">Meta Webhook verify token</label>
+              <input id="si-vtoken" class="field__input" type="text" name="webhookVerifyToken" value="${escapeHtml(ig.webhookVerifyToken || '')}" placeholder="Optional — Meta callback verification">
+            </div>
+          </div>
+          <label class="checkbox">
+            <input class="checkbox__input" type="checkbox" name="enableApi" ${ig.enableApi ? 'checked' : ''}>
+            <span>Enable REST API access (connect Laravel / ERP / courier apps)</span>
+          </label>
+          <div class="drawer-sticky-actions">
+            <button type="submit" class="btn btn--primary">Save integrations</button>
+          </div>
+        </section>
       </form>
     `;
     return;
@@ -5896,6 +5961,9 @@ function renderOrderDetailsView(root) {
             <p class="od-hero__meta">Placed ${escapeHtml(formatDateTime(order.createdAt))} &middot; ${escapeHtml(order.channel || 'Website')} &middot; ${(order.items || []).reduce((s, i) => s + (i.qty || 1), 0)} items &middot; <strong>${escapeHtml(formatPrice(order.totals?.total || 0))}</strong></p>
           </div>
           <div class="od-hero__actions no-print">
+            <a class="btn btn--secondary btn--sm" href="${escapeHtml(buildWhatsAppInvoiceUrl(order))}" target="_blank" rel="noopener" title="Send order update on WhatsApp">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="14" height="14" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg><span>WhatsApp invoice</span>
+            </a>
             <a class="btn btn--secondary btn--sm" href="${ROOT_BASE}track-order.html?order=${encodeURIComponent(order.id)}" target="_blank" rel="noopener">
               ${iconSvg('external-link', 'icon--sm')}<span>Track order</span>
             </a>
