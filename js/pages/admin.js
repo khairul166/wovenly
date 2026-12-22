@@ -12050,6 +12050,145 @@ function initAdmin() {
       return;
     }
 
+    // Gallery detail modal actions (copy URL & delete single media)
+    const copyMediaBtn = e.target.closest('[data-js="copy-media-src"]');
+    if (copyMediaBtn) {
+      copyText(copyMediaBtn.dataset.src || '', 'Media URL copied to clipboard.');
+      return;
+    }
+
+    const delMediaBtn = e.target.closest('[data-js="delete-media"]');
+    if (delMediaBtn) {
+      const mid = delMediaBtn.dataset.mediaId;
+      if (!mid) return;
+      openConfirmModal({
+        title: 'Delete media item?',
+        message: 'Remove this file from your Gallery?',
+        confirmLabel: 'Delete',
+        danger: true,
+        onConfirm: () => {
+          saveCustomMedia(getCustomMedia().filter((m) => m.id !== mid));
+          saveDeletedMediaIds([...getDeletedMediaIds(), mid]);
+          closeMediaModals();
+          showToast('Media item deleted.');
+          renderActiveTab();
+        },
+      });
+      return;
+    }
+
+    // Shipping settings actions
+    if (e.target.closest('[data-js="open-add-shipping"]')) {
+      openAddShippingWizard();
+      return;
+    }
+    const editShipBtn = e.target.closest('[data-js="edit-shipping-method"]');
+    if (editShipBtn) {
+      openAddShippingWizard(editShipBtn.dataset.id);
+      return;
+    }
+    const toggleShipBtn = e.target.closest('[data-js="toggle-shipping-method"]');
+    if (toggleShipBtn) {
+      const id = toggleShipBtn.dataset.id;
+      const list = getConfiguredShippingMethods();
+      const next = list.map((m) => (m.id === id ? { ...m, active: m.active === false } : m));
+      const updated = next.find((m) => m.id === id);
+      saveSettings({ ...getSettings(), shippingMethods: next });
+      if (updated) {
+        const isOn = updated.active !== false;
+        toggleShipBtn.classList.toggle('is-on', isOn);
+        toggleShipBtn.setAttribute('aria-checked', isOn ? 'true' : 'false');
+        const label = toggleShipBtn.closest('.pay-switch-wrap')?.querySelector('.pay-switch-label');
+        if (label) label.textContent = isOn ? 'Active' : 'Disabled';
+        showToast(`${updated.label || updated.name} ${isOn ? 'enabled' : 'disabled'}.`);
+      }
+      return;
+    }
+    const delShipBtn = e.target.closest('[data-js="delete-shipping-method"]');
+    if (delShipBtn) {
+      const id = delShipBtn.dataset.id;
+      const list = getConfiguredShippingMethods();
+      const target = list.find((m) => m.id === id);
+      if (!target) return;
+      openConfirmModal({
+        title: `Remove "${target.label || target.name}"?`,
+        message: 'This shipping method will no longer appear at checkout.',
+        confirmLabel: 'Remove',
+        danger: true,
+        onConfirm: () => {
+          saveSettings({ ...getSettings(), shippingMethods: list.filter((m) => m.id !== id) });
+          showToast(`Removed "${target.label || target.name}".`);
+          renderActiveTab();
+        },
+      });
+      return;
+    }
+
+    // Payment settings actions
+    if (e.target.closest('[data-js="open-add-payment"]')) {
+      openAddPaymentWizard();
+      return;
+    }
+    const editPayBtn = e.target.closest('[data-js="edit-payment-method"]');
+    if (editPayBtn) {
+      openAddPaymentWizard(editPayBtn.dataset.id);
+      return;
+    }
+    const togglePayBtn = e.target.closest('[data-js="toggle-payment-method"]');
+    if (togglePayBtn) {
+      const id = togglePayBtn.dataset.id;
+      const list = getConfiguredPaymentMethods();
+      const next = list.map((m) => (m.id === id ? { ...m, active: m.active === false } : m));
+      const updated = next.find((m) => m.id === id);
+      saveSettings({ ...getSettings(), paymentMethods: next });
+      if (updated) {
+        const isOn = updated.active !== false;
+        togglePayBtn.classList.toggle('is-on', isOn);
+        togglePayBtn.setAttribute('aria-checked', isOn ? 'true' : 'false');
+        const label = togglePayBtn.closest('.pay-switch-wrap')?.querySelector('.pay-switch-label');
+        if (label) label.textContent = isOn ? 'Active' : 'Disabled';
+        showToast(`${updated.label || updated.name} ${isOn ? 'enabled' : 'disabled'}.`);
+      }
+      return;
+    }
+    const delPayBtn = e.target.closest('[data-js="delete-payment-method"]');
+    if (delPayBtn) {
+      const id = delPayBtn.dataset.id;
+      const list = getConfiguredPaymentMethods();
+      const target = list.find((m) => m.id === id);
+      if (!target) return;
+      openConfirmModal({
+        title: `Remove "${target.label || target.name}"?`,
+        message: 'This payment method will no longer appear at checkout.',
+        confirmLabel: 'Remove',
+        danger: true,
+        onConfirm: () => {
+          saveSettings({ ...getSettings(), paymentMethods: list.filter((m) => m.id !== id) });
+          showToast(`Removed "${target.label || target.name}".`);
+          renderActiveTab();
+        },
+      });
+      return;
+    }
+
+    // Advanced settings factory reset
+    if (e.target.closest('[data-js="reset-all-admin"]')) {
+      openConfirmModal({
+        title: 'Reset admin data to defaults?',
+        message: 'This clears custom products, orders, categories, brands, tags, media, users, roles, and settings stored locally.',
+        confirmLabel: 'Reset everything',
+        danger: true,
+        onConfirm: () => {
+          Object.values(ADMIN_KEYS).forEach((k) => {
+            try { localStorage.removeItem(k); } catch { /* ignore */ }
+          });
+          showToast('Admin data reset to defaults.');
+          setTimeout(() => window.location.reload(), 300);
+        },
+      });
+      return;
+    }
+
     // Promotions
     if (e.target.closest('[data-js="open-new-promo"]')) {
       openCatalogModal({
