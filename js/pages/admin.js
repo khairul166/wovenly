@@ -12201,6 +12201,16 @@ function initAdmin() {
       return;
     }
 
+    if (e.target.closest('[data-js="nav-toggle-analytics"]')) {
+      const grp = qs('[data-js="nav-group-analytics"]');
+      const btn = qs('[data-js="nav-toggle-analytics"]');
+      if (grp) {
+        const nextOpen = grp.classList.toggle('is-open');
+        btn?.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+      }
+      return;
+    }
+
     if (e.target.closest('[data-js="nav-toggle-users"]')) {
       const grp = qs('[data-js="nav-group-users"]');
       const btn = qs('[data-js="nav-toggle-users"]');
