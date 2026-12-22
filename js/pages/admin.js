@@ -2343,8 +2343,8 @@ function renderViewUserView(root) {
         ${
           user.isCustom
             ? `
-              <section class="admin-card">
-                <button type="button" class="btn btn--ghost btn--full" style="color:var(--color-error);" data-js="vu-delete-user">${iconSvg('trash', 'icon--sm')}<span>Delete user</span></button>
+              <section class="admin-card form-actions">
+                <button type="button" class="form-actions__btn form-actions__btn--danger" data-js="vu-delete-user">${iconSvg('trash', 'icon--sm')}<span>Delete user</span></button>
               </section>
             `
             : ''
@@ -2503,9 +2503,11 @@ function renderAddUserView(root) {
           </ul>
         </section>
 
-        <section class="admin-card" style="gap:var(--space-2);">
-          <button type="submit" class="btn btn--primary btn--lg btn--full">Create user</button>
-          <a class="btn btn--ghost btn--full" href="users.html">Cancel</a>
+        <section class="admin-card form-actions">
+          <div class="form-actions__row">
+            <button type="submit" class="form-actions__btn form-actions__btn--primary">Create user</button>
+            <a class="form-actions__btn form-actions__btn--secondary" href="users.html">Cancel</a>
+          </div>
         </section>
       </aside>
     </form>
@@ -5064,8 +5066,10 @@ function renderCreateOrderView(root) {
 
           <div class="summary-card__rows" data-js="co-summary-rows" aria-live="polite"></div>
 
-          <button type="submit" class="btn btn--primary btn--lg btn--full" data-js="co-submit-btn">Create order</button>
-          <a class="btn btn--secondary btn--full" href="orders.html">Cancel</a>
+          <div class="form-actions__row" style="margin-block-start:var(--space-2);">
+            <button type="submit" class="form-actions__btn form-actions__btn--primary" data-js="co-submit-btn">Create order</button>
+            <a class="form-actions__btn form-actions__btn--secondary" href="orders.html">Cancel</a>
+          </div>
         </div>
       </aside>
     </form>
@@ -7482,17 +7486,16 @@ function renderProductFormView(root, { isEdit = false } = {}) {
           </button>
         </section>
 
-        <section class="admin-card" style="gap:var(--space-2);">
-          <button type="submit" class="btn btn--primary btn--lg btn--full">${isEdit ? 'Save changes' : 'Create product'}</button>
+        <section class="admin-card form-actions">
+          <div class="form-actions__row">
+            <button type="submit" class="form-actions__btn form-actions__btn--primary">${isEdit ? 'Save changes' : 'Create product'}</button>
+            <a class="form-actions__btn form-actions__btn--secondary" href="products.html">Cancel</a>
+          </div>
           ${
             isEdit
-              ? `<a class="btn btn--secondary btn--full" href="${ROOT_BASE}product.html?id=${encodeURIComponent(existing.id)}" target="_blank" rel="noopener">${iconSvg('external-link', 'icon--sm')}<span>View on storefront</span></a>`
-              : ''
-          }
-          <a class="btn btn--ghost btn--full" href="products.html">Cancel</a>
-          ${
-            isEdit
-              ? `<button type="button" class="btn btn--ghost btn--full" style="color:var(--color-error);" data-js="pf-delete-product">${iconSvg('trash', 'icon--sm')}<span>Delete product</span></button>`
+              ? `<a class="form-actions__btn form-actions__btn--secondary" href="${ROOT_BASE}product.html?id=${encodeURIComponent(existing.id)}" target="_blank" rel="noopener">${iconSvg('external-link', 'icon--sm')}<span>View on storefront</span></a>
+                 <div class="form-actions__divider"></div>
+                 <button type="button" class="form-actions__btn form-actions__btn--danger" data-js="pf-delete-product">${iconSvg('trash', 'icon--sm')}<span>Delete product</span></button>`
               : ''
           }
         </section>
@@ -9791,12 +9794,15 @@ function renderCategoryFormView(root, { isEdit = false } = {}) {
             <span class="admin-card__sub">Search visibility</span>
             <span class="status-pill ${initialVis === 'allow' ? 'status-pill--instock' : 'status-pill--out'}" data-js="cf-prev-vis">${initialVis === 'allow' ? 'Allow' : 'Disallow'}</span>
           </div>
-          <div style="display:flex;flex-direction:column;gap:var(--space-2);padding-block-start:var(--space-2);">
-            <button type="submit" class="btn btn--primary btn--full">${isEdit ? 'Save changes' : 'Create category'}</button>
-            <a class="btn btn--secondary btn--full" href="categories.html">Cancel</a>
+          <div class="form-actions" style="padding-block-start:var(--space-2);">
+            <div class="form-actions__row">
+              <button type="submit" class="form-actions__btn form-actions__btn--primary">${isEdit ? 'Save changes' : 'Create category'}</button>
+              <a class="form-actions__btn form-actions__btn--secondary" href="categories.html">Cancel</a>
+            </div>
             ${
               isEdit && existing
-                ? `<button type="button" class="btn btn--secondary btn--full gallery-bulk-delete" data-js="cf-delete-btn">${iconSvg('trash', 'icon--sm')}<span>Delete category</span></button>`
+                ? `<div class="form-actions__divider"></div>
+                   <button type="button" class="form-actions__btn form-actions__btn--danger" data-js="cf-delete-btn">${iconSvg('trash', 'icon--sm')}<span>Delete category</span></button>`
                 : ''
             }
           </div>
@@ -10328,12 +10334,15 @@ function renderBrandFormView(root, { isEdit = false } = {}) {
             <span class="admin-card__sub">Status</span>
             <span class="status-pill ${isActive ? 'status-pill--instock' : 'status-pill--out'}" data-js="bf-prev-status">${isActive ? 'Active' : 'Paused'}</span>
           </div>
-          <div style="display:flex;flex-direction:column;gap:var(--space-2);padding-block-start:var(--space-2);">
-            <button type="submit" class="btn btn--primary btn--full">${isEdit ? 'Save changes' : 'Create brand'}</button>
-            <a class="btn btn--secondary btn--full" href="brands.html">Cancel</a>
+          <div class="form-actions" style="padding-block-start:var(--space-2);">
+            <div class="form-actions__row">
+              <button type="submit" class="form-actions__btn form-actions__btn--primary">${isEdit ? 'Save changes' : 'Create brand'}</button>
+              <a class="form-actions__btn form-actions__btn--secondary" href="brands.html">Cancel</a>
+            </div>
             ${
               isEdit && existing
-                ? `<button type="button" class="btn btn--secondary btn--full gallery-bulk-delete" data-js="bf-delete-btn">${iconSvg('trash', 'icon--sm')}<span>Delete brand</span></button>`
+                ? `<div class="form-actions__divider"></div>
+                   <button type="button" class="form-actions__btn form-actions__btn--danger" data-js="bf-delete-btn">${iconSvg('trash', 'icon--sm')}<span>Delete brand</span></button>`
                 : ''
             }
           </div>
@@ -10770,12 +10779,15 @@ function renderTagFormView(root, { isEdit = false } = {}) {
             <span class="admin-card__sub">Search visibility</span>
             <span class="status-pill ${initialVis === 'allow' ? 'status-pill--instock' : 'status-pill--out'}" data-js="tf-prev-vis">${initialVis === 'allow' ? 'Allow' : 'Disallow'}</span>
           </div>
-          <div style="display:flex;flex-direction:column;gap:var(--space-2);padding-block-start:var(--space-2);">
-            <button type="submit" class="btn btn--primary btn--full">${isEdit ? 'Save changes' : 'Create tag'}</button>
-            <a class="btn btn--secondary btn--full" href="tags.html">Cancel</a>
+          <div class="form-actions" style="padding-block-start:var(--space-2);">
+            <div class="form-actions__row">
+              <button type="submit" class="form-actions__btn form-actions__btn--primary">${isEdit ? 'Save changes' : 'Create tag'}</button>
+              <a class="form-actions__btn form-actions__btn--secondary" href="tags.html">Cancel</a>
+            </div>
             ${
               isEdit && existing
-                ? `<button type="button" class="btn btn--secondary btn--full gallery-bulk-delete" data-js="tf-delete-btn">${iconSvg('trash', 'icon--sm')}<span>Delete tag</span></button>`
+                ? `<div class="form-actions__divider"></div>
+                   <button type="button" class="form-actions__btn form-actions__btn--danger" data-js="tf-delete-btn">${iconSvg('trash', 'icon--sm')}<span>Delete tag</span></button>`
                 : ''
             }
           </div>
@@ -12283,10 +12295,17 @@ function renderDiscountFormView(root, { isEdit = false } = {}) {
           <div style="display:flex;flex-direction:column;gap:var(--space-3);" data-js="dp-live-summary"></div>
         </section>
 
-        <section class="admin-card" style="gap:var(--space-2);">
-          <button type="submit" class="btn btn--primary btn--lg btn--full">${isEdit ? 'Save changes' : 'Create rule'}</button>
-          <a class="btn btn--ghost btn--full" href="discounts.html">Cancel</a>
-          ${isEdit && existing ? `<button type="button" class="btn btn--ghost btn--full" style="color:var(--color-error);" data-js="dp-delete-rule">${iconSvg('trash', 'icon--sm')}<span>Delete rule</span></button>` : ''}
+        <section class="admin-card form-actions">
+          <div class="form-actions__row">
+            <button type="submit" class="form-actions__btn form-actions__btn--primary">${isEdit ? 'Save changes' : 'Create rule'}</button>
+            <a class="form-actions__btn form-actions__btn--secondary" href="discounts.html">Cancel</a>
+          </div>
+          ${
+            isEdit && existing
+              ? `<div class="form-actions__divider"></div>
+                 <button type="button" class="form-actions__btn form-actions__btn--danger" data-js="dp-delete-rule">${iconSvg('trash', 'icon--sm')}<span>Delete rule</span></button>`
+              : ''
+          }
         </section>
       </aside>
     </form>
