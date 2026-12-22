@@ -5224,12 +5224,12 @@ th[aria-sort="descending"] .sort-arrow--up {
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  height: 38px;
+  height: 40px;
   padding: 0 var(--space-4);
   border-radius: var(--radius-sm);
-  font-family: var(--font-sans);
+  font-family: var(--font-body);
   font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
+  font-weight: 600;
   line-height: 1;
   text-decoration: none;
   cursor: pointer;
@@ -5237,6 +5237,7 @@ th[aria-sort="descending"] .sort-arrow--up {
   transition: background-color var(--duration-fast) var(--ease-standard),
     border-color var(--duration-fast) var(--ease-standard),
     color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard),
     transform var(--duration-fast) var(--ease-standard);
 }
 
@@ -5245,25 +5246,27 @@ th[aria-sort="descending"] .sort-arrow--up {
 }
 
 .form-actions__btn--primary {
-  background-color: var(--color-forest);
-  color: var(--color-pure);
-  border: 1px solid var(--color-forest);
+  background-color: var(--color-fern);
+  color: var(--color-surface);
+  border: 1px solid var(--color-fern);
+  box-shadow: 0 1px 2px rgb(26 34 56 / 0.08);
 }
 
 .form-actions__btn--primary:hover {
-  background-color: var(--color-forest-hover);
-  border-color: var(--color-forest-hover);
+  background-color: var(--color-fern-dark);
+  border-color: var(--color-fern-dark);
+  box-shadow: 0 2px 6px rgb(46 107 88 / 0.24);
 }
 
 .form-actions__btn--secondary {
-  background-color: var(--color-pure);
-  color: var(--color-charcoal);
-  border: 1px solid var(--color-stone-dark);
+  background-color: var(--color-surface);
+  color: var(--color-ink);
+  border: 1px solid var(--color-stone);
 }
 
 .form-actions__btn--secondary:hover {
-  background-color: var(--color-surface);
-  border-color: var(--color-charcoal);
+  background-color: var(--color-paper);
+  border-color: var(--color-muted);
 }
 
 .form-actions__divider {
@@ -5274,12 +5277,12 @@ th[aria-sort="descending"] .sort-arrow--up {
 
 .form-actions__btn--danger {
   width: 100%;
-  background-color: var(--color-pure);
+  background-color: var(--color-surface);
   color: var(--color-error);
-  border: 1px solid color-mix(in srgb, var(--color-error) 35%, var(--color-pure));
+  border: 1px solid color-mix(in srgb, var(--color-error) 32%, var(--color-surface));
 }
 
 .form-actions__btn--danger:hover {
-  background-color: color-mix(in srgb, var(--color-error) 8%, var(--color-pure));
+  background-color: var(--color-error-tint);
   border-color: var(--color-error);
 }
