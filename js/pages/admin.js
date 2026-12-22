@@ -10927,8 +10927,6 @@ function renderReviewsView(root) {
                           <div class="admin-card__sub">${escapeHtml(r.comment)}</div>
                         </td>
                         <td>
-                          <select class="admin-select" style="height:34px;font-size:var(--text-xs);" data-js="review-status-select" data-id="${escapeHtml(r.id)}" aria-label="Review status">
-                            <option value="approved" ${r.status === 'approved' ? 'selected' : ''}>Approved</option>
                             <option value="pending" ${r.status === 'pending' ? 'selected' : ''}>Pending</option>
                             <option value="hidden" ${r.status === 'hidden' ? 'selected' : ''}>Hidden</option>
                           </select>
