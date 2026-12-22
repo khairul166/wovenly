@@ -11626,8 +11626,9 @@ function initAdmin() {
       return;
     }
 
-    const pgBtn = e.target.closest('[data-js="page-btn"]');
-    if (pgBtn) {
+    // Shared table pagination buttons (Products, Categories, Brands, Tags, Attributes, Reviews, Users)
+    const pgBtn = e.target.closest('[data-js="table-page"], [data-js="page-btn"]');
+    if (pgBtn && !pgBtn.disabled) {
       const tbl = pgBtn.dataset.table;
       const page = Number(pgBtn.dataset.page || 1);
       if (tbl) {
@@ -11652,41 +11653,23 @@ function initAdmin() {
       return;
     }
 
-    const galleryFilterBtn = e.target.closest('[data-js="gallery-filter"]');
-    if (galleryFilterBtn) {
-      state.galleryFilter = galleryFilterBtn.dataset.filter || 'all';
-      state.galleryLimit = 15;
-      renderActiveTab();
+    // Products export JSON
+    if (e.target.closest('[data-js="export-products"]')) {
+      const list = getProductsList();
+      const blob = new Blob([JSON.stringify(list, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'wovenly-products.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast(`Exported ${list.length} products as JSON.`);
       return;
     }
 
-    if (e.target.closest('[data-js="gallery-load-more"]')) {
-      state.galleryLimit += 15;
-      renderActiveTab();
-      return;
-    }
-
-    if (e.target.closest('[data-js="open-add-media"]')) {
-      openAddMediaModal();
-      return;
-    }
-
-    const mediaTile = e.target.closest('[data-js="gallery-open-item"]');
-    if (mediaTile && !state.gallerySelectMode) {
-      openMediaPreviewModal(mediaTile.dataset.mediaId);
-      return;
-    }
-
-    if (e.target.closest('[data-js="close-media-modal"]') || e.target.closest('[data-js="close-media-preview"]')) {
-      closeMediaModals();
-      return;
-    }
-
-    if (e.target.closest('[data-js="close-drawer"]')) {
-      closeDrawers();
-      return;
-    }
-
+    // Products row actions & bulk actions
     const delProdBtn = e.target.closest('[data-js="delete-product"]');
     if (delProdBtn) {
       const id = delProdBtn.dataset.productId;
@@ -11699,6 +11682,7 @@ function initAdmin() {
         danger: true,
         onConfirm: () => {
           saveProductsList(getProductsList().filter((p) => p.id !== id));
+          state.productSelected.delete(id);
           showToast(`Deleted "${target.name}".`);
           renderActiveTab();
         },
@@ -11731,9 +11715,48 @@ function initAdmin() {
       if (!cat) { showToast('Choose a target category first.'); return; }
       const ids = new Set(state.productSelected);
       if (!ids.size) return;
-      saveProductsList(getProductsList().map((p) => (ids.has(p.id) ? { ...p, category: cat } : p)));
+      saveProductsList(getProductsList().map((p) => (ids.has(p.id) ? { ...p, category: cat, categories: [cat] } : p)));
       state.productSelected.clear();
       showToast(`Updated category for ${ids.size} product(s).`);
+      renderActiveTab();
+      return;
+    }
+
+    const prodBulkStockBtn = e.target.closest('[data-js="prod-bulk-stock"]');
+    if (prodBulkStockBtn) {
+      const mode = prodBulkStockBtn.dataset.mode;
+      const ids = new Set(state.productSelected);
+      if (!ids.size) return;
+      saveProductsList(getProductsList().map((p) => {
+        if (!ids.has(p.id)) return p;
+        const nextStock = { ...(p.stock || {}) };
+        Object.keys(nextStock).forEach((k) => {
+          nextStock[k] = mode === 'out' ? 0 : Math.max(0, (Number(nextStock[k]) || 0) + 10);
+        });
+        if (!Object.keys(nextStock).length) nextStock['One size'] = mode === 'out' ? 0 : 10;
+        return { ...p, stock: nextStock };
+      }));
+      state.productSelected.clear();
+      showToast(mode === 'out' ? `Marked ${ids.size} product(s) out of stock.` : `Restocked ${ids.size} product(s) (+10 each size).`);
+      renderActiveTab();
+      return;
+    }
+
+    if (e.target.closest('[data-js="prod-bulk-duplicate"]')) {
+      const ids = Array.from(state.productSelected);
+      if (!ids.length) return;
+      const list = getProductsList();
+      const stamp = Date.now().toString().slice(-4);
+      let count = 0;
+      ids.forEach((id, i) => {
+        const orig = list.find((p) => p.id === id);
+        if (!orig) return;
+        list.unshift({ ...orig, id: `${orig.id}-copy-${stamp}${i}`, name: `${orig.name} (Copy)` });
+        count += 1;
+      });
+      saveProductsList(list);
+      state.productSelected.clear();
+      showToast(`Duplicated ${count} product(s).`);
       renderActiveTab();
       return;
     }
@@ -11756,13 +11779,334 @@ function initAdmin() {
       return;
     }
 
+    // Categories bulk & row delete
+    const catBulkVis = e.target.closest('[data-js="cat-bulk-vis"]');
+    if (catBulkVis) {
+      const vis = catBulkVis.dataset.vis || 'allow';
+      const ids = new Set(state.categorySelected);
+      saveCategoriesList(getCategoriesList().map((c) => (ids.has(c.id) ? { ...c, seo: { ...(c.seo || {}), visibility: vis } } : c)));
+      state.categorySelected.clear();
+      showToast(`Updated search visibility for ${ids.size} category(ies).`);
+      renderActiveTab();
+      return;
+    }
+    if (e.target.closest('[data-js="cat-bulk-clear"]')) { state.categorySelected.clear(); renderActiveTab(); return; }
+    if (e.target.closest('[data-js="cat-bulk-delete"]')) {
+      const ids = new Set(state.categorySelected);
+      if (!ids.size) return;
+      openConfirmModal({
+        title: `Delete ${ids.size} ${ids.size === 1 ? 'category' : 'categories'}?`,
+        message: 'Products using these categories remain in your catalog.',
+        confirmLabel: 'Delete selected',
+        danger: true,
+        onConfirm: () => {
+          saveCategoriesList(getCategoriesList().filter((c) => !ids.has(c.id)));
+          state.categorySelected.clear();
+          showToast(`Deleted ${ids.size} category(ies).`);
+          renderActiveTab();
+        },
+      });
+      return;
+    }
+    const delCatBtn = e.target.closest('[data-js="delete-category"]');
+    if (delCatBtn) {
+      const id = delCatBtn.dataset.id;
+      const target = getCategoriesList().find((c) => c.id === id);
+      if (!target) return;
+      openConfirmModal({
+        title: 'Delete category?',
+        message: `Remove "${target.name}" from categories?`,
+        confirmLabel: 'Delete',
+        danger: true,
+        onConfirm: () => {
+          saveCategoriesList(getCategoriesList().filter((c) => c.id !== id));
+          state.categorySelected.delete(id);
+          showToast(`Deleted "${target.name}".`);
+          renderActiveTab();
+        },
+      });
+      return;
+    }
+
+    // Brands bulk & row delete
+    const brandBulkStatus = e.target.closest('[data-js="brand-bulk-status"]');
+    if (brandBulkStatus) {
+      const active = brandBulkStatus.dataset.active === 'true';
+      const ids = new Set(state.brandSelected);
+      saveBrandsList(getBrandsList().map((b) => (ids.has(b.id) ? { ...b, active } : b)));
+      state.brandSelected.clear();
+      showToast(`Updated ${ids.size} brand(s) to ${active ? 'Active' : 'Paused'}.`);
+      renderActiveTab();
+      return;
+    }
+    if (e.target.closest('[data-js="brand-bulk-clear"]')) { state.brandSelected.clear(); renderActiveTab(); return; }
+    if (e.target.closest('[data-js="brand-bulk-delete"]')) {
+      const ids = new Set(state.brandSelected);
+      if (!ids.size) return;
+      openConfirmModal({
+        title: `Delete ${ids.size} ${ids.size === 1 ? 'brand' : 'brands'}?`,
+        message: 'Selected brands will be removed.',
+        confirmLabel: 'Delete selected',
+        danger: true,
+        onConfirm: () => {
+          saveBrandsList(getBrandsList().filter((b) => !ids.has(b.id)));
+          state.brandSelected.clear();
+          showToast(`Deleted ${ids.size} brand(s).`);
+          renderActiveTab();
+        },
+      });
+      return;
+    }
+    const delBrandBtn = e.target.closest('[data-js="delete-brand"]');
+    if (delBrandBtn) {
+      const id = delBrandBtn.dataset.id;
+      const target = getBrandsList().find((b) => b.id === id);
+      if (!target) return;
+      openConfirmModal({
+        title: 'Delete brand?',
+        message: `Remove "${target.name}" from brands?`,
+        confirmLabel: 'Delete',
+        danger: true,
+        onConfirm: () => {
+          saveBrandsList(getBrandsList().filter((b) => b.id !== id));
+          state.brandSelected.delete(id);
+          showToast(`Deleted "${target.name}".`);
+          renderActiveTab();
+        },
+      });
+      return;
+    }
+
+    // Tags bulk & row delete
+    const tagBulkVis = e.target.closest('[data-js="tag-bulk-vis"]');
+    if (tagBulkVis) {
+      const vis = tagBulkVis.dataset.vis || 'allow';
+      const ids = new Set(state.tagSelected);
+      saveTagsList(getTagsList().map((t) => (ids.has(t.id) ? { ...t, seo: { ...(t.seo || {}), visibility: vis } } : t)));
+      state.tagSelected.clear();
+      showToast(`Updated search visibility for ${ids.size} tag(s).`);
+      renderActiveTab();
+      return;
+    }
+    if (e.target.closest('[data-js="tag-bulk-clear"]')) { state.tagSelected.clear(); renderActiveTab(); return; }
+    if (e.target.closest('[data-js="tag-bulk-delete"]')) {
+      const ids = new Set(state.tagSelected);
+      if (!ids.size) return;
+      openConfirmModal({
+        title: `Delete ${ids.size} ${ids.size === 1 ? 'tag' : 'tags'}?`,
+        message: 'Selected tags will be removed.',
+        confirmLabel: 'Delete selected',
+        danger: true,
+        onConfirm: () => {
+          saveTagsList(getTagsList().filter((t) => !ids.has(t.id)));
+          state.tagSelected.clear();
+          showToast(`Deleted ${ids.size} tag(s).`);
+          renderActiveTab();
+        },
+      });
+      return;
+    }
+    const delTagBtn = e.target.closest('[data-js="delete-tag"]');
+    if (delTagBtn) {
+      const id = delTagBtn.dataset.id;
+      const target = getTagsList().find((t) => t.id === id);
+      if (!target) return;
+      openConfirmModal({
+        title: 'Delete tag?',
+        message: `Remove "${target.name}" from tags?`,
+        confirmLabel: 'Delete',
+        danger: true,
+        onConfirm: () => {
+          saveTagsList(getTagsList().filter((t) => t.id !== id));
+          state.tagSelected.delete(id);
+          showToast(`Deleted "${target.name}".`);
+          renderActiveTab();
+        },
+      });
+      return;
+    }
+
+    // Attributes actions
+    if (e.target.closest('[data-js="open-add-attribute"]')) { openAttributeModal(); return; }
+    const editAttrBtn = e.target.closest('[data-js="edit-attribute"]');
+    if (editAttrBtn) { openAttributeModal(editAttrBtn.dataset.id); return; }
+    const delAttrBtn = e.target.closest('[data-js="delete-attribute"]');
+    if (delAttrBtn) {
+      const id = delAttrBtn.dataset.id;
+      const target = getAttributesList().find((a) => a.id === id);
+      if (!target) return;
+      openConfirmModal({
+        title: 'Delete attribute?',
+        message: `Remove "${target.name}" and all its terms?`,
+        confirmLabel: 'Delete',
+        danger: true,
+        onConfirm: () => {
+          saveAttributesList(getAttributesList().filter((a) => a.id !== id));
+          showToast(`Deleted attribute "${target.name}".`);
+          renderActiveTab();
+        },
+      });
+      return;
+    }
+    const remAttrValBtn = e.target.closest('[data-js="remove-attr-value"]');
+    if (remAttrValBtn) {
+      const attrId = remAttrValBtn.dataset.attrId;
+      const valLabel = remAttrValBtn.dataset.label;
+      saveAttributesList(getAttributesList().map((a) => (a.id === attrId ? { ...a, values: (a.values || []).filter((v) => v.label !== valLabel) } : a)));
+      renderActiveTab();
+      return;
+    }
+
+    // Gallery actions
+    const galleryFilterBtn = e.target.closest('[data-js="gallery-filter"]');
+    if (galleryFilterBtn) {
+      state.galleryFilter = galleryFilterBtn.dataset.filter || 'all';
+      state.galleryLimit = 15;
+      renderActiveTab();
+      return;
+    }
+    if (e.target.closest('[data-js="gallery-reset-filters"]')) {
+      state.galleryFilter = 'all';
+      state.galleryMonth = 'all';
+      state.galleryAssign = 'all';
+      state.search = '';
+      if (searchInp) searchInp.value = '';
+      state.galleryLimit = 15;
+      renderActiveTab();
+      return;
+    }
+    if (e.target.closest('[data-js="gallery-show-more"], [data-js="gallery-load-more"]')) {
+      state.galleryLimit += 15;
+      renderActiveTab();
+      return;
+    }
+    if (e.target.closest('[data-js="gallery-toggle-bulk"]')) {
+      state.gallerySelectMode = true;
+      renderActiveTab();
+      return;
+    }
+    if (e.target.closest('[data-js="gallery-bulk-cancel"]')) {
+      state.gallerySelectMode = false;
+      state.gallerySelected.clear();
+      renderActiveTab();
+      return;
+    }
+    if (e.target.closest('[data-js="gallery-bulk-select-visible"]')) {
+      qsa('[data-js="preview-media"]').forEach((btn) => {
+        if (btn.dataset.mediaId) state.gallerySelected.add(btn.dataset.mediaId);
+      });
+      renderActiveTab();
+      return;
+    }
+    if (e.target.closest('[data-js="gallery-bulk-clear"]')) {
+      state.gallerySelected.clear();
+      renderActiveTab();
+      return;
+    }
+    if (e.target.closest('[data-js="gallery-bulk-delete"]')) {
+      const ids = Array.from(state.gallerySelected);
+      if (!ids.length) return;
+      openConfirmModal({
+        title: `Delete ${ids.length} media ${ids.length === 1 ? 'item' : 'items'}?`,
+        message: 'Selected files will be removed from your Gallery.',
+        confirmLabel: 'Delete selected',
+        danger: true,
+        onConfirm: () => {
+          const idSet = new Set(ids);
+          saveCustomMedia(getCustomMedia().filter((m) => !idSet.has(m.id)));
+          const deleted = getDeletedMediaIds();
+          saveDeletedMediaIds([...deleted, ...ids]);
+          state.gallerySelected.clear();
+          state.gallerySelectMode = false;
+          showToast(`Deleted ${ids.length} media item(s).`);
+          renderActiveTab();
+        },
+      });
+      return;
+    }
+    if (e.target.closest('[data-js="open-add-media"]')) {
+      openAddMediaModal();
+      return;
+    }
+    const mediaTile = e.target.closest('[data-js="preview-media"], [data-js="gallery-open-item"]');
+    if (mediaTile) {
+      const mid = mediaTile.dataset.mediaId;
+      if (state.gallerySelectMode) {
+        if (state.gallerySelected.has(mid)) state.gallerySelected.delete(mid);
+        else state.gallerySelected.add(mid);
+        renderActiveTab();
+      } else {
+        openMediaPreviewModal(mid);
+      }
+      return;
+    }
+
+    if (e.target.closest('[data-js="close-media-modal"]') || e.target.closest('[data-js="close-media-preview"]')) {
+      closeMediaModals();
+      return;
+    }
+    if (e.target.closest('[data-js="close-drawer"]')) {
+      closeDrawers();
+      return;
+    }
+
+    // Promotions
+    if (e.target.closest('[data-js="open-new-promo"]')) {
+      openCatalogModal({
+        title: 'Create promo code',
+        subtitle: 'Add a discount code synced to Cart and Checkout.',
+        bodyHtml: `
+          <form data-js="new-promo-form" style="display:flex;flex-direction:column;gap:var(--space-3);">
+            <div class="editor-grid-2">
+              <div class="field">
+                <label class="field__label" for="promo-code">Code</label>
+                <input id="promo-code" class="field__input" type="text" name="code" required placeholder="e.g. SUMMER15" style="text-transform:uppercase;">
+              </div>
+              <div class="field">
+                <label class="field__label" for="promo-pct">Discount (%)</label>
+                <input id="promo-pct" class="field__input" type="number" name="percent" min="1" max="90" required value="10">
+              </div>
+            </div>
+            <div class="field">
+              <label class="field__label" for="promo-desc">Description</label>
+              <input id="promo-desc" class="field__input" type="text" name="description" placeholder="10% off your next order">
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:var(--space-2);padding-block-start:var(--space-2);border-block-start:1px solid var(--color-stone);">
+              <button type="button" class="btn btn--secondary btn--sm" data-js="close-catalog-modal">Cancel</button>
+              <button type="submit" class="btn btn--primary btn--sm">Save promo</button>
+            </div>
+          </form>
+        `,
+        onMount: (body) => {
+          qs('[data-js="new-promo-form"]', body)?.addEventListener('submit', (ev) => {
+            ev.preventDefault();
+            const fd = new FormData(ev.target);
+            const code = String(fd.get('code') || '').trim().toUpperCase();
+            if (!code) return;
+            const promos = getPromosMap();
+            promos[code] = {
+              type: 'percent',
+              value: Math.max(1, Math.min(90, Number(fd.get('percent') || 10))),
+              label: String(fd.get('description') || `${fd.get('percent')}% off`).trim(),
+              active: true,
+            };
+            savePromosMap(promos);
+            closeCatalogModal();
+            showToast(`Created promo "${code}".`);
+            renderActiveTab();
+          });
+        },
+      });
+      return;
+    }
+
     const togglePromoBtn = e.target.closest('[data-js="toggle-promo"]');
     if (togglePromoBtn) {
       const code = togglePromoBtn.dataset.code;
       const promos = getPromosMap();
       if (promos[code]) {
         promos[code].active = promos[code].active === false;
-        writeJson(ADMIN_KEYS.PROMOS, promos);
+        savePromosMap(promos);
         showToast(`${code} ${promos[code].active ? 'enabled' : 'paused'}.`);
         renderActiveTab();
       }
@@ -11781,7 +12125,7 @@ function initAdmin() {
         danger: true,
         onConfirm: () => {
           delete promos[code];
-          writeJson(ADMIN_KEYS.PROMOS, promos);
+          savePromosMap(promos);
           showToast(`Deleted "${code}".`);
           renderActiveTab();
         },
@@ -11790,7 +12134,8 @@ function initAdmin() {
   });
 
   document.addEventListener('change', (e) => {
-    const pgSize = e.target.closest('[data-js="page-size-select"]');
+    // Shared table page size
+    const pgSize = e.target.closest('[data-js="table-page-size"], [data-js="page-size-select"]');
     if (pgSize) {
       const tbl = pgSize.dataset.table;
       if (tbl) {
@@ -11801,16 +12146,74 @@ function initAdmin() {
       return;
     }
 
-    if (e.target.matches('[data-js="filter-product-cat"]')) {
+    // Products filters & sort
+    if (e.target.matches('[data-js="filter-prod-cat"], [data-js="filter-product-cat"]')) {
       state.productCategory = e.target.value || 'all';
       state.productPage = 1;
       renderActiveTab();
       return;
     }
-
-    if (e.target.matches('[data-js="filter-product-stock"]')) {
+    if (e.target.matches('[data-js="filter-prod-stock"], [data-js="filter-product-stock"]')) {
       state.productStockFilter = e.target.value || 'all';
       state.productPage = 1;
+      renderActiveTab();
+      return;
+    }
+    if (e.target.matches('[data-js="sort-prod"]')) {
+      state.productSort = e.target.value || 'newest';
+      state.productSortKey = e.target.value === 'price-asc' || e.target.value === 'price-desc' ? 'price' : e.target.value === 'name' ? 'name' : 'newest';
+      state.productSortDir = e.target.value === 'price-asc' || e.target.value === 'name' ? 'asc' : 'desc';
+      state.productPage = 1;
+      renderActiveTab();
+      return;
+    }
+
+    // Products bulk checkboxes
+    if (e.target.matches('[data-js="prod-select-all"]')) {
+      qsa('[data-js="prod-select-row"]').forEach((cb) => {
+        if (e.target.checked) state.productSelected.add(cb.value);
+        else state.productSelected.delete(cb.value);
+      });
+      renderActiveTab();
+      return;
+    }
+    if (e.target.matches('[data-js="prod-select-row"]')) {
+      if (e.target.checked) state.productSelected.add(e.target.value);
+      else state.productSelected.delete(e.target.value);
+      renderActiveTab();
+      return;
+    }
+
+    // Categories, Brands, Tags row checkboxes
+    if (e.target.matches('[data-js="cat-select-row"]')) {
+      if (e.target.checked) state.categorySelected.add(e.target.value);
+      else state.categorySelected.delete(e.target.value);
+      renderActiveTab();
+      return;
+    }
+    if (e.target.matches('[data-js="brand-select-row"]')) {
+      if (e.target.checked) state.brandSelected.add(e.target.value);
+      else state.brandSelected.delete(e.target.value);
+      renderActiveTab();
+      return;
+    }
+    if (e.target.matches('[data-js="tag-select-row"]')) {
+      if (e.target.checked) state.tagSelected.add(e.target.value);
+      else state.tagSelected.delete(e.target.value);
+      renderActiveTab();
+      return;
+    }
+
+    // Gallery dropdown filters
+    if (e.target.matches('[data-js="gallery-filter-month"]')) {
+      state.galleryMonth = e.target.value || 'all';
+      state.galleryLimit = 15;
+      renderActiveTab();
+      return;
+    }
+    if (e.target.matches('[data-js="gallery-filter-assign"]')) {
+      state.galleryAssign = e.target.value || 'all';
+      state.galleryLimit = 15;
       renderActiveTab();
     }
   });
