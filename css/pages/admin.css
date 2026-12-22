@@ -5184,3 +5184,23 @@ th[aria-sort="descending"] .sort-arrow--up {
   align-items: center;
   gap: var(--space-2);
 }
+
+
+/* Ensure [hidden] hides discount filter lists and rule config panels */
+.pf-cat-list[hidden],
+.dp-cfg[hidden],
+[data-js="dp-filter-tags"][hidden] {
+  display: none;
+}
+
+.dp-cfg--bulk {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.dp-cfg--cart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}

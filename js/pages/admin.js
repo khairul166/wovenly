@@ -11915,9 +11915,9 @@ function renderDiscountsView(root) {
         </div>
       </div>
       <div class="admin-toolbar__actions">
-        <button type="button" class="btn btn--primary btn--sm" data-js="open-add-discount">
+        <a class="btn btn--primary btn--sm" href="add-discount.html">
           ${iconSvg('plus', 'icon--sm')}<span>Add new rule</span>
-        </button>
+        </a>
       </div>
     </div>
 
@@ -11983,9 +11983,9 @@ function renderDiscountsView(root) {
       renderActiveTab();
     });
   });
-  qs('[data-js="open-add-discount"]', root)?.addEventListener('click', () => openDiscountRuleModal());
+  qs('[data-js="open-add-discount"]', root)?.addEventListener('click', () => { window.location.href = 'add-discount.html'; });
   qsa('[data-js="edit-discount-rule"]', root).forEach((btn) => {
-    btn.addEventListener('click', () => openDiscountRuleModal(btn.dataset.id));
+    btn.addEventListener('click', () => { window.location.href = `edit-discount.html?id=${encodeURIComponent(btn.dataset.id)}`; });
   });
   qsa('[data-js="dup-discount-rule"]', root).forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -12185,7 +12185,7 @@ function renderDiscountFormView(root, { isEdit = false } = {}) {
             </div>
           </div>
 
-          <div data-js="dp-cfg" data-cfg="bulk" ${initRuleType === 'bulk' ? '' : 'hidden'} style="display:flex;flex-direction:column;gap:var(--space-2);">
+          <div class="dp-cfg dp-cfg--bulk" data-js="dp-cfg" data-cfg="bulk" ${initRuleType === 'bulk' ? '' : 'hidden'}>
             <div class="admin-card__head">
               <p class="admin-card__sub">Set quantity breaks and corresponding discounts.</p>
               <button type="button" class="btn btn--secondary btn--sm" data-js="dp-add-tier">${iconSvg('plus', 'icon--sm')}<span>Add tier</span></button>
@@ -12193,7 +12193,7 @@ function renderDiscountFormView(root, { isEdit = false } = {}) {
             <div style="display:flex;flex-direction:column;gap:var(--space-2);" data-js="dp-tiers-wrap">${renderTierRowsHtml()}</div>
           </div>
 
-          <div data-js="dp-cfg" data-cfg="cart" ${initRuleType === 'cart' ? '' : 'hidden'} style="display:flex;flex-direction:column;gap:var(--space-3);">
+          <div class="dp-cfg dp-cfg--cart" data-js="dp-cfg" data-cfg="cart" ${initRuleType === 'cart' ? '' : 'hidden'}>
             <div class="editor-grid-2">
               <div class="field">
                 <label class="field__label" for="dp-cart-type">Adjustment</label>
