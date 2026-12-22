@@ -178,7 +178,9 @@ const TAB_META = {
   'view-user': { title: 'User details', subtitle: 'View profile, assigned role, permissions, and order history.' },
   'add-user': { title: 'Add user', subtitle: 'Create a new user account with role-based permissions.' },
   gallery: { title: 'Gallery', subtitle: 'All storefront photos, banners, lookbook imagery, and product videos in one place.' },
-  promos: { title: 'Coupons', subtitle: 'Create and toggle promo codes synced to Cart and Checkout.' },
+  promos: { title: 'Coupons', subtitle: 'Create and toggle promo codes synced to Bag and Checkout.' },
+  'add-coupon': { title: 'Create coupon', subtitle: 'Create a promo code synced immediately to Bag and Checkout.' },
+  'edit-coupon': { title: 'Edit coupon', subtitle: 'Update coupon discount value, restrictions, and active status.' },
   discounts: { title: 'Discount rules', subtitle: 'Create dynamic Product, Bulk/Tiered, Cart, BOGO, and Bundle discounts.' },
   'add-discount': { title: 'Create discount rule', subtitle: 'Configure a dynamic Product, Bulk/Tiered, Cart, BOGO, or Bundle discount rule.' },
   'edit-discount': { title: 'Edit discount rule', subtitle: 'Update rule filters, discount values, tiers, schedule, and priority.' },
@@ -225,6 +227,8 @@ const TAB_PAGES = {
   'add-user': 'add-user.html',
   gallery: 'gallery.html',
   promos: 'promos.html',
+  'add-coupon': 'add-coupon.html',
+  'edit-coupon': 'edit-coupon.html',
   discounts: 'discounts.html',
   'add-discount': 'add-discount.html',
   'edit-discount': 'edit-discount.html',
@@ -2600,21 +2604,51 @@ function renderAddUserView(root) {
 }
 
 function renderPromosView(root) {
+  if (!state.selectedPromoCodes) state.selectedPromoCodes = new Set();
   const promos = getPromosMap();
   const entries = Object.entries(promos);
+  const allCodes = entries.map(([c]) => c);
+
+  // Prune stale selections
+  for (const c of Array.from(state.selectedPromoCodes)) {
+    if (!promos[c]) state.selectedPromoCodes.delete(c);
+  }
+  const selCount = state.selectedPromoCodes.size;
+  const allChecked = entries.length > 0 && selCount === entries.length;
 
   root.innerHTML = `
     <div class="admin-toolbar">
       <p class="text-muted" style="font-size:var(--text-sm);">Active promo codes work immediately on <strong>cart.html</strong> and <strong>checkout.html</strong>.</p>
-      <button type="button" class="btn btn--primary btn--sm" data-js="open-new-promo">
-        ${iconSvg('plus', 'icon--sm')}<span>Create promo code</span>
-      </button>
+      <a class="btn btn--primary btn--sm" href="add-coupon.html">
+        ${iconSvg('plus', 'icon--sm')}<span>Create coupon</span>
+      </a>
     </div>
+
+    ${
+      selCount > 0
+        ? `<div class="gallery-bulk-bar" role="region" aria-label="Bulk coupon actions">
+            <span class="gallery-bulk-bar__count"><strong>${selCount}</strong> selected</span>
+            <div class="gallery-bulk-bar__actions">
+              <button type="button" class="btn btn--secondary btn--sm" data-js="promo-bulk-activate">Activate</button>
+              <button type="button" class="btn btn--secondary btn--sm" data-js="promo-bulk-pause">Pause</button>
+              <button type="button" class="btn btn--secondary btn--sm gallery-bulk-delete" data-js="promo-bulk-delete">${iconSvg('trash', 'icon--sm')}<span>Delete selected</span></button>
+              <button type="button" class="btn btn--ghost btn--sm" data-js="promo-bulk-clear">Clear</button>
+            </div>
+          </div>`
+        : ''
+    }
 
     <div class="table-scroll">
       <table class="admin-table">
         <thead>
-          <tr><th>Code</th><th>Discount</th><th>Description</th><th>Status</th><th style="text-align:end;">Actions</th></tr>
+          <tr>
+            <th style="width:40px;"><input type="checkbox" class="checkbox__input" data-js="promo-select-all" aria-label="Select all coupons" ${allChecked ? 'checked' : ''}></th>
+            <th>Code</th>
+            <th>Discount</th>
+            <th>Description</th>
+            <th>Status</th>
+            <th style="text-align:end;">Actions</th>
+          </tr>
         </thead>
         <tbody>
           ${
@@ -2624,28 +2658,316 @@ function renderPromosView(root) {
                     const active = rule.active !== false;
                     const valueText =
                       rule.type === 'percent' ? `${rule.value}% off` : `${formatPrice(rule.value)} off`;
+                    const checked = state.selectedPromoCodes.has(code);
+                    const metaParts = [];
+                    if (Number(rule.minSubtotal) > 0) metaParts.push(`Min ${formatPrice(rule.minSubtotal)}`);
+                    if (rule.expiryDate) metaParts.push(`Exp ${rule.expiryDate}`);
+                    if (Number(rule.usageLimit) > 0) metaParts.push(`Limit ${rule.usageLimit}`);
                     return `
-                      <tr>
+                      <tr class="${checked ? 'is-selected' : ''}">
+                        <td><input type="checkbox" class="checkbox__input" data-js="promo-select-row" data-code="${escapeHtml(code)}" aria-label="Select ${escapeHtml(code)}" ${checked ? 'checked' : ''}></td>
                         <td><strong>${escapeHtml(code)}</strong></td>
                         <td class="num-col">${escapeHtml(valueText)}</td>
-                        <td>${escapeHtml(rule.label || valueText)}</td>
+                        <td>
+                          <div>${escapeHtml(rule.label || valueText)}</div>
+                          ${metaParts.length ? `<div class="product-cell__meta">${escapeHtml(metaParts.join(' · '))}</div>` : ''}
+                        </td>
                         <td><span class="status-pill ${active ? 'status-pill--active' : 'status-pill--paused'}">${active ? 'Active' : 'Paused'}</span></td>
                         <td style="text-align:end;">
-                          <div class="row-actions">
+                          <div class="row-actions" style="justify-content:flex-end;">
                             <button type="button" class="btn btn--secondary btn--sm" data-js="toggle-promo" data-code="${escapeHtml(code)}">${active ? 'Pause' : 'Activate'}</button>
-                            <button type="button" class="icon-action icon-action--danger" data-js="delete-promo" data-code="${escapeHtml(code)}" aria-label="Delete ${escapeHtml(code)}">${iconSvg('trash', 'icon--sm')}</button>
+                            <a class="icon-action" href="edit-coupon.html?code=${encodeURIComponent(code)}" aria-label="Edit ${escapeHtml(code)}" title="Edit">${iconSvg('edit', 'icon--sm')}</a>
+                            <button type="button" class="icon-action icon-action--danger" data-js="delete-promo" data-code="${escapeHtml(code)}" aria-label="Delete ${escapeHtml(code)}" title="Delete">${iconSvg('trash', 'icon--sm')}</button>
                           </div>
                         </td>
                       </tr>
                     `;
                   })
                   .join('')
-              : `<tr><td colspan="5" style="text-align:center;padding:var(--space-6);" class="text-muted">No promo codes configured.</td></tr>`
+              : `<tr><td colspan="6" style="text-align:center;padding:var(--space-6);" class="text-muted">No promo codes configured. Click <strong>Create coupon</strong> to add one.</td></tr>`
           }
         </tbody>
       </table>
     </div>
   `;
+
+  qs('[data-js="promo-select-all"]', root)?.addEventListener('change', (ev) => {
+    if (ev.target.checked) allCodes.forEach((c) => state.selectedPromoCodes.add(c));
+    else state.selectedPromoCodes.clear();
+    renderPromosView(root);
+  });
+
+  qsa('[data-js="promo-select-row"]', root).forEach((cb) => {
+    cb.addEventListener('change', () => {
+      const code = cb.dataset.code;
+      if (cb.checked) state.selectedPromoCodes.add(code);
+      else state.selectedPromoCodes.delete(code);
+      renderPromosView(root);
+    });
+  });
+
+  qs('[data-js="promo-bulk-clear"]', root)?.addEventListener('click', () => {
+    state.selectedPromoCodes.clear();
+    renderPromosView(root);
+  });
+
+  qs('[data-js="promo-bulk-activate"]', root)?.addEventListener('click', () => {
+    const map = getPromosMap();
+    const count = state.selectedPromoCodes.size;
+    for (const c of state.selectedPromoCodes) {
+      if (map[c]) map[c] = { ...map[c], active: true };
+    }
+    savePromosMap(map);
+    state.selectedPromoCodes.clear();
+    showToast(`Activated ${count} coupon${count === 1 ? '' : 's'}.`);
+    renderPromosView(root);
+  });
+
+  qs('[data-js="promo-bulk-pause"]', root)?.addEventListener('click', () => {
+    const map = getPromosMap();
+    const count = state.selectedPromoCodes.size;
+    for (const c of state.selectedPromoCodes) {
+      if (map[c]) map[c] = { ...map[c], active: false };
+    }
+    savePromosMap(map);
+    state.selectedPromoCodes.clear();
+    showToast(`Paused ${count} coupon${count === 1 ? '' : 's'}.`);
+    renderPromosView(root);
+  });
+
+  qs('[data-js="promo-bulk-delete"]', root)?.addEventListener('click', () => {
+    const targets = Array.from(state.selectedPromoCodes);
+    if (!targets.length) return;
+    openConfirmModal({
+      title: `Delete ${targets.length} coupon${targets.length === 1 ? '' : 's'}?`,
+      message: `Remove ${targets.map((c) => '"' + c + '"').join(', ')}? Shoppers won't be able to apply them.`,
+      confirmLabel: 'Delete',
+      danger: true,
+      onConfirm: () => {
+        const map = getPromosMap();
+        for (const c of targets) delete map[c];
+        savePromosMap(map);
+        state.selectedPromoCodes.clear();
+        showToast(`Deleted ${targets.length} coupon${targets.length === 1 ? '' : 's'}.`);
+        renderPromosView(root);
+      },
+    });
+  });
+}
+
+function renderCouponFormView(root, { isEdit = false } = {}) {
+  const promos = getPromosMap();
+  const editCode = isEdit ? (new URLSearchParams(window.location.search).get('code') || '').trim().toUpperCase() : '';
+  const existing = isEdit && editCode ? promos[editCode] : null;
+
+  if (isEdit && !existing) {
+    root.innerHTML = `
+      <div class="admin-card" style="align-items:center;text-align:center;padding:var(--space-8);gap:var(--space-3);">
+        <h2>Coupon not found</h2>
+        <p class="text-muted">Return to Coupons to pick a coupon code to edit.</p>
+        <a class="btn btn--primary btn--sm" href="promos.html">Back to coupons</a>
+      </div>
+    `;
+    return;
+  }
+
+  if (isEdit && existing) {
+    document.title = `Edit ${editCode} – Wovenly Admin`;
+    const titleEl = qs('[data-js="admin-page-title"]');
+    const subEl = qs('[data-js="admin-page-subtitle"]');
+    if (titleEl) titleEl.textContent = `Edit ${editCode}`;
+    if (subEl) subEl.textContent = existing.label || 'Update coupon value, limits, and active status.';
+  }
+
+  const initType = existing?.type || 'percent';
+  const initActive = existing ? existing.active !== false : true;
+
+  root.innerHTML = `
+    <form class="product-form-layout" data-js="coupon-page-form">
+      <div style="display:flex;flex-direction:column;gap:var(--space-5);min-width:0;">
+        <!-- 1. Coupon details -->
+        <section class="admin-card">
+          <h2 class="admin-card__title">1. Coupon details</h2>
+          <div class="field">
+            <label class="field__label" for="cp-code">Coupon code</label>
+            <div style="display:flex;gap:var(--space-2);align-items:center;">
+              <input id="cp-code" class="field__input" type="text" name="code" value="${escapeHtml(editCode)}" placeholder="e.g. SPRING20" style="text-transform:uppercase;flex:1;" ${isEdit ? 'readonly' : 'required'}>
+              ${!isEdit ? '<button type="button" class="btn btn--secondary btn--sm" data-js="cp-generate-code">Generate code</button>' : ''}
+            </div>
+            ${isEdit ? '<p class="admin-card__sub" style="margin-block-start:var(--space-1);">Coupon codes are immutable once created. Duplicate or create a new coupon for a different code.</p>' : ''}
+          </div>
+          <div class="field">
+            <label class="field__label" for="cp-label">Description (optional)</label>
+            <input id="cp-label" class="field__input" type="text" name="label" value="${escapeHtml(existing?.label || '')}" placeholder="e.g. 20% off your spring order">
+          </div>
+          <div class="editor-grid-2">
+            <div class="field">
+              <label class="field__label" for="cp-type">Discount type</label>
+              <select id="cp-type" class="field__input field__select" name="type">
+                <option value="percent" ${initType === 'percent' ? 'selected' : ''}>Percentage discount (%)</option>
+                <option value="fixed" ${initType === 'fixed' ? 'selected' : ''}>Fixed amount off ($)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="field__label" for="cp-value">Discount value</label>
+              <input id="cp-value" class="field__input" type="number" step="0.01" min="0.01" name="value" value="${escapeHtml(existing?.value ?? 10)}" required>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. Restrictions & limits -->
+        <section class="admin-card">
+          <div>
+            <h2 class="admin-card__title">2. Usage restrictions &amp; limits</h2>
+            <p class="admin-card__sub">Optional conditions for this coupon code.</p>
+          </div>
+          <div class="editor-grid-3">
+            <div class="field">
+              <label class="field__label" for="cp-min-sub">Minimum spend ($)</label>
+              <input id="cp-min-sub" class="field__input" type="number" step="0.01" min="0" name="minSubtotal" value="${escapeHtml(existing?.minSubtotal ?? '')}" placeholder="No minimum">
+            </div>
+            <div class="field">
+              <label class="field__label" for="cp-expiry">Expiry date</label>
+              <input id="cp-expiry" class="field__input" type="date" name="expiryDate" value="${escapeHtml(existing?.expiryDate || '')}">
+            </div>
+            <div class="field">
+              <label class="field__label" for="cp-limit">Usage limit</label>
+              <input id="cp-limit" class="field__input" type="number" min="1" name="usageLimit" value="${escapeHtml(existing?.usageLimit ?? '')}" placeholder="Unlimited">
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. Status -->
+        <section class="admin-card">
+          <h2 class="admin-card__title">3. Status</h2>
+          <label class="checkbox">
+            <input type="checkbox" class="checkbox__input" name="active" ${initActive ? 'checked' : ''}>
+            <span>Coupon is active immediately on Bag &amp; Checkout</span>
+          </label>
+        </section>
+      </div>
+
+      <!-- Sticky Right Sidebar -->
+      <aside class="product-form-side">
+        <section class="admin-card">
+          <h2 class="admin-card__title">Coupon summary</h2>
+          <div style="display:flex;flex-direction:column;gap:var(--space-3);" data-js="cp-live-summary"></div>
+        </section>
+
+        <section class="admin-card form-actions">
+          <div class="form-actions__row">
+            <button type="submit" class="form-actions__btn form-actions__btn--primary">${isEdit ? 'Save changes' : 'Create coupon'}</button>
+            <a class="form-actions__btn form-actions__btn--secondary" href="promos.html">Cancel</a>
+          </div>
+          ${
+            isEdit && existing
+              ? `<div class="form-actions__divider"></div>
+                 <button type="button" class="form-actions__btn form-actions__btn--danger" data-js="cp-delete-btn">${iconSvg('trash', 'icon--sm')}<span>Delete coupon</span></button>`
+              : ''
+          }
+        </section>
+      </aside>
+    </form>
+  `;
+
+  const form = qs('[data-js="coupon-page-form"]', root);
+  const codeInput = qs('#cp-code', root);
+
+  const syncSummary = () => {
+    const box = qs('[data-js="cp-live-summary"]', root);
+    if (!box || !form) return;
+    const fd = new FormData(form);
+    const code = String(fd.get('code') || '').trim().toUpperCase() || 'COUPON';
+    const type = String(fd.get('type') || 'percent');
+    const val = Number(fd.get('value') || 0);
+    const label = String(fd.get('label') || '').trim() || (type === 'percent' ? `${val}% off your order` : `${formatPrice(val)} off your order`);
+    const minSub = fd.get('minSubtotal') !== '' ? Number(fd.get('minSubtotal')) : 0;
+    const expiry = String(fd.get('expiryDate') || '').trim();
+    const limit = fd.get('usageLimit') !== '' ? Number(fd.get('usageLimit')) : 0;
+    const active = Boolean(fd.get('active'));
+    const valText = type === 'percent' ? `${val}% off` : `${formatPrice(val)} off`;
+
+    box.innerHTML = `
+      <div>
+        <span class="status-pill ${active ? 'status-pill--active' : 'status-pill--paused'}">${active ? 'Active' : 'Paused'}</span>
+        <p class="product-cell__title" style="margin-block-start:var(--space-2);font-size:var(--text-lg);letter-spacing:0.04em;">${escapeHtml(code)}</p>
+        <p class="admin-card__sub">${escapeHtml(label)}</p>
+      </div>
+      <div style="display:flex;justify-content:space-between;padding-block-start:var(--space-2);border-block-start:1px solid var(--color-stone);">
+        <span class="admin-card__sub">Discount</span>
+        <strong>${escapeHtml(valText)}</strong>
+      </div>
+      <div style="display:flex;justify-content:space-between;">
+        <span class="admin-card__sub">Min spend</span>
+        <span>${minSub > 0 ? escapeHtml(formatPrice(minSub)) : 'None'}</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;">
+        <span class="admin-card__sub">Expiry</span>
+        <span>${expiry ? escapeHtml(expiry) : 'No expiry'}</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;">
+        <span class="admin-card__sub">Usage limit</span>
+        <span>${limit > 0 ? escapeHtml(String(limit)) : 'Unlimited'}</span>
+      </div>
+    `;
+  };
+
+  form?.addEventListener('input', syncSummary);
+  form?.addEventListener('change', syncSummary);
+  syncSummary();
+
+  qs('[data-js="cp-generate-code"]', root)?.addEventListener('click', () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let out = 'WVN';
+    for (let i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
+    if (codeInput) codeInput.value = out;
+    syncSummary();
+  });
+
+  qs('[data-js="cp-delete-btn"]', root)?.addEventListener('click', () => {
+    openConfirmModal({
+      title: 'Delete coupon?',
+      message: `Remove "${editCode}"? Shoppers won't be able to apply it on Bag & Checkout.`,
+      confirmLabel: 'Delete',
+      danger: true,
+      onConfirm: () => {
+        const next = getPromosMap();
+        delete next[editCode];
+        savePromosMap(next);
+        showToast(`Deleted "${editCode}".`);
+        setTimeout(() => { window.location.href = 'promos.html'; }, 240);
+      },
+    });
+  });
+
+  form?.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const fd = new FormData(form);
+    const code = (isEdit ? editCode : String(fd.get('code') || '')).trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    const type = String(fd.get('type') || 'percent');
+    const value = Number(fd.get('value') || 0);
+    if (!code) { showToast('Enter a valid coupon code.'); codeInput?.focus(); return; }
+    if (!value || value <= 0) { showToast('Discount value must be greater than 0.'); qs('#cp-value', root)?.focus(); return; }
+    if (type === 'percent' && value > 100) { showToast('Percentage discount cannot exceed 100%.'); qs('#cp-value', root)?.focus(); return; }
+
+    const map = getPromosMap();
+    if (!isEdit && map[code]) {
+      showToast(`Coupon "${code}" already exists.`);
+      codeInput?.focus();
+      return;
+    }
+
+    const label = String(fd.get('label') || '').trim() || (type === 'percent' ? `${value}% off your order` : `${formatPrice(value)} off your order`);
+    const minSubtotal = fd.get('minSubtotal') !== '' ? Number(fd.get('minSubtotal')) : '';
+    const expiryDate = String(fd.get('expiryDate') || '').trim();
+    const usageLimit = fd.get('usageLimit') !== '' ? Number(fd.get('usageLimit')) : '';
+    const active = Boolean(fd.get('active'));
+
+    map[code] = { type, value, label, minSubtotal, expiryDate, usageLimit, active };
+    savePromosMap(map);
+    showToast(isEdit ? `Saved "${code}".` : `Created coupon "${code}".`);
+    setTimeout(() => { window.location.href = 'promos.html'; }, 260);
+  });
 }
 
 const PAYMENT_METHOD_CATALOG = [
@@ -13072,7 +13394,7 @@ function renderActiveTab() {
   const usersSubTabs = ['customers', 'roles', 'view-user', 'add-user'];
   const analyticsSubTabs = ['analytics', 'analytics-products', 'analytics-orders', 'analytics-revenue', 'analytics-coupons', 'analytics-stock', 'analytics-taxes'];
   const isAnalyticsSection = analyticsSubTabs.includes(state.tab);
-  const promosSubTabs = ['promos', 'discounts', 'add-discount', 'edit-discount'];
+  const promosSubTabs = ['promos', 'add-coupon', 'edit-coupon', 'discounts', 'add-discount', 'edit-discount'];
   const isPromosSection = promosSubTabs.includes(state.tab);
   const isUsersSection = usersSubTabs.includes(state.tab);
   const settingsSubTabs = ['settings', 'settings-products', 'settings-shipping', 'settings-payments', 'settings-accounts', 'settings-emails', 'settings-integration', 'settings-visibility', 'settings-advanced'];
@@ -13146,7 +13468,7 @@ function renderActiveTab() {
   }
 
   qsa('.admin-nav__subitem').forEach((link) => {
-    const active = link.dataset.tab === ((isSettingsSection || isAnalyticsSection) ? state.tab : (isPromosSection ? (state.tab === 'add-discount' || state.tab === 'edit-discount' ? 'discounts' : state.tab) : activeSubTab));
+    const active = link.dataset.tab === ((isSettingsSection || isAnalyticsSection) ? state.tab : (isPromosSection ? (state.tab === 'add-discount' || state.tab === 'edit-discount' ? 'discounts' : (state.tab === 'add-coupon' || state.tab === 'edit-coupon' ? 'promos' : state.tab)) : activeSubTab));
     link.classList.toggle('is-active', active);
     if (active) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
@@ -13178,6 +13500,8 @@ function renderActiveTab() {
   else if (state.tab === 'add-user') renderAddUserView(root);
   else if (state.tab === 'gallery') renderGalleryView(root);
   else if (state.tab === 'promos') renderPromosView(root);
+  else if (state.tab === 'add-coupon') renderCouponFormView(root, { isEdit: false });
+  else if (state.tab === 'edit-coupon') renderCouponFormView(root, { isEdit: true });
   else if (state.tab === 'discounts') renderDiscountsView(root);
   else if (state.tab === 'add-discount') renderDiscountFormView(root, { isEdit: false });
   else if (state.tab === 'edit-discount') renderDiscountFormView(root, { isEdit: true });
@@ -13854,7 +14178,7 @@ function initAdmin() {
     }
 
     // Promotions
-    if (e.target.closest('[data-js="open-new-promo"]')) {
+    if (e.target.closest('[data-js="open-new-promo"]')) { window.location.href = 'add-coupon.html'; return; } if (false) {
       openCatalogModal({
         title: 'Create promo code',
         subtitle: 'Add a discount code synced to Cart and Checkout.',
