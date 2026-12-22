@@ -179,6 +179,13 @@ const TAB_META = {
   'add-user': { title: 'Add user', subtitle: 'Create a new user account with role-based permissions.' },
   gallery: { title: 'Gallery', subtitle: 'All storefront photos, banners, lookbook imagery, and product videos in one place.' },
   promos: { title: 'Promotions', subtitle: 'Create and toggle discount codes synced to Cart and Checkout.' },
+  analytics: { title: 'Analytics overview', subtitle: 'Revenue, orders, and store performance with previous period comparison.' },
+  'analytics-products': { title: 'Products analytics', subtitle: 'Track units sold, product revenue, and category performance.' },
+  'analytics-orders': { title: 'Orders analytics', subtitle: 'Monitor order volume, average order value, and fulfillment trends.' },
+  'analytics-revenue': { title: 'Revenue analytics', subtitle: 'Gross sales, discounts, shipping, taxes, and net revenue over time.' },
+  'analytics-coupons': { title: 'Coupons analytics', subtitle: 'Measure promo code usage, discounted orders, and total savings.' },
+  'analytics-stock': { title: 'Stock analytics', subtitle: 'Inventory levels, stock value, low-stock alerts, and out-of-stock SKUs.' },
+  'analytics-taxes': { title: 'Tax analytics', subtitle: 'Taxable sales, estimated tax collected, and order-level tax breakdown.' },
   settings: { title: 'General settings', subtitle: 'Store details, announcement bar, currency, and tax configuration.' },
   'settings-products': { title: 'Products settings', subtitle: 'Configure catalog display, stock thresholds, units, and review rules.' },
   'settings-shipping': { title: 'Shipping settings', subtitle: 'Manage delivery methods, free shipping threshold, and tracking prefix.' },
@@ -215,6 +222,13 @@ const TAB_PAGES = {
   'add-user': 'add-user.html',
   gallery: 'gallery.html',
   promos: 'promos.html',
+  analytics: 'analytics.html',
+  'analytics-products': 'analytics-products.html',
+  'analytics-orders': 'analytics-orders.html',
+  'analytics-revenue': 'analytics-revenue.html',
+  'analytics-coupons': 'analytics-coupons.html',
+  'analytics-stock': 'analytics-stock.html',
+  'analytics-taxes': 'analytics-taxes.html',
   settings: 'settings.html',
   'settings-products': 'settings-products.html',
   'settings-shipping': 'settings-shipping.html',
@@ -232,6 +246,11 @@ const initialSearch = new URLSearchParams(window.location.search).get('q') || ''
 const state = {
   tab: initialPage && TAB_META[initialPage] ? initialPage : 'overview',
   chartRange: '30d',
+  analyticsPreset: '30d',
+  analyticsCompare: 'previous_period',
+  analyticsFrom: '',
+  analyticsTo: '',
+  analyticsChart: null,
   search: initialSearch,
   productCategory: 'all',
   productStockFilter: 'all',
@@ -1000,6 +1019,10 @@ function toggleMobileSidebar(open) {
 
 /* ---------- Charts (Chart.js with clean SVG fallback) ---------- */
 function destroyCharts() {
+  if (state.analyticsChart) {
+    state.analyticsChart.destroy();
+    state.analyticsChart = null;
+  }
   if (state.revenueChart) {
     state.revenueChart.destroy();
     state.revenueChart = null;
@@ -11438,6 +11461,585 @@ function renderRolesView(root) {
   });
 }
 
+/* ---------- Analytics module (Overview, Products, Orders, Revenue, Coupons, Stock, Taxes) ---------- */
+function getAnalyticsDateRanges() {
+  const now = new Date();
+  const endOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
+  const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0);
+  const addDays = (d, n) => {
+    const x = new Date(d);
+    x.setDate(x.getDate() + n);
+    return x;
+  };
+
+  let curStart;
+  let curEnd = endOfDay(now);
+  const preset = state.analyticsPreset || '30d';
+
+  if (preset === 'today') {
+    curStart = startOfDay(now);
+  } else if (preset === '7d') {
+    curStart = startOfDay(addDays(now, -6));
+  } else if (preset === '90d') {
+    curStart = startOfDay(addDays(now, -89));
+  } else if (preset === 'year') {
+    curStart = new Date(now.getFullYear(), 0, 1, 0, 0, 0, 0);
+  } else if (preset === 'custom' && state.analyticsFrom && state.analyticsTo) {
+    const s = new Date(`${state.analyticsFrom}T00:00:00`);
+    const e = new Date(`${state.analyticsTo}T23:59:59`);
+    if (!Number.isNaN(s.getTime()) && !Number.isNaN(e.getTime()) && s <= e) {
+      curStart = startOfDay(s);
+      curEnd = endOfDay(e);
+    } else {
+      curStart = startOfDay(addDays(now, -29));
+    }
+  } else {
+    curStart = startOfDay(addDays(now, -29));
+  }
+
+  const dayCount = Math.max(1, Math.round((endOfDay(curEnd) - startOfDay(curStart)) / 86400000));
+  const compareMode = state.analyticsCompare || 'previous_period';
+  let prevStart = null;
+  let prevEnd = null;
+  if (compareMode === 'previous_period') {
+    prevEnd = endOfDay(addDays(curStart, -1));
+    prevStart = startOfDay(addDays(prevEnd, -(dayCount - 1)));
+  } else if (compareMode === 'previous_year') {
+    prevStart = new Date(curStart.getFullYear() - 1, curStart.getMonth(), curStart.getDate(), 0, 0, 0, 0);
+    prevEnd = new Date(curEnd.getFullYear() - 1, curEnd.getMonth(), curEnd.getDate(), 23, 59, 59, 999);
+  }
+
+  return { curStart, curEnd, prevStart, prevEnd, dayCount, preset, compareMode };
+}
+
+function fmtShortDate(d) {
+  return d ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+}
+
+function fmtIsoDateInput(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function calcDeltaHtml(cur, prev, compareMode) {
+  if (compareMode === 'none') return '';
+  if (!prev && !cur) return '<span class="analytics-delta analytics-delta--flat">&mdash; 0%</span>';
+  if (!prev) return '<span class="analytics-delta analytics-delta--up">&uarr; New</span>';
+  const pct = ((cur - prev) / Math.abs(prev)) * 100;
+  if (Math.abs(pct) < 0.05) return '<span class="analytics-delta analytics-delta--flat">&mdash; 0%</span>';
+  const cls = pct > 0 ? 'analytics-delta--up' : 'analytics-delta--down';
+  const arrow = pct > 0 ? '&uarr;' : '&darr;';
+  return `<span class="analytics-delta ${cls}">${arrow} ${pct > 0 ? '+' : ''}${pct.toFixed(1)}%</span>`;
+}
+
+function bucketOrdersSeries(orders, start, end, valueFn) {
+  const msTotal = Math.max(86400000, end.getTime() - start.getTime());
+  const days = Math.max(1, Math.round(msTotal / 86400000));
+  const buckets = days <= 14 ? days : Math.min(12, Math.max(7, Math.ceil(days / 7)));
+  const bucketMs = msTotal / buckets;
+  const labels = [];
+  const values = new Array(buckets).fill(0);
+  for (let i = 0; i < buckets; i++) {
+    const d = new Date(start.getTime() + i * bucketMs);
+    labels.push(d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
+  }
+  orders.forEach((o) => {
+    const t = new Date(o.createdAt || '').getTime();
+    if (Number.isNaN(t) || t < start.getTime() || t > end.getTime()) return;
+    const idx = Math.min(buckets - 1, Math.max(0, Math.floor((t - start.getTime()) / bucketMs)));
+    values[idx] += valueFn(o);
+  });
+  return { labels, values };
+}
+
+function renderAnalyticsView(root, section = 'overview') {
+  const allOrders = getAllOrders();
+  const products = getProductsList();
+  const prodMap = new Map(products.map((p) => [p.id, p]));
+  const settings = getSettings();
+  const taxRate = Number(settings.taxRate ?? settings.tax ?? 0) || 5;
+  const promos = getPromosMap();
+
+  const ranges = getAnalyticsDateRanges();
+  const { curStart, curEnd, prevStart, prevEnd, preset, compareMode } = ranges;
+
+  const inRange = (o, s, e) => {
+    if (!s || !e) return false;
+    const t = new Date(o.createdAt || '').getTime();
+    return !Number.isNaN(t) && t >= s.getTime() && t <= e.getTime();
+  };
+
+  const curOrders = allOrders.filter((o) => inRange(o, curStart, curEnd));
+  const prevOrders = prevStart && prevEnd ? allOrders.filter((o) => inRange(o, prevStart, prevEnd)) : [];
+
+  const sumOrders = (arr, fn) => arr.reduce((s, o) => s + fn(o), 0);
+  const oTotal = (o) => Number(o.totals?.total || 0);
+  const oDiscount = (o) => Number(o.totals?.discount || 0);
+  const oShipping = (o) => Number(o.totals?.shipping || 0);
+  const oSubtotal = (o) => Number(o.totals?.subtotal || Math.max(0, oTotal(o) - oShipping(o) + oDiscount(o)));
+  const oTax = (o) => {
+    if (o.totals?.tax != null) return Number(o.totals.tax) || 0;
+    return Math.round(oSubtotal(o) * (taxRate / 100));
+  };
+  const oItems = (o) => (o.items || []).reduce((s, i) => s + (Number(i.qty) || 1), 0);
+
+  const curRev = sumOrders(curOrders, oTotal);
+  const prevRev = sumOrders(prevOrders, oTotal);
+  const curDisc = sumOrders(curOrders, oDiscount);
+  const prevDisc = sumOrders(prevOrders, oDiscount);
+  const curShip = sumOrders(curOrders, oShipping);
+  const prevShip = sumOrders(prevOrders, oShipping);
+  const curTax = sumOrders(curOrders, oTax);
+  const prevTax = sumOrders(prevOrders, oTax);
+  const curNet = Math.max(0, curRev - curTax - curShip);
+  const prevNet = Math.max(0, prevRev - prevTax - prevShip);
+  const curItems = sumOrders(curOrders, oItems);
+  const prevItems = sumOrders(prevOrders, oItems);
+  const curAov = curOrders.length ? Math.round(curRev / curOrders.length) : 0;
+  const prevAov = prevOrders.length ? Math.round(prevRev / prevOrders.length) : 0;
+
+  const kpiCard = (label, valText, prevText, deltaHtml, subNote = '') => `
+    <article class="kpi-card">
+      <div class="kpi-card__top">
+        <span class="kpi-card__label">${escapeHtml(label)}</span>
+        ${deltaHtml}
+      </div>
+      <div class="kpi-card__value">${escapeHtml(valText)}</div>
+      <div class="kpi-card__foot">
+        <span>${compareMode !== 'none' ? `Prev: ${escapeHtml(prevText)}` : escapeHtml(subNote || 'Selected period')}</span>
+      </div>
+    </article>
+  `;
+
+  const fromVal = state.analyticsFrom || fmtIsoDateInput(curStart);
+  const toVal = state.analyticsTo || fmtIsoDateInput(curEnd);
+
+  const filterBarHtml = `
+    <div class="analytics-bar">
+      <div class="analytics-bar__controls">
+        <div class="analytics-bar__field">
+          <span class="analytics-bar__label">Date range</span>
+          <select class="admin-select" data-js="analytics-preset" aria-label="Date range preset" style="height:36px;">
+            <option value="today" ${preset === 'today' ? 'selected' : ''}>Today</option>
+            <option value="7d" ${preset === '7d' ? 'selected' : ''}>Last 7 days</option>
+            <option value="30d" ${preset === '30d' ? 'selected' : ''}>Last 30 days</option>
+            <option value="90d" ${preset === '90d' ? 'selected' : ''}>Last 90 days</option>
+            <option value="year" ${preset === 'year' ? 'selected' : ''}>This year</option>
+            <option value="custom" ${preset === 'custom' ? 'selected' : ''}>Custom range</option>
+          </select>
+        </div>
+
+        <div class="analytics-bar__dates" data-js="analytics-custom-dates" ${preset === 'custom' ? '' : 'hidden'}>
+          <div class="analytics-bar__field">
+            <label class="analytics-bar__label" for="an-from">From</label>
+            <input id="an-from" class="field__input" type="date" data-js="analytics-from" value="${escapeHtml(fromVal)}" style="height:36px;padding-block:0;">
+          </div>
+          <div class="analytics-bar__field">
+            <label class="analytics-bar__label" for="an-to">To</label>
+            <input id="an-to" class="field__input" type="date" data-js="analytics-to" value="${escapeHtml(toVal)}" style="height:36px;padding-block:0;">
+          </div>
+          <button type="button" class="btn btn--primary btn--sm" data-js="analytics-apply-dates" style="height:36px;">Apply</button>
+        </div>
+
+        <div class="analytics-bar__field">
+          <span class="analytics-bar__label">Compare to</span>
+          <select class="admin-select" data-js="analytics-compare" aria-label="Compare period" style="height:36px;">
+            <option value="previous_period" ${compareMode === 'previous_period' ? 'selected' : ''}>Previous period</option>
+            <option value="previous_year" ${compareMode === 'previous_year' ? 'selected' : ''}>Previous year</option>
+            <option value="none" ${compareMode === 'none' ? 'selected' : ''}>No comparison</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="analytics-bar__summary">
+        <span>Current: <strong>${escapeHtml(fmtShortDate(curStart))} &ndash; ${escapeHtml(fmtShortDate(curEnd))}</strong></span>
+        ${prevStart && prevEnd ? `<span>vs Previous: ${escapeHtml(fmtShortDate(prevStart))} &ndash; ${escapeHtml(fmtShortDate(prevEnd))}</span>` : ''}
+      </div>
+    </div>
+  `;
+
+  let chartTitle = 'Revenue over time';
+  let chartValueFn = (o) => oTotal(o) / 100;
+  let isMoneyChart = true;
+  let kpisHtml = '';
+  let tableHtml = '';
+
+  if (section === 'products') {
+    chartTitle = 'Items sold over time';
+    chartValueFn = oItems;
+    isMoneyChart = false;
+    const prodStats = new Map();
+    curOrders.forEach((o) => {
+      (o.items || []).forEach((it) => {
+        const pid = it.productId || it.id || 'unknown';
+        const cur = prodStats.get(pid) || { qty: 0, rev: 0 };
+        cur.qty += Number(it.qty) || 1;
+        cur.rev += (Number(it.price) || 0) * (Number(it.qty) || 1);
+        prodStats.set(pid, cur);
+      });
+    });
+    const rows = Array.from(prodStats.entries()).sort((a, b) => b[1].rev - a[1].rev);
+    kpisHtml = `
+      ${kpiCard('Items sold', String(curItems), String(prevItems), calcDeltaHtml(curItems, prevItems, compareMode))}
+      ${kpiCard('Product revenue', formatPrice(curRev), formatPrice(prevRev), calcDeltaHtml(curRev, prevRev, compareMode))}
+      ${kpiCard('Unique SKUs sold', String(rows.length), '—', '')}
+      ${kpiCard('Avg item value', formatPrice(curItems ? Math.round(curRev / curItems) : 0), formatPrice(prevItems ? Math.round(prevRev / prevItems) : 0), calcDeltaHtml(curItems ? curRev / curItems : 0, prevItems ? prevRev / prevItems : 0, compareMode))}
+    `;
+    tableHtml = `
+      <section class="admin-card">
+        <div class="admin-card__head"><h2 class="admin-card__title">Product performance</h2></div>
+        <div class="table-scroll">
+          <table class="admin-table">
+            <thead><tr><th>Product</th><th>Category</th><th class="num-col">Qty sold</th><th class="num-col">Revenue</th><th class="num-col">Stock</th></tr></thead>
+            <tbody>
+              ${rows.length ? rows.map(([pid, st]) => {
+                const p = prodMap.get(pid);
+                const stockUnits = p ? Object.values(p.stock || {}).reduce((a, b) => a + (Number(b) || 0), 0) : 0;
+                return `<tr><td><strong>${escapeHtml(p?.name || pid)}</strong></td><td style="text-transform:capitalize;">${escapeHtml(p?.category || '—')}</td><td class="num-col">${st.qty}</td><td class="num-col"><strong>${escapeHtml(formatPrice(st.rev))}</strong></td><td class="num-col">${stockUnits}</td></tr>`;
+              }).join('') : '<tr><td colspan="5" style="text-align:center;padding:var(--space-6);" class="text-muted">No product sales in this date range.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `;
+  } else if (section === 'orders') {
+    chartTitle = 'Orders over time';
+    chartValueFn = () => 1;
+    isMoneyChart = false;
+    const curCancelled = curOrders.filter((o) => o.status === 'cancelled').length;
+    const prevCancelled = prevOrders.filter((o) => o.status === 'cancelled').length;
+    kpisHtml = `
+      ${kpiCard('Orders', String(curOrders.length), String(prevOrders.length), calcDeltaHtml(curOrders.length, prevOrders.length, compareMode))}
+      ${kpiCard('Avg order value', formatPrice(curAov), formatPrice(prevAov), calcDeltaHtml(curAov, prevAov, compareMode))}
+      ${kpiCard('Items per order', (curOrders.length ? curItems / curOrders.length : 0).toFixed(1), (prevOrders.length ? prevItems / prevOrders.length : 0).toFixed(1), calcDeltaHtml(curOrders.length ? curItems / curOrders.length : 0, prevOrders.length ? prevItems / prevOrders.length : 0, compareMode))}
+      ${kpiCard('Cancelled', String(curCancelled), String(prevCancelled), calcDeltaHtml(curCancelled, prevCancelled, compareMode))}
+    `;
+    tableHtml = `
+      <section class="admin-card">
+        <div class="admin-card__head"><h2 class="admin-card__title">Orders in selected period</h2></div>
+        <div class="table-scroll">
+          <table class="admin-table">
+            <thead><tr><th>Order</th><th>Date</th><th>Customer</th><th class="num-col">Items</th><th>Status</th><th class="num-col">Total</th></tr></thead>
+            <tbody>
+              ${curOrders.length ? curOrders.map((o) => `
+                <tr>
+                  <td><a href="order-details.html?order=${encodeURIComponent(o.id)}" style="color:var(--color-fern);font-weight:600;">${escapeHtml(o.id)}</a></td>
+                  <td class="num-col">${escapeHtml(formatDate(o.createdAt))}</td>
+                  <td>${escapeHtml(o.customer?.name || o.address?.name || 'Guest')}</td>
+                  <td class="num-col">${oItems(o)}</td>
+                  <td><span class="status-pill status-pill--${escapeHtml(o.status || 'processing')}" style="text-transform:capitalize;">${escapeHtml(o.status || 'processing')}</span></td>
+                  <td class="num-col"><strong>${escapeHtml(formatPrice(oTotal(o)))}</strong></td>
+                </tr>
+              `).join('') : '<tr><td colspan="6" style="text-align:center;padding:var(--space-6);" class="text-muted">No orders in this date range.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `;
+  } else if (section === 'revenue') {
+    chartTitle = 'Gross revenue over time';
+    chartValueFn = (o) => oTotal(o) / 100;
+    kpisHtml = `
+      ${kpiCard('Gross revenue', formatPrice(curRev), formatPrice(prevRev), calcDeltaHtml(curRev, prevRev, compareMode))}
+      ${kpiCard('Net sales', formatPrice(curNet), formatPrice(prevNet), calcDeltaHtml(curNet, prevNet, compareMode))}
+      ${kpiCard('Discounts', formatPrice(curDisc), formatPrice(prevDisc), calcDeltaHtml(curDisc, prevDisc, compareMode))}
+      ${kpiCard('Shipping', formatPrice(curShip), formatPrice(prevShip), calcDeltaHtml(curShip, prevShip, compareMode))}
+    `;
+    tableHtml = `
+      <section class="admin-card">
+        <div class="admin-card__head"><h2 class="admin-card__title">Revenue breakdown</h2></div>
+        <div class="table-scroll">
+          <table class="admin-table">
+            <thead><tr><th>Order</th><th>Date</th><th class="num-col">Subtotal</th><th class="num-col">Discounts</th><th class="num-col">Shipping</th><th class="num-col">Est. tax</th><th class="num-col">Total</th></tr></thead>
+            <tbody>
+              ${curOrders.length ? curOrders.map((o) => `
+                <tr>
+                  <td><strong>${escapeHtml(o.id)}</strong></td>
+                  <td class="num-col">${escapeHtml(formatDate(o.createdAt))}</td>
+                  <td class="num-col">${escapeHtml(formatPrice(oSubtotal(o)))}</td>
+                  <td class="num-col">${escapeHtml(formatPrice(oDiscount(o)))}</td>
+                  <td class="num-col">${escapeHtml(formatPrice(oShipping(o)))}</td>
+                  <td class="num-col">${escapeHtml(formatPrice(oTax(o)))}</td>
+                  <td class="num-col"><strong>${escapeHtml(formatPrice(oTotal(o)))}</strong></td>
+                </tr>
+              `).join('') : '<tr><td colspan="7" style="text-align:center;padding:var(--space-6);" class="text-muted">No revenue records in this date range.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `;
+  } else if (section === 'coupons') {
+    chartTitle = 'Discounts over time';
+    chartValueFn = (o) => oDiscount(o) / 100;
+    const curDiscounted = curOrders.filter((o) => oDiscount(o) > 0 || o.promoCode || o.coupon);
+    const prevDiscounted = prevOrders.filter((o) => oDiscount(o) > 0 || o.promoCode || o.coupon);
+    const usageMap = new Map();
+    curDiscounted.forEach((o) => {
+      const code = String(o.promoCode || o.coupon || 'PROMO').toUpperCase();
+      const prev = usageMap.get(code) || { count: 0, saved: 0 };
+      prev.count += 1;
+      prev.saved += oDiscount(o);
+      usageMap.set(code, prev);
+    });
+    const allCodes = Array.from(new Set([...Object.keys(promos), ...usageMap.keys()]));
+    kpisHtml = `
+      ${kpiCard('Discounted orders', String(curDiscounted.length), String(prevDiscounted.length), calcDeltaHtml(curDiscounted.length, prevDiscounted.length, compareMode))}
+      ${kpiCard('Total discounts', formatPrice(curDisc), formatPrice(prevDisc), calcDeltaHtml(curDisc, prevDisc, compareMode))}
+      ${kpiCard('Active coupons', String(Object.values(promos).filter((x) => x.active !== false).length), '—', '')}
+      ${kpiCard('Avg discount', formatPrice(curDiscounted.length ? Math.round(curDisc / curDiscounted.length) : 0), formatPrice(prevDiscounted.length ? Math.round(prevDisc / prevDiscounted.length) : 0), calcDeltaHtml(curDiscounted.length ? curDisc / curDiscounted.length : 0, prevDiscounted.length ? prevDisc / prevDiscounted.length : 0, compareMode))}
+    `;
+    tableHtml = `
+      <section class="admin-card">
+        <div class="admin-card__head"><h2 class="admin-card__title">Coupon performance</h2></div>
+        <div class="table-scroll">
+          <table class="admin-table">
+            <thead><tr><th>Code</th><th>Discount rule</th><th>Status</th><th class="num-col">Orders used</th><th class="num-col">Total discounted</th></tr></thead>
+            <tbody>
+              ${allCodes.length ? allCodes.map((code) => {
+                const p = promos[code];
+                const u = usageMap.get(code) || { count: 0, saved: 0 };
+                return `<tr><td><strong>${escapeHtml(code)}</strong></td><td>${escapeHtml(p?.label || (p ? `${p.value}% off` : 'Applied coupon'))}</td><td><span class="status-pill ${p?.active === false ? 'status-pill--out' : 'status-pill--instock'}">${p?.active === false ? 'Paused' : 'Active'}</span></td><td class="num-col">${u.count}</td><td class="num-col"><strong>${escapeHtml(formatPrice(u.saved))}</strong></td></tr>`;
+              }).join('') : '<tr><td colspan="5" style="text-align:center;padding:var(--space-6);" class="text-muted">No coupons configured yet.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `;
+  } else if (section === 'stock') {
+    chartTitle = 'Units sold over time';
+    chartValueFn = oItems;
+    isMoneyChart = false;
+    const rows = products.map((p) => {
+      const units = Object.values(p.stock || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+      const value = units * (Number(p.price) || 0);
+      const status = units <= 0 ? 'out' : units <= 10 ? 'low' : 'instock';
+      return { p, units, value, status };
+    }).sort((a, b) => a.units - b.units);
+    const inCount = rows.filter((r) => r.status === 'instock').length;
+    const lowCount = rows.filter((r) => r.status === 'low').length;
+    const outCount = rows.filter((r) => r.status === 'out').length;
+    const totalVal = rows.reduce((s, r) => s + r.value, 0);
+    kpisHtml = `
+      ${kpiCard('Total SKUs', String(rows.length), '—', '')}
+      ${kpiCard('In stock', String(inCount), '—', '')}
+      ${kpiCard('Low stock', String(lowCount), '—', '')}
+      ${kpiCard('Out of stock', String(outCount), '—', '')}
+    `;
+    tableHtml = `
+      <section class="admin-card">
+        <div class="admin-card__head"><h2 class="admin-card__title">Inventory status</h2><span class="admin-card__sub">Total inventory value: <strong>${escapeHtml(formatPrice(totalVal))}</strong></span></div>
+        <div class="table-scroll">
+          <table class="admin-table">
+            <thead><tr><th>Product</th><th>Category</th><th class="num-col">Units</th><th class="num-col">Stock value</th><th>Status</th><th style="text-align:end;">Action</th></tr></thead>
+            <tbody>
+              ${rows.map(({ p, units, value, status }) => `
+                <tr>
+                  <td><strong>${escapeHtml(p.name)}</strong></td>
+                  <td style="text-transform:capitalize;">${escapeHtml(p.category || '—')}</td>
+                  <td class="num-col">${units}</td>
+                  <td class="num-col">${escapeHtml(formatPrice(value))}</td>
+                  <td><span class="status-pill status-pill--${status}">${status === 'out' ? 'Out of stock' : status === 'low' ? 'Low stock' : 'In stock'}</span></td>
+                  <td style="text-align:end;"><a class="btn btn--secondary btn--sm" href="edit-product.html?id=${encodeURIComponent(p.id)}">Edit</a></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `;
+  } else if (section === 'taxes') {
+    chartTitle = 'Estimated tax collected';
+    chartValueFn = (o) => oTax(o) / 100;
+    const curTaxable = sumOrders(curOrders, oSubtotal);
+    const prevTaxable = sumOrders(prevOrders, oSubtotal);
+    kpisHtml = `
+      ${kpiCard('Tax collected', formatPrice(curTax), formatPrice(prevTax), calcDeltaHtml(curTax, prevTax, compareMode))}
+      ${kpiCard('Taxable sales', formatPrice(curTaxable), formatPrice(prevTaxable), calcDeltaHtml(curTaxable, prevTaxable, compareMode))}
+      ${kpiCard('Effective tax rate', `${taxRate.toFixed(1)}%`, '—', '')}
+      ${kpiCard('Taxed orders', String(curOrders.length), String(prevOrders.length), calcDeltaHtml(curOrders.length, prevOrders.length, compareMode))}
+    `;
+    tableHtml = `
+      <section class="admin-card">
+        <div class="admin-card__head"><h2 class="admin-card__title">Tax breakdown by order</h2></div>
+        <div class="table-scroll">
+          <table class="admin-table">
+            <thead><tr><th>Order</th><th>Date</th><th>Location</th><th class="num-col">Taxable subtotal</th><th class="num-col">Rate</th><th class="num-col">Tax amount</th></tr></thead>
+            <tbody>
+              ${curOrders.length ? curOrders.map((o) => `
+                <tr>
+                  <td><strong>${escapeHtml(o.id)}</strong></td>
+                  <td class="num-col">${escapeHtml(formatDate(o.createdAt))}</td>
+                  <td>${escapeHtml([o.address?.city, o.address?.country].filter(Boolean).join(', ') || '—')}</td>
+                  <td class="num-col">${escapeHtml(formatPrice(oSubtotal(o)))}</td>
+                  <td class="num-col">${taxRate.toFixed(1)}%</td>
+                  <td class="num-col"><strong>${escapeHtml(formatPrice(oTax(o)))}</strong></td>
+                </tr>
+              `).join('') : '<tr><td colspan="6" style="text-align:center;padding:var(--space-6);" class="text-muted">No taxable orders in this date range.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `;
+  } else {
+    // Overview
+    kpisHtml = `
+      ${kpiCard('Gross revenue', formatPrice(curRev), formatPrice(prevRev), calcDeltaHtml(curRev, prevRev, compareMode))}
+      ${kpiCard('Orders', String(curOrders.length), String(prevOrders.length), calcDeltaHtml(curOrders.length, prevOrders.length, compareMode))}
+      ${kpiCard('Avg order value', formatPrice(curAov), formatPrice(prevAov), calcDeltaHtml(curAov, prevAov, compareMode))}
+      ${kpiCard('Items sold', String(curItems), String(prevItems), calcDeltaHtml(curItems, prevItems, compareMode))}
+    `;
+    const prodStats = new Map();
+    curOrders.forEach((o) => (o.items || []).forEach((it) => {
+      const pid = it.productId || it.id;
+      const cur = prodStats.get(pid) || { qty: 0, rev: 0 };
+      cur.qty += Number(it.qty) || 1;
+      cur.rev += (Number(it.price) || 0) * (Number(it.qty) || 1);
+      prodStats.set(pid, cur);
+    }));
+    const topProds = Array.from(prodStats.entries()).sort((a, b) => b[1].rev - a[1].rev).slice(0, 6);
+    tableHtml = `
+      <div class="analytics-grid-2">
+        <section class="admin-card">
+          <div class="admin-card__head"><h2 class="admin-card__title">Top products</h2><a class="btn btn--ghost btn--sm" href="analytics-products.html">View all</a></div>
+          <div class="table-scroll">
+            <table class="admin-table">
+              <thead><tr><th>Product</th><th class="num-col">Qty</th><th class="num-col">Revenue</th></tr></thead>
+              <tbody>
+                ${topProds.length ? topProds.map(([pid, st]) => `<tr><td><strong>${escapeHtml(prodMap.get(pid)?.name || pid)}</strong></td><td class="num-col">${st.qty}</td><td class="num-col"><strong>${escapeHtml(formatPrice(st.rev))}</strong></td></tr>`).join('') : '<tr><td colspan="3" style="text-align:center;padding:var(--space-4);" class="text-muted">No sales in this range.</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        </section>
+        <section class="admin-card">
+          <div class="admin-card__head"><h2 class="admin-card__title">Financial summary</h2><a class="btn btn--ghost btn--sm" href="analytics-revenue.html">View report</a></div>
+          <div style="display:flex;flex-direction:column;gap:var(--space-3);">
+            <div style="display:flex;justify-content:space-between;"><span class="admin-card__sub">Gross revenue</span><strong>${escapeHtml(formatPrice(curRev))}</strong></div>
+            <div style="display:flex;justify-content:space-between;"><span class="admin-card__sub">Discounts / Coupons</span><strong>${escapeHtml(formatPrice(curDisc))}</strong></div>
+            <div style="display:flex;justify-content:space-between;"><span class="admin-card__sub">Shipping collected</span><strong>${escapeHtml(formatPrice(curShip))}</strong></div>
+            <div style="display:flex;justify-content:space-between;"><span class="admin-card__sub">Estimated taxes (${taxRate.toFixed(1)}%)</span><strong>${escapeHtml(formatPrice(curTax))}</strong></div>
+            <div style="display:flex;justify-content:space-between;padding-block-start:var(--space-2);border-block-start:1px solid var(--color-stone);"><span><strong>Net revenue</strong></span><strong>${escapeHtml(formatPrice(curNet))}</strong></div>
+          </div>
+        </section>
+      </div>
+    `;
+  }
+
+  root.innerHTML = `
+    <div style="display:flex;flex-direction:column;gap:var(--space-5);">
+      ${filterBarHtml}
+      <div class="kpi-grid">${kpisHtml}</div>
+      <section class="admin-card">
+        <div class="admin-card__head" style="flex-wrap:wrap;gap:var(--space-2);">
+          <h2 class="admin-card__title">${escapeHtml(chartTitle)}</h2>
+          <div class="analytics-legend">
+            <span class="analytics-legend__item"><span class="analytics-legend__swatch"></span>Current period</span>
+            ${compareMode !== 'none' ? '<span class="analytics-legend__item"><span class="analytics-legend__swatch analytics-legend__swatch--prev"></span>Previous period</span>' : ''}
+          </div>
+        </div>
+        <div class="analytics-chart-wrap" data-js="analytics-chart-wrap">
+          <canvas data-js="analytics-canvas"></canvas>
+        </div>
+      </section>
+      ${tableHtml}
+    </div>
+  `;
+
+  // Render chart (Chart.js if loaded, clean SVG fallback otherwise)
+  const curSeries = bucketOrdersSeries(curOrders, curStart, curEnd, chartValueFn);
+  const prevSeries = prevStart && prevEnd ? bucketOrdersSeries(prevOrders, prevStart, prevEnd, chartValueFn) : { labels: [], values: [] };
+  const canvas = qs('[data-js="analytics-canvas"]', root);
+  const wrap = qs('[data-js="analytics-chart-wrap"]', root);
+
+  if (state.analyticsChart) {
+    state.analyticsChart.destroy();
+    state.analyticsChart = null;
+  }
+
+  if (canvas && typeof window.Chart === 'function') {
+    const fern = getCssVar('--color-fern') || '#2E6B58';
+    const fernTint = getCssVar('--color-fern-tint') || 'rgba(46,107,88,0.12)';
+    const muted = getCssVar('--color-muted') || '#6B7280';
+    const datasets = [
+      {
+        label: 'Current period',
+        data: curSeries.values,
+        borderColor: fern,
+        backgroundColor: fernTint,
+        borderWidth: 2.5,
+        fill: true,
+        tension: 0.35,
+        pointRadius: 3,
+      },
+    ];
+    if (compareMode !== 'none') {
+      datasets.push({
+        label: compareMode === 'previous_year' ? 'Previous year' : 'Previous period',
+        data: prevSeries.values,
+        borderColor: muted,
+        backgroundColor: 'transparent',
+        borderWidth: 2,
+        borderDash: [5, 5],
+        fill: false,
+        tension: 0.35,
+        pointRadius: 2,
+      });
+    }
+    state.analyticsChart = new window.Chart(canvas, {
+      type: 'line',
+      data: { labels: curSeries.labels, datasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: { legend: { display: false } },
+        scales: {
+          y: {
+            beginAtZero: true,
+            ticks: {
+              callback: (v) => (isMoneyChart ? `$${v}` : String(v)),
+            },
+          },
+        },
+      },
+    });
+  } else if (wrap) {
+    renderSvgAreaFallback(wrap, curSeries.labels, curSeries.values);
+  }
+
+  // Bind date filter & compare controls
+  qs('[data-js="analytics-preset"]', root)?.addEventListener('change', (e) => {
+    state.analyticsPreset = e.target.value || '30d';
+    if (state.analyticsPreset === 'custom') {
+      const box = qs('[data-js="analytics-custom-dates"]', root);
+      if (box) box.hidden = false;
+      if (!state.analyticsFrom) state.analyticsFrom = fmtIsoDateInput(curStart);
+      if (!state.analyticsTo) state.analyticsTo = fmtIsoDateInput(curEnd);
+      return;
+    }
+    renderActiveTab();
+  });
+
+  qs('[data-js="analytics-apply-dates"]', root)?.addEventListener('click', () => {
+    const f = qs('[data-js="analytics-from"]', root)?.value || '';
+    const t = qs('[data-js="analytics-to"]', root)?.value || '';
+    if (!f || !t || f > t) {
+      showToast('Select a valid start and end date.');
+      return;
+    }
+    state.analyticsPreset = 'custom';
+    state.analyticsFrom = f;
+    state.analyticsTo = t;
+    renderActiveTab();
+  });
+
+  qs('[data-js="analytics-compare"]', root)?.addEventListener('change', (e) => {
+    state.analyticsCompare = e.target.value || 'previous_period';
+    renderActiveTab();
+  });
+}
+
 /* ---------- Active tab renderer & global events ---------- */
 function renderActiveTab() {
   const root = qs('[data-js="admin-content"]');
@@ -11451,6 +12053,8 @@ function renderActiveTab() {
   const productSubTabs = ['products', 'add-product', 'edit-product', 'categories', 'add-category', 'edit-category', 'brands', 'add-brand', 'edit-brand', 'tags', 'add-tag', 'edit-tag', 'attributes', 'reviews'];
   const isProductSection = productSubTabs.includes(state.tab);
   const usersSubTabs = ['customers', 'roles', 'view-user', 'add-user'];
+  const analyticsSubTabs = ['analytics', 'analytics-products', 'analytics-orders', 'analytics-revenue', 'analytics-coupons', 'analytics-stock', 'analytics-taxes'];
+  const isAnalyticsSection = analyticsSubTabs.includes(state.tab);
   const isUsersSection = usersSubTabs.includes(state.tab);
   const settingsSubTabs = ['settings', 'settings-products', 'settings-shipping', 'settings-payments', 'settings-accounts', 'settings-emails', 'settings-integration', 'settings-visibility', 'settings-advanced'];
   const isSettingsSection = settingsSubTabs.includes(state.tab);
@@ -11491,6 +12095,13 @@ function renderActiveTab() {
     prodToggle?.classList.toggle('is-active', isProductSection);
     prodToggle?.setAttribute('aria-expanded', prodGroup.classList.contains('is-open') ? 'true' : 'false');
   }
+  const analyticsGroup = qs('[data-js="nav-group-analytics"]');
+  const analyticsToggle = qs('[data-js="nav-toggle-analytics"]');
+  if (analyticsGroup) {
+    if (isAnalyticsSection) analyticsGroup.classList.add('is-open');
+    analyticsToggle?.classList.toggle('is-active', isAnalyticsSection);
+    analyticsToggle?.setAttribute('aria-expanded', analyticsGroup.classList.contains('is-open') ? 'true' : 'false');
+  }
   const usersGroup = qs('[data-js="nav-group-users"]');
   const usersToggle = qs('[data-js="nav-toggle-users"]');
   if (usersGroup) {
@@ -11507,7 +12118,7 @@ function renderActiveTab() {
   }
 
   qsa('.admin-nav__subitem').forEach((link) => {
-    const active = link.dataset.tab === (isSettingsSection ? state.tab : activeSubTab);
+    const active = link.dataset.tab === ((isSettingsSection || isAnalyticsSection) ? state.tab : activeSubTab);
     link.classList.toggle('is-active', active);
     if (active) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
@@ -11539,6 +12150,8 @@ function renderActiveTab() {
   else if (state.tab === 'add-user') renderAddUserView(root);
   else if (state.tab === 'gallery') renderGalleryView(root);
   else if (state.tab === 'promos') renderPromosView(root);
+  else if (state.tab === 'analytics') renderAnalyticsView(root, 'overview');
+  else if (state.tab.startsWith('analytics-')) renderAnalyticsView(root, state.tab.replace('analytics-', ''));
   else if (state.tab === 'settings') renderSettingsView(root, 'general');
   else if (state.tab.startsWith('settings-')) renderSettingsView(root, state.tab.replace('settings-', ''));
 
