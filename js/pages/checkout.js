@@ -186,7 +186,7 @@ function initCheckout() {
       ${
         totals.discount > 0
           ? `<div class="summary-card__row">
-              <span class="text-muted">Discount (${escapeHtml(promo)})</span>
+              <span class="text-muted">Discount (${escapeHtml(promo || (totals.appliedRules?.[0]?.title || 'Auto'))})</span>
               <span class="summary-card__value">${loading ? skelSm : `&minus;${escapeHtml(formatPrice(totals.discount))}`}</span>
             </div>`
           : ''

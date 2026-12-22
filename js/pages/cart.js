@@ -86,7 +86,7 @@ function renderSummaryRowsMarkup(totals, { loading = false } = {}) {
     ${
       totals.discount > 0
         ? `<div class="summary-card__row">
-            <span class="text-muted">Discount (${escapeHtml(appliedPromo)})</span>
+            <span class="text-muted">Discount (${escapeHtml(appliedPromo || (totals.appliedRules?.[0]?.title || 'Auto'))})</span>
             <span class="${valCls}">${loading ? skelSm : `&minus;${escapeHtml(formatPrice(totals.discount))}`}</span>
           </div>`
         : ''

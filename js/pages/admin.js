@@ -250,6 +250,7 @@ const state = {
   chartRange: '30d',
   analyticsPreset: '30d',
   analyticsCompare: 'previous_period',
+  discountTypeFilter: 'all',
   analyticsFrom: '',
   analyticsTo: '',
   analyticsChart: null,
@@ -11457,6 +11458,1150 @@ function renderRolesView(root) {
         onConfirm: () => {
           saveRolesList(roles.filter((r) => r.id !== target.id));
           showToast(`Deleted role "${target.label}".`);
+          renderActiveTab();
+        },
+      });
+    });
+  });
+}
+
+/* ---------- Analytics module (Overview, Products, Orders, Revenue, Coupons, Stock, Taxes) ---------- */
+function getAnalyticsDateRanges() {
+  const now = new Date();
+  const endOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
+  const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0);
+  const addDays = (d, n) => {
+    const x = new Date(d);
+    x.setDate(x.getDate() + n);
+    return x;
+  };
+
+  let curStart;
+  let curEnd = endOfDay(now);
+  const preset = state.analyticsPreset || '30d';
+
+  if (preset === 'today') {
+    curStart = startOfDay(now);
+  } else if (preset === '7d') {
+    curStart = startOfDay(addDays(now, -6));
+  } else if (preset === '90d') {
+    curStart = startOfDay(addDays(now, -89));
+  } else if (preset === 'year') {
+    curStart = new Date(now.getFullYear(), 0, 1, 0, 0, 0, 0);
+  } else if (preset === 'custom' && state.analyticsFrom && state.analyticsTo) {
+    const s = new Date(`${state.analyticsFrom}T00:00:00`);
+    const e = new Date(`${state.analyticsTo}T23:59:59`);
+    if (!Number.isNaN(s.getTime()) && !Number.isNaN(e.getTime()) && s <= e) {
+      curStart = startOfDay(s);
+      curEnd = endOfDay(e);
+    } else {
+      curStart = startOfDay(addDays(now, -29));
+    }
+  } else {
+    curStart = startOfDay(addDays(now, -29));
+  }
+
+  const dayCount = Math.max(1, Math.round((endOfDay(curEnd) - startOfDay(curStart)) / 86400000));
+  const compareMode = state.analyticsCompare || 'previous_period';
+  let prevStart = null;
+  let prevEnd = null;
+  if (compareMode === 'previous_period') {
+    prevEnd = endOfDay(addDays(curStart, -1));
+    prevStart = startOfDay(addDays(prevEnd, -(dayCount - 1)));
+  } else if (compareMode === 'previous_year') {
+    prevStart = new Date(curStart.getFullYear() - 1, curStart.getMonth(), curStart.getDate(), 0, 0, 0, 0);
+    prevEnd = new Date(curEnd.getFullYear() - 1, curEnd.getMonth(), curEnd.getDate(), 23, 59, 59, 999);
+  }
+
+  return { curStart, curEnd, prevStart, prevEnd, dayCount, preset, compareMode };
+}
+
+function fmtShortDate(d) {
+  return d ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+}
+
+function fmtIsoDateInput(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function calcDeltaHtml(cur, prev, compareMode) {
+  if (compareMode === 'none') return '';
+  if (!prev && !cur) return '<span class="analytics-delta analytics-delta--flat">&mdash; 0%</span>';
+  if (!prev) return '<span class="analytics-delta analytics-delta--up">&uarr; New</span>';
+  const pct = ((cur - prev) / Math.abs(prev)) * 100;
+  if (Math.abs(pct) < 0.05) return '<span class="analytics-delta analytics-delta--flat">&mdash; 0%</span>';
+  const cls = pct > 0 ? 'analytics-delta--up' : 'analytics-delta--down';
+  const arrow = pct > 0 ? '&uarr;' : '&darr;';
+  return `<span class="analytics-delta ${cls}">${arrow} ${pct > 0 ? '+' : ''}${pct.toFixed(1)}%</span>`;
+}
+
+function bucketOrdersSeries(orders, start, end, valueFn) {
+  const msTotal = Math.max(86400000, end.getTime() - start.getTime());
+  const days = Math.max(1, Math.round(msTotal / 86400000));
+  const buckets = days <= 14 ? days : Math.min(12, Math.max(7, Math.ceil(days / 7)));
+  const bucketMs = msTotal / buckets;
+  const labels = [];
+  const values = new Array(buckets).fill(0);
+  for (let i = 0; i < buckets; i++) {
+    const d = new Date(start.getTime() + i * bucketMs);
+    labels.push(d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
+  }
+  orders.forEach((o) => {
+    const t = new Date(o.createdAt || '').getTime();
+    if (Number.isNaN(t) || t < start.getTime() || t > end.getTime()) return;
+    const idx = Math.min(buckets - 1, Math.max(0, Math.floor((t - start.getTime()) / bucketMs)));
+    values[idx] += valueFn(o);
+  });
+  return { labels, values };
+}
+
+function renderAnalyticsView(root, section = 'overview') {
+  const allOrders = getAllOrders();
+  const products = getProductsList();
+  const prodMap = new Map(products.map((p) => [p.id, p]));
+  const settings = getSettings();
+  const taxRate = Number(settings.taxRate ?? settings.tax ?? 0) || 5;
+  const promos = getPromosMap();
+
+  const ranges = getAnalyticsDateRanges();
+  const { curStart, curEnd, prevStart, prevEnd, preset, compareMode } = ranges;
+
+  const inRange = (o, s, e) => {
+    if (!s || !e) return false;
+    const t = new Date(o.createdAt || '').getTime();
+    return !Number.isNaN(t) && t >= s.getTime() && t <= e.getTime();
+  };
+
+  const curOrders = allOrders.filter((o) => inRange(o, curStart, curEnd));
+  const prevOrders = prevStart && prevEnd ? allOrders.filter((o) => inRange(o, prevStart, prevEnd)) : [];
+
+  const sumOrders = (arr, fn) => arr.reduce((s, o) => s + fn(o), 0);
+  const oTotal = (o) => Number(o.totals?.total || 0);
+  const oDiscount = (o) => Number(o.totals?.discount || 0);
+  const oShipping = (o) => Number(o.totals?.shipping || 0);
+  const oSubtotal = (o) => Number(o.totals?.subtotal || Math.max(0, oTotal(o) - oShipping(o) + oDiscount(o)));
+  const oTax = (o) => {
+    if (o.totals?.tax != null) return Number(o.totals.tax) || 0;
+    return Math.round(oSubtotal(o) * (taxRate / 100));
+  };
+  const oItems = (o) => (o.items || []).reduce((s, i) => s + (Number(i.qty) || 1), 0);
+
+  const curRev = sumOrders(curOrders, oTotal);
+  const prevRev = sumOrders(prevOrders, oTotal);
+  const curDisc = sumOrders(curOrders, oDiscount);
+  const prevDisc = sumOrders(prevOrders, oDiscount);
+  const curShip = sumOrders(curOrders, oShipping);
+  const prevShip = sumOrders(prevOrders, oShipping);
+  const curTax = sumOrders(curOrders, oTax);
+  const prevTax = sumOrders(prevOrders, oTax);
+  const curNet = Math.max(0, curRev - curTax - curShip);
+  const prevNet = Math.max(0, prevRev - prevTax - prevShip);
+  const curItems = sumOrders(curOrders, oItems);
+  const prevItems = sumOrders(prevOrders, oItems);
+  const curAov = curOrders.length ? Math.round(curRev / curOrders.length) : 0;
+  const prevAov = prevOrders.length ? Math.round(prevRev / prevOrders.length) : 0;
+
+  const kpiCard = (label, valText, prevText, deltaHtml, subNote = '') => `
+    <article class="kpi-card">
+      <div class="kpi-card__top">
+        <span class="kpi-card__label">${escapeHtml(label)}</span>
+        ${deltaHtml}
+      </div>
+      <div class="kpi-card__value">${escapeHtml(valText)}</div>
+      <div class="kpi-card__foot">
+        <span>${compareMode !== 'none' ? `Prev: ${escapeHtml(prevText)}` : escapeHtml(subNote || 'Selected period')}</span>
+      </div>
+    </article>
+  `;
+
+  const fromVal = state.analyticsFrom || fmtIsoDateInput(curStart);
+  const toVal = state.analyticsTo || fmtIsoDateInput(curEnd);
+
+  const presetBtns = [
+    { id: 'today', label: 'Today' },
+    { id: '7d', label: '7D' },
+    { id: '30d', label: '30D' },
+    { id: '90d', label: '90D' },
+    { id: 'year', label: 'Year' },
+    { id: 'custom', label: 'Custom' },
+  ];
+
+  const filterBarHtml = `
+    <div class="analytics-bar">
+      <div class="analytics-bar__row">
+        <div class="segmented" role="group" aria-label="Date range">
+          ${presetBtns
+            .map(
+              (b) => `<button type="button" class="segmented__btn ${preset === b.id ? 'is-active' : ''}" data-js="analytics-preset-btn" data-preset="${b.id}"><span>${b.label}</span></button>`
+            )
+            .join('')}
+        </div>
+
+        <div class="analytics-bar__right">
+          <div class="analytics-range-pill">
+            <strong>${escapeHtml(fmtShortDate(curStart))} &ndash; ${escapeHtml(fmtShortDate(curEnd))}</strong>
+            ${prevStart && prevEnd ? `<span class="analytics-range-pill__sep">|</span><span>vs ${escapeHtml(fmtShortDate(prevStart))} &ndash; ${escapeHtml(fmtShortDate(prevEnd))}</span>` : ''}
+          </div>
+          <label class="analytics-compare-chip" title="Comparison period">
+            <span>Compare</span>
+            <select class="analytics-compare-chip__select" data-js="analytics-compare" aria-label="Compare period">
+              <option value="previous_period" ${compareMode === 'previous_period' ? 'selected' : ''}>Prev period</option>
+              <option value="previous_year" ${compareMode === 'previous_year' ? 'selected' : ''}>Prev year</option>
+              <option value="none" ${compareMode === 'none' ? 'selected' : ''}>None</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <div class="analytics-custom-strip" data-js="analytics-custom-dates" ${preset === 'custom' ? '' : 'hidden'}>
+        <input id="an-from" class="field__input analytics-custom-strip__input" type="date" data-js="analytics-from" value="${escapeHtml(fromVal)}" aria-label="Start date">
+        <span class="analytics-custom-strip__to">to</span>
+        <input id="an-to" class="field__input analytics-custom-strip__input" type="date" data-js="analytics-to" value="${escapeHtml(toVal)}" aria-label="End date">
+        <button type="button" class="btn btn--primary btn--sm" data-js="analytics-apply-dates" style="height:34px;">Apply</button>
+      </div>
+    </div>
+  `;
+
+  let chartTitle = 'Revenue over time';
+  let chartValueFn = (o) => oTotal(o) / 100;
+  let isMoneyChart = true;
+  let kpisHtml = '';
+  let tableHtml = '';
+
+  if (section === 'products') {
+    chartTitle = 'Items sold over time';
+    chartValueFn = oItems;
+    isMoneyChart = false;
+    const prodStats = new Map();
+    curOrders.forEach((o) => {
+      (o.items || []).forEach((it) => {
+        const pid = it.productId || it.id || 'unknown';
+        const cur = prodStats.get(pid) || { qty: 0, rev: 0 };
+        cur.qty += Number(it.qty) || 1;
+        cur.rev += (Number(it.price) || 0) * (Number(it.qty) || 1);
+        prodStats.set(pid, cur);
+      });
+    });
+    const rows = Array.from(prodStats.entries()).sort((a, b) => b[1].rev - a[1].rev);
+    kpisHtml = `
+      ${kpiCard('Items sold', String(curItems), String(prevItems), calcDeltaHtml(curItems, prevItems, compareMode))}
+      ${kpiCard('Product revenue', formatPrice(curRev), formatPrice(prevRev), calcDeltaHtml(curRev, prevRev, compareMode))}
+      ${kpiCard('Unique SKUs sold', String(rows.length), '—', '')}
+      ${kpiCard('Avg item value', formatPrice(curItems ? Math.round(curRev / curItems) : 0), formatPrice(prevItems ? Math.round(prevRev / prevItems) : 0), calcDeltaHtml(curItems ? curRev / curItems : 0, prevItems ? prevRev / prevItems : 0, compareMode))}
+    `;
+    tableHtml = `
+      <section class="admin-card">
+        <div class="admin-card__head"><h2 class="admin-card__title">Product performance</h2></div>
+        <div class="table-scroll">
+          <table class="admin-table">
+            <thead><tr><th>Product</th><th>Category</th><th class="num-col">Qty sold</th><th class="num-col">Revenue</th><th class="num-col">Stock</th></tr></thead>
+            <tbody>
+              ${rows.length ? rows.map(([pid, st]) => {
+                const p = prodMap.get(pid);
+                const stockUnits = p ? Object.values(p.stock || {}).reduce((a, b) => a + (Number(b) || 0), 0) : 0;
+                return `<tr><td><strong>${escapeHtml(p?.name || pid)}</strong></td><td style="text-transform:capitalize;">${escapeHtml(p?.category || '—')}</td><td class="num-col">${st.qty}</td><td class="num-col"><strong>${escapeHtml(formatPrice(st.rev))}</strong></td><td class="num-col">${stockUnits}</td></tr>`;
+              }).join('') : '<tr><td colspan="5" style="text-align:center;padding:var(--space-6);" class="text-muted">No product sales in this date range.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `;
+  } else if (section === 'orders') {
+    chartTitle = 'Orders over time';
+    chartValueFn = () => 1;
+    isMoneyChart = false;
+    const curCancelled = curOrders.filter((o) => o.status === 'cancelled').length;
+    const prevCancelled = prevOrders.filter((o) => o.status === 'cancelled').length;
+    kpisHtml = `
+      ${kpiCard('Orders', String(curOrders.length), String(prevOrders.length), calcDeltaHtml(curOrders.length, prevOrders.length, compareMode))}
+      ${kpiCard('Avg order value', formatPrice(curAov), formatPrice(prevAov), calcDeltaHtml(curAov, prevAov, compareMode))}
+      ${kpiCard('Items per order', (curOrders.length ? curItems / curOrders.length : 0).toFixed(1), (prevOrders.length ? prevItems / prevOrders.length : 0).toFixed(1), calcDeltaHtml(curOrders.length ? curItems / curOrders.length : 0, prevOrders.length ? prevItems / prevOrders.length : 0, compareMode))}
+      ${kpiCard('Cancelled', String(curCancelled), String(prevCancelled), calcDeltaHtml(curCancelled, prevCancelled, compareMode))}
+    `;
+    tableHtml = `
+      <section class="admin-card">
+        <div class="admin-card__head"><h2 class="admin-card__title">Orders in selected period</h2></div>
+        <div class="table-scroll">
+          <table class="admin-table">
+            <thead><tr><th>Order</th><th>Date</th><th>Customer</th><th class="num-col">Items</th><th>Status</th><th class="num-col">Total</th></tr></thead>
+            <tbody>
+              ${curOrders.length ? curOrders.map((o) => `
+                <tr>
+                  <td><a href="order-details.html?order=${encodeURIComponent(o.id)}" style="color:var(--color-fern);font-weight:600;">${escapeHtml(o.id)}</a></td>
+                  <td class="num-col">${escapeHtml(formatDate(o.createdAt))}</td>
+                  <td>${escapeHtml(o.customer?.name || o.address?.name || 'Guest')}</td>
+                  <td class="num-col">${oItems(o)}</td>
+                  <td><span class="status-pill status-pill--${escapeHtml(o.status || 'processing')}" style="text-transform:capitalize;">${escapeHtml(o.status || 'processing')}</span></td>
+                  <td class="num-col"><strong>${escapeHtml(formatPrice(oTotal(o)))}</strong></td>
+                </tr>
+              `).join('') : '<tr><td colspan="6" style="text-align:center;padding:var(--space-6);" class="text-muted">No orders in this date range.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `;
+  } else if (section === 'revenue') {
+    chartTitle = 'Gross revenue over time';
+    chartValueFn = (o) => oTotal(o) / 100;
+    kpisHtml = `
+      ${kpiCard('Gross revenue', formatPrice(curRev), formatPrice(prevRev), calcDeltaHtml(curRev, prevRev, compareMode))}
+      ${kpiCard('Net sales', formatPrice(curNet), formatPrice(prevNet), calcDeltaHtml(curNet, prevNet, compareMode))}
+      ${kpiCard('Discounts', formatPrice(curDisc), formatPrice(prevDisc), calcDeltaHtml(curDisc, prevDisc, compareMode))}
+      ${kpiCard('Shipping', formatPrice(curShip), formatPrice(prevShip), calcDeltaHtml(curShip, prevShip, compareMode))}
+    `;
+    tableHtml = `
+      <section class="admin-card">
+        <div class="admin-card__head"><h2 class="admin-card__title">Revenue breakdown</h2></div>
+        <div class="table-scroll">
+          <table class="admin-table">
+            <thead><tr><th>Order</th><th>Date</th><th class="num-col">Subtotal</th><th class="num-col">Discounts</th><th class="num-col">Shipping</th><th class="num-col">Est. tax</th><th class="num-col">Total</th></tr></thead>
+            <tbody>
+              ${curOrders.length ? curOrders.map((o) => `
+                <tr>
+                  <td><strong>${escapeHtml(o.id)}</strong></td>
+                  <td class="num-col">${escapeHtml(formatDate(o.createdAt))}</td>
+                  <td class="num-col">${escapeHtml(formatPrice(oSubtotal(o)))}</td>
+                  <td class="num-col">${escapeHtml(formatPrice(oDiscount(o)))}</td>
+                  <td class="num-col">${escapeHtml(formatPrice(oShipping(o)))}</td>
+                  <td class="num-col">${escapeHtml(formatPrice(oTax(o)))}</td>
+                  <td class="num-col"><strong>${escapeHtml(formatPrice(oTotal(o)))}</strong></td>
+                </tr>
+              `).join('') : '<tr><td colspan="7" style="text-align:center;padding:var(--space-6);" class="text-muted">No revenue records in this date range.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `;
+  } else if (section === 'coupons') {
+    chartTitle = 'Discounts over time';
+    chartValueFn = (o) => oDiscount(o) / 100;
+    const curDiscounted = curOrders.filter((o) => oDiscount(o) > 0 || o.promoCode || o.coupon);
+    const prevDiscounted = prevOrders.filter((o) => oDiscount(o) > 0 || o.promoCode || o.coupon);
+    const usageMap = new Map();
+    curDiscounted.forEach((o) => {
+      const code = String(o.promoCode || o.coupon || 'PROMO').toUpperCase();
+      const prev = usageMap.get(code) || { count: 0, saved: 0 };
+      prev.count += 1;
+      prev.saved += oDiscount(o);
+      usageMap.set(code, prev);
+    });
+    const allCodes = Array.from(new Set([...Object.keys(promos), ...usageMap.keys()]));
+    kpisHtml = `
+      ${kpiCard('Discounted orders', String(curDiscounted.length), String(prevDiscounted.length), calcDeltaHtml(curDiscounted.length, prevDiscounted.length, compareMode))}
+      ${kpiCard('Total discounts', formatPrice(curDisc), formatPrice(prevDisc), calcDeltaHtml(curDisc, prevDisc, compareMode))}
+      ${kpiCard('Active coupons', String(Object.values(promos).filter((x) => x.active !== false).length), '—', '')}
+      ${kpiCard('Avg discount', formatPrice(curDiscounted.length ? Math.round(curDisc / curDiscounted.length) : 0), formatPrice(prevDiscounted.length ? Math.round(prevDisc / prevDiscounted.length) : 0), calcDeltaHtml(curDiscounted.length ? curDisc / curDiscounted.length : 0, prevDiscounted.length ? prevDisc / prevDiscounted.length : 0, compareMode))}
+    `;
+    tableHtml = `
+      <section class="admin-card">
+        <div class="admin-card__head"><h2 class="admin-card__title">Coupon performance</h2></div>
+        <div class="table-scroll">
+          <table class="admin-table">
+            <thead><tr><th>Code</th><th>Discount rule</th><th>Status</th><th class="num-col">Orders used</th><th class="num-col">Total discounted</th></tr></thead>
+            <tbody>
+              ${allCodes.length ? allCodes.map((code) => {
+                const p = promos[code];
+                const u = usageMap.get(code) || { count: 0, saved: 0 };
+                return `<tr><td><strong>${escapeHtml(code)}</strong></td><td>${escapeHtml(p?.label || (p ? `${p.value}% off` : 'Applied coupon'))}</td><td><span class="status-pill ${p?.active === false ? 'status-pill--out' : 'status-pill--instock'}">${p?.active === false ? 'Paused' : 'Active'}</span></td><td class="num-col">${u.count}</td><td class="num-col"><strong>${escapeHtml(formatPrice(u.saved))}</strong></td></tr>`;
+              }).join('') : '<tr><td colspan="5" style="text-align:center;padding:var(--space-6);" class="text-muted">No coupons configured yet.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `;
+  } else if (section === 'stock') {
+    chartTitle = 'Units sold over time';
+    chartValueFn = oItems;
+    isMoneyChart = false;
+    const rows = products.map((p) => {
+      const units = Object.values(p.stock || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+      const value = units * (Number(p.price) || 0);
+      const status = units <= 0 ? 'out' : units <= 10 ? 'low' : 'instock';
+      return { p, units, value, status };
+    }).sort((a, b) => a.units - b.units);
+    const inCount = rows.filter((r) => r.status === 'instock').length;
+    const lowCount = rows.filter((r) => r.status === 'low').length;
+    const outCount = rows.filter((r) => r.status === 'out').length;
+    const totalVal = rows.reduce((s, r) => s + r.value, 0);
+    kpisHtml = `
+      ${kpiCard('Total SKUs', String(rows.length), '—', '')}
+      ${kpiCard('In stock', String(inCount), '—', '')}
+      ${kpiCard('Low stock', String(lowCount), '—', '')}
+      ${kpiCard('Out of stock', String(outCount), '—', '')}
+    `;
+    tableHtml = `
+      <section class="admin-card">
+        <div class="admin-card__head"><h2 class="admin-card__title">Inventory status</h2><span class="admin-card__sub">Total inventory value: <strong>${escapeHtml(formatPrice(totalVal))}</strong></span></div>
+        <div class="table-scroll">
+          <table class="admin-table">
+            <thead><tr><th>Product</th><th>Category</th><th class="num-col">Units</th><th class="num-col">Stock value</th><th>Status</th><th style="text-align:end;">Action</th></tr></thead>
+            <tbody>
+              ${rows.map(({ p, units, value, status }) => `
+                <tr>
+                  <td><strong>${escapeHtml(p.name)}</strong></td>
+                  <td style="text-transform:capitalize;">${escapeHtml(p.category || '—')}</td>
+                  <td class="num-col">${units}</td>
+                  <td class="num-col">${escapeHtml(formatPrice(value))}</td>
+                  <td><span class="status-pill status-pill--${status}">${status === 'out' ? 'Out of stock' : status === 'low' ? 'Low stock' : 'In stock'}</span></td>
+                  <td style="text-align:end;"><a class="btn btn--secondary btn--sm" href="edit-product.html?id=${encodeURIComponent(p.id)}">Edit</a></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `;
+  } else if (section === 'taxes') {
+    chartTitle = 'Estimated tax collected';
+    chartValueFn = (o) => oTax(o) / 100;
+    const curTaxable = sumOrders(curOrders, oSubtotal);
+    const prevTaxable = sumOrders(prevOrders, oSubtotal);
+    kpisHtml = `
+      ${kpiCard('Tax collected', formatPrice(curTax), formatPrice(prevTax), calcDeltaHtml(curTax, prevTax, compareMode))}
+      ${kpiCard('Taxable sales', formatPrice(curTaxable), formatPrice(prevTaxable), calcDeltaHtml(curTaxable, prevTaxable, compareMode))}
+      ${kpiCard('Effective tax rate', `${taxRate.toFixed(1)}%`, '—', '')}
+      ${kpiCard('Taxed orders', String(curOrders.length), String(prevOrders.length), calcDeltaHtml(curOrders.length, prevOrders.length, compareMode))}
+    `;
+    tableHtml = `
+      <section class="admin-card">
+        <div class="admin-card__head"><h2 class="admin-card__title">Tax breakdown by order</h2></div>
+        <div class="table-scroll">
+          <table class="admin-table">
+            <thead><tr><th>Order</th><th>Date</th><th>Location</th><th class="num-col">Taxable subtotal</th><th class="num-col">Rate</th><th class="num-col">Tax amount</th></tr></thead>
+            <tbody>
+              ${curOrders.length ? curOrders.map((o) => `
+                <tr>
+                  <td><strong>${escapeHtml(o.id)}</strong></td>
+                  <td class="num-col">${escapeHtml(formatDate(o.createdAt))}</td>
+                  <td>${escapeHtml([o.address?.city, o.address?.country].filter(Boolean).join(', ') || '—')}</td>
+                  <td class="num-col">${escapeHtml(formatPrice(oSubtotal(o)))}</td>
+                  <td class="num-col">${taxRate.toFixed(1)}%</td>
+                  <td class="num-col"><strong>${escapeHtml(formatPrice(oTax(o)))}</strong></td>
+                </tr>
+              `).join('') : '<tr><td colspan="6" style="text-align:center;padding:var(--space-6);" class="text-muted">No taxable orders in this date range.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `;
+  } else {
+    // Overview
+    kpisHtml = `
+      ${kpiCard('Gross revenue', formatPrice(curRev), formatPrice(prevRev), calcDeltaHtml(curRev, prevRev, compareMode))}
+      ${kpiCard('Orders', String(curOrders.length), String(prevOrders.length), calcDeltaHtml(curOrders.length, prevOrders.length, compareMode))}
+      ${kpiCard('Avg order value', formatPrice(curAov), formatPrice(prevAov), calcDeltaHtml(curAov, prevAov, compareMode))}
+      ${kpiCard('Items sold', String(curItems), String(prevItems), calcDeltaHtml(curItems, prevItems, compareMode))}
+    `;
+    const prodStats = new Map();
+    curOrders.forEach((o) => (o.items || []).forEach((it) => {
+      const pid = it.productId || it.id;
+      const cur = prodStats.get(pid) || { qty: 0, rev: 0 };
+      cur.qty += Number(it.qty) || 1;
+      cur.rev += (Number(it.price) || 0) * (Number(it.qty) || 1);
+      prodStats.set(pid, cur);
+    }));
+    const topProds = Array.from(prodStats.entries()).sort((a, b) => b[1].rev - a[1].rev).slice(0, 6);
+    tableHtml = `
+      <div class="analytics-grid-2">
+        <section class="admin-card">
+          <div class="admin-card__head"><h2 class="admin-card__title">Top products</h2><a class="btn btn--ghost btn--sm" href="analytics-products.html">View all</a></div>
+          <div class="table-scroll">
+            <table class="admin-table">
+              <thead><tr><th>Product</th><th class="num-col">Qty</th><th class="num-col">Revenue</th></tr></thead>
+              <tbody>
+                ${topProds.length ? topProds.map(([pid, st]) => `<tr><td><strong>${escapeHtml(prodMap.get(pid)?.name || pid)}</strong></td><td class="num-col">${st.qty}</td><td class="num-col"><strong>${escapeHtml(formatPrice(st.rev))}</strong></td></tr>`).join('') : '<tr><td colspan="3" style="text-align:center;padding:var(--space-4);" class="text-muted">No sales in this range.</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        </section>
+        <section class="admin-card">
+          <div class="admin-card__head"><h2 class="admin-card__title">Financial summary</h2><a class="btn btn--ghost btn--sm" href="analytics-revenue.html">View report</a></div>
+          <div style="display:flex;flex-direction:column;gap:var(--space-3);">
+            <div style="display:flex;justify-content:space-between;"><span class="admin-card__sub">Gross revenue</span><strong>${escapeHtml(formatPrice(curRev))}</strong></div>
+            <div style="display:flex;justify-content:space-between;"><span class="admin-card__sub">Discounts / Coupons</span><strong>${escapeHtml(formatPrice(curDisc))}</strong></div>
+            <div style="display:flex;justify-content:space-between;"><span class="admin-card__sub">Shipping collected</span><strong>${escapeHtml(formatPrice(curShip))}</strong></div>
+            <div style="display:flex;justify-content:space-between;"><span class="admin-card__sub">Estimated taxes (${taxRate.toFixed(1)}%)</span><strong>${escapeHtml(formatPrice(curTax))}</strong></div>
+            <div style="display:flex;justify-content:space-between;padding-block-start:var(--space-2);border-block-start:1px solid var(--color-stone);"><span><strong>Net revenue</strong></span><strong>${escapeHtml(formatPrice(curNet))}</strong></div>
+          </div>
+        </section>
+      </div>
+    `;
+  }
+
+  root.innerHTML = `
+    <div style="display:flex;flex-direction:column;gap:var(--space-5);">
+      ${filterBarHtml}
+      <div class="kpi-grid">${kpisHtml}</div>
+      <section class="admin-card">
+        <div class="admin-card__head" style="flex-wrap:wrap;gap:var(--space-2);">
+          <h2 class="admin-card__title">${escapeHtml(chartTitle)}</h2>
+          <div class="analytics-legend">
+            <span class="analytics-legend__item"><span class="analytics-legend__swatch"></span>Current period</span>
+            ${compareMode !== 'none' ? '<span class="analytics-legend__item"><span class="analytics-legend__swatch analytics-legend__swatch--prev"></span>Previous period</span>' : ''}
+          </div>
+        </div>
+        <div class="analytics-chart-wrap" data-js="analytics-chart-wrap">
+          <canvas data-js="analytics-canvas"></canvas>
+        </div>
+      </section>
+      ${tableHtml}
+    </div>
+  `;
+
+  // Render chart (Chart.js if loaded, clean SVG fallback otherwise)
+  const curSeries = bucketOrdersSeries(curOrders, curStart, curEnd, chartValueFn);
+  const prevSeries = prevStart && prevEnd ? bucketOrdersSeries(prevOrders, prevStart, prevEnd, chartValueFn) : { labels: [], values: [] };
+  const canvas = qs('[data-js="analytics-canvas"]', root);
+  const wrap = qs('[data-js="analytics-chart-wrap"]', root);
+
+  if (state.analyticsChart) {
+    state.analyticsChart.destroy();
+    state.analyticsChart = null;
+  }
+
+  if (canvas && typeof window.Chart === 'function') {
+    const fern = getCssVar('--color-fern') || '#2E6B58';
+    const fernTint = getCssVar('--color-fern-tint') || 'rgba(46,107,88,0.12)';
+    const muted = getCssVar('--color-muted') || '#6B7280';
+    const datasets = [
+      {
+        label: 'Current period',
+        data: curSeries.values,
+        borderColor: fern,
+        backgroundColor: fernTint,
+        borderWidth: 2.5,
+        fill: true,
+        tension: 0.35,
+        pointRadius: 3,
+      },
+    ];
+    if (compareMode !== 'none') {
+      datasets.push({
+        label: compareMode === 'previous_year' ? 'Previous year' : 'Previous period',
+        data: prevSeries.values,
+        borderColor: muted,
+        backgroundColor: 'transparent',
+        borderWidth: 2,
+        borderDash: [5, 5],
+        fill: false,
+        tension: 0.35,
+        pointRadius: 2,
+      });
+    }
+    state.analyticsChart = new window.Chart(canvas, {
+      type: 'line',
+      data: { labels: curSeries.labels, datasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: { legend: { display: false } },
+        scales: {
+          y: {
+            beginAtZero: true,
+            ticks: {
+              callback: (v) => (isMoneyChart ? `$${v}` : String(v)),
+            },
+          },
+        },
+      },
+    });
+  } else if (wrap) {
+    renderSvgAreaFallback(wrap, curSeries.labels, curSeries.values);
+  }
+
+  // Bind date filter & compare controls
+  qsa('[data-js="analytics-preset-btn"]', root).forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const next = btn.dataset.preset || '30d';
+      state.analyticsPreset = next;
+      if (next === 'custom') {
+        qsa('[data-js="analytics-preset-btn"]', root).forEach((el) => el.classList.toggle('is-active', el === btn));
+        const box = qs('[data-js="analytics-custom-dates"]', root);
+        if (box) box.hidden = false;
+        if (!state.analyticsFrom) state.analyticsFrom = fmtIsoDateInput(curStart);
+        if (!state.analyticsTo) state.analyticsTo = fmtIsoDateInput(curEnd);
+        return;
+      }
+      renderActiveTab();
+    });
+  });
+
+  qs('[data-js="analytics-apply-dates"]', root)?.addEventListener('click', () => {
+    const f = qs('[data-js="analytics-from"]', root)?.value || '';
+    const t = qs('[data-js="analytics-to"]', root)?.value || '';
+    if (!f || !t || f > t) {
+      showToast('Select a valid start and end date.');
+      return;
+    }
+    state.analyticsPreset = 'custom';
+    state.analyticsFrom = f;
+    state.analyticsTo = t;
+    renderActiveTab();
+  });
+
+  qs('[data-js="analytics-compare"]', root)?.addEventListener('change', (e) => {
+    state.analyticsCompare = e.target.value || 'previous_period';
+    renderActiveTab();
+  });
+}
+
+/* ---------- Dynamic Discount Rules (Woo Discount Rules–style Engine) ---------- */
+const DISCOUNT_RULE_TYPES = [
+  { id: 'product', label: 'Product', full: 'Product adjustment', pill: 'active' },
+  { id: 'bulk', label: 'Bulk', full: 'Bulk / Tiered pricing', pill: 'shipped' },
+  { id: 'cart', label: 'Cart', full: 'Cart adjustment', pill: 'instock' },
+  { id: 'bogo', label: 'BOGO', full: 'Buy X Get Y (BOGO)', pill: 'low' },
+  { id: 'bundle', label: 'Bundle', full: 'Bundle / Set discount', pill: 'pending' },
+];
+
+function getDiscountRules() {
+  const raw = readJson(ADMIN_KEYS.DISCOUNTS, null);
+  return Array.isArray(raw) ? raw : [];
+}
+
+function saveDiscountRules(list) {
+  writeJson(ADMIN_KEYS.DISCOUNTS, list);
+  syncSidebarCounts();
+}
+
+function summarizeDiscountRule(rule) {
+  const t = rule.ruleType || 'product';
+  if (t === 'bulk') {
+    const tiers = Array.isArray(rule.tiers) ? rule.tiers : [];
+    if (!tiers.length) return 'No tiers set';
+    return tiers
+      .slice(0, 2)
+      .map((tr) => `${tr.minQty}${tr.maxQty ? `–${tr.maxQty}` : '+'}: ${tr.type === 'fixed' ? `$${tr.value}` : `${tr.value}%`} off`)
+      .join(' · ') + (tiers.length > 2 ? ` +${tiers.length - 2}` : '');
+  }
+  if (t === 'cart') {
+    const disc = rule.type === 'fixed' ? `$${Number(rule.value || 0).toFixed(2)} off cart` : `${rule.value || 0}% off cart`;
+    const cond = Number(rule.minSubtotal) > 0 ? ` (min $${rule.minSubtotal})` : '';
+    return disc + cond;
+  }
+  if (t === 'bogo') {
+    const pct = Number(rule.discountPercent) || 100;
+    return `Buy ${rule.buyQty || 1} Get ${rule.getQty || 1} ${pct >= 100 ? 'Free' : `${pct}% off`}`;
+  }
+  if (t === 'bundle') {
+    return `${rule.bundleQty || 3} for $${Number(rule.bundlePrice || 0).toFixed(2)}`;
+  }
+  // product adjustment
+  if (rule.type === 'fixed') return `$${Number(rule.value || 0).toFixed(2)} off`;
+  if (rule.type === 'fixed_price') return `Set price $${Number(rule.value || 0).toFixed(2)}`;
+  return `${rule.value || 0}% off`;
+}
+
+function summarizeDiscountFilter(rule, cats, brands, products) {
+  const fType = rule.filterType || (rule.targetCategory && rule.targetCategory !== 'all' ? 'categories' : 'all');
+  if (fType === 'all') return 'All products';
+  if (fType === 'categories') {
+    const ids = Array.isArray(rule.categories) && rule.categories.length ? rule.categories : (rule.targetCategory ? [rule.targetCategory] : []);
+    if (!ids.length) return 'All categories';
+    const names = ids.map((id) => cats.find((c) => c.id === id)?.name || id);
+    return `Cat: ${names.slice(0, 2).join(', ')}${names.length > 2 ? ` +${names.length - 2}` : ''}`;
+  }
+  if (fType === 'brands') {
+    const ids = Array.isArray(rule.brands) ? rule.brands : [];
+    if (!ids.length) return 'All brands';
+    const names = ids.map((id) => brands.find((b) => b.id === id)?.name || id);
+    return `Brand: ${names.slice(0, 2).join(', ')}${names.length > 2 ? ` +${names.length - 2}` : ''}`;
+  }
+  if (fType === 'products') {
+    const ids = Array.isArray(rule.products) ? rule.products : [];
+    if (!ids.length) return 'No products';
+    return `${ids.length} selected product${ids.length === 1 ? '' : 's'}`;
+  }
+  if (fType === 'tags') {
+    const tags = Array.isArray(rule.tags) ? rule.tags : [];
+    return tags.length ? `Tags: ${tags.slice(0, 3).join(', ')}` : 'All tags';
+  }
+  return 'All products';
+}
+
+function openDiscountRuleModal(existingId = null) {
+  const rules = getDiscountRules();
+  const existing = existingId ? rules.find((r) => r.id === existingId) : null;
+  const isEdit = Boolean(existing);
+  const catRows = buildCategoryTreeRows(getCategoriesList());
+  const brands = getBrandsList();
+  const products = getProductsList();
+
+  const initRuleType = existing?.ruleType || 'product';
+  const initFilterType = existing?.filterType || (existing?.targetCategory && existing.targetCategory !== 'all' ? 'categories' : 'all');
+  const initCats = new Set(Array.isArray(existing?.categories) ? existing.categories : (existing?.targetCategory && existing.targetCategory !== 'all' ? [existing.targetCategory] : []));
+  const initBrands = new Set(Array.isArray(existing?.brands) ? existing.brands : []);
+  const initProds = new Set(Array.isArray(existing?.products) ? existing.products : []);
+  const initTags = Array.isArray(existing?.tags) ? existing.tags.join(', ') : '';
+  let tierRows = Array.isArray(existing?.tiers) && existing.tiers.length
+    ? existing.tiers.map((t) => ({ ...t }))
+    : [
+        { minQty: 2, maxQty: 4, type: 'percent', value: 10 },
+        { minQty: 5, maxQty: '', type: 'percent', value: 20 },
+      ];
+
+  const renderTierRowsHtml = () =>
+    tierRows
+      .map(
+        (tr, idx) => `
+        <div class="repeat-row" data-tier-row style="grid-template-columns:repeat(4, minmax(0,1fr)) auto;gap:var(--space-2);align-items:center;">
+          <input class="admin-input" type="number" min="1" data-tier-min value="${escapeHtml(tr.minQty ?? 1)}" placeholder="Min qty" aria-label="Minimum quantity">
+          <input class="admin-input" type="number" min="1" data-tier-max value="${escapeHtml(tr.maxQty ?? '')}" placeholder="Max (blank=∞)" aria-label="Maximum quantity">
+          <select class="admin-input" data-tier-type aria-label="Tier discount type">
+            <option value="percent" ${(tr.type || 'percent') === 'percent' ? 'selected' : ''}>% off</option>
+            <option value="fixed" ${tr.type === 'fixed' ? 'selected' : ''}>$ off</option>
+          </select>
+          <input class="admin-input" type="number" step="0.01" min="0.01" data-tier-val value="${escapeHtml(tr.value ?? 10)}" placeholder="Value" aria-label="Tier value">
+          <button type="button" class="icon-action icon-action--danger" data-js="dr-remove-tier" data-idx="${idx}" aria-label="Remove tier">${iconSvg('trash', 'icon--sm')}</button>
+        </div>
+      `
+      )
+      .join('');
+
+  openCatalogModal({
+    title: isEdit ? 'Edit discount rule' : 'Create discount rule',
+    subtitle: 'Dynamic rules calculate automatically in Bag & Checkout — no manual price edits needed.',
+    bodyHtml: `
+      <form data-js="discount-rule-form" style="display:flex;flex-direction:column;gap:var(--space-4);">
+        <!-- 1. Rule details -->
+        <div style="display:flex;flex-direction:column;gap:var(--space-3);">
+          <div class="field">
+            <label class="field__label" for="dr-title">Rule title</label>
+            <input id="dr-title" class="field__input" type="text" name="title" value="${escapeHtml(existing?.title || '')}" placeholder="e.g. Shirts 30% Off / Buy 2 Get 1 Free" required>
+          </div>
+          <div class="editor-grid-2">
+            <div class="field">
+              <label class="field__label" for="dr-rule-type">Discount type</label>
+              <select id="dr-rule-type" class="field__input field__select" name="ruleType" data-js="dr-rule-type">
+                ${DISCOUNT_RULE_TYPES.map((rt) => `<option value="${rt.id}" ${initRuleType === rt.id ? 'selected' : ''}>${escapeHtml(rt.full)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="field">
+              <label class="field__label" for="dr-priority">Priority (lower runs first)</label>
+              <input id="dr-priority" class="field__input" type="number" min="1" name="priority" value="${escapeHtml(existing?.priority ?? 10)}">
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. Filter (qualifying products) -->
+        <div style="display:flex;flex-direction:column;gap:var(--space-2);padding-block-start:var(--space-3);border-block-start:1px solid var(--color-stone);">
+          <div class="field">
+            <label class="field__label" for="dr-filter-type">Applies to</label>
+            <select id="dr-filter-type" class="field__input field__select" name="filterType" data-js="dr-filter-type">
+              <option value="all" ${initFilterType === 'all' ? 'selected' : ''}>All products</option>
+              <option value="categories" ${initFilterType === 'categories' ? 'selected' : ''}>Specific categories</option>
+              <option value="brands" ${initFilterType === 'brands' ? 'selected' : ''}>Specific brands</option>
+              <option value="products" ${initFilterType === 'products' ? 'selected' : ''}>Specific products</option>
+              <option value="tags" ${initFilterType === 'tags' ? 'selected' : ''}>Specific tags</option>
+            </select>
+          </div>
+
+          <div data-js="dr-filter-cats" ${initFilterType === 'categories' ? '' : 'hidden'} class="pf-cat-list" style="max-height:150px;border:1px solid var(--color-stone);border-radius:var(--radius-sm);padding:var(--space-2);">
+            ${catRows.map(({ cat, depth }) => `
+              <label class="pf-cat-item" style="padding-inline-start:${Math.min(depth, 4) * 14}px;">
+                <input type="checkbox" class="checkbox__input" name="filterCats" value="${escapeHtml(cat.id)}" ${initCats.has(cat.id) ? 'checked' : ''}>
+                <span class="pf-cat-item__name">${escapeHtml(cat.name)}</span>
+              </label>
+            `).join('')}
+          </div>
+
+          <div data-js="dr-filter-brands" ${initFilterType === 'brands' ? '' : 'hidden'} class="pf-cat-list" style="max-height:150px;border:1px solid var(--color-stone);border-radius:var(--radius-sm);padding:var(--space-2);">
+            ${brands.map((b) => `
+              <label class="pf-cat-item">
+                <input type="checkbox" class="checkbox__input" name="filterBrands" value="${escapeHtml(b.id)}" ${initBrands.has(b.id) ? 'checked' : ''}>
+                <span class="pf-cat-item__name">${escapeHtml(b.name)}</span>
+              </label>
+            `).join('')}
+          </div>
+
+          <div data-js="dr-filter-prods" ${initFilterType === 'products' ? '' : 'hidden'} class="pf-cat-list" style="max-height:150px;border:1px solid var(--color-stone);border-radius:var(--radius-sm);padding:var(--space-2);">
+            ${products.map((prod) => `
+              <label class="pf-cat-item">
+                <input type="checkbox" class="checkbox__input" name="filterProds" value="${escapeHtml(prod.id)}" ${initProds.has(prod.id) ? 'checked' : ''}>
+                <span class="pf-cat-item__name">${escapeHtml(prod.name)}</span>
+              </label>
+            `).join('')}
+          </div>
+
+          <div data-js="dr-filter-tags" ${initFilterType === 'tags' ? '' : 'hidden'} class="field">
+            <input class="field__input" type="text" name="filterTags" value="${escapeHtml(initTags)}" placeholder="e.g. linen, summer, bestseller">
+          </div>
+        </div>
+
+        <!-- 3. Discount configuration -->
+        <div style="display:flex;flex-direction:column;gap:var(--space-3);padding-block-start:var(--space-3);border-block-start:1px solid var(--color-stone);">
+          <!-- Product adjustment -->
+          <div data-js="dr-cfg" data-cfg="product" ${initRuleType === 'product' ? '' : 'hidden'}>
+            <div class="editor-grid-2">
+              <div class="field">
+                <label class="field__label" for="dr-prod-type">Adjustment</label>
+                <select id="dr-prod-type" class="field__input field__select" name="prodType">
+                  <option value="percent" ${(existing?.type || 'percent') === 'percent' ? 'selected' : ''}>Percentage discount (%)</option>
+                  <option value="fixed" ${existing?.type === 'fixed' ? 'selected' : ''}>Fixed discount ($ off)</option>
+                  <option value="fixed_price" ${existing?.type === 'fixed_price' ? 'selected' : ''}>Fixed price ($ each)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label class="field__label" for="dr-prod-val">Value</label>
+                <input id="dr-prod-val" class="field__input" type="number" step="0.01" min="0.01" name="prodValue" value="${escapeHtml(existing?.value ?? 30)}" placeholder="30">
+              </div>
+            </div>
+          </div>
+
+          <!-- Bulk / Tiered pricing -->
+          <div data-js="dr-cfg" data-cfg="bulk" ${initRuleType === 'bulk' ? '' : 'hidden'} style="display:flex;flex-direction:column;gap:var(--space-2);">
+            <div class="admin-card__head">
+              <span class="field__label" style="margin:0;">Quantity tiers</span>
+              <button type="button" class="btn btn--secondary btn--sm" data-js="dr-add-tier">${iconSvg('plus', 'icon--sm')}<span>Add tier</span></button>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:var(--space-2);" data-js="dr-tiers-wrap">${renderTierRowsHtml()}</div>
+          </div>
+
+          <!-- Cart adjustment -->
+          <div data-js="dr-cfg" data-cfg="cart" ${initRuleType === 'cart' ? '' : 'hidden'} style="display:flex;flex-direction:column;gap:var(--space-2);">
+            <div class="editor-grid-2">
+              <div class="field">
+                <label class="field__label" for="dr-cart-type">Adjustment</label>
+                <select id="dr-cart-type" class="field__input field__select" name="cartType">
+                  <option value="percent" ${(existing?.type || 'percent') === 'percent' ? 'selected' : ''}>Percentage off cart (%)</option>
+                  <option value="fixed" ${existing?.type === 'fixed' ? 'selected' : ''}>Fixed off cart ($)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label class="field__label" for="dr-cart-val">Value</label>
+                <input id="dr-cart-val" class="field__input" type="number" step="0.01" min="0.01" name="cartValue" value="${escapeHtml(existing?.value ?? 10)}" placeholder="10">
+              </div>
+            </div>
+            <div class="editor-grid-2">
+              <div class="field">
+                <label class="field__label" for="dr-cart-minsub">Min subtotal ($)</label>
+                <input id="dr-cart-minsub" class="field__input" type="number" step="0.01" min="0" name="minSubtotal" value="${escapeHtml(existing?.minSubtotal ?? '')}" placeholder="e.g. 100">
+              </div>
+              <div class="field">
+                <label class="field__label" for="dr-cart-minqty">Min total items</label>
+                <input id="dr-cart-minqty" class="field__input" type="number" min="0" name="minQty" value="${escapeHtml(existing?.minQty ?? '')}" placeholder="e.g. 2">
+              </div>
+            </div>
+          </div>
+
+          <!-- BOGO -->
+          <div data-js="dr-cfg" data-cfg="bogo" ${initRuleType === 'bogo' ? '' : 'hidden'}>
+            <div class="editor-grid-3">
+              <div class="field">
+                <label class="field__label" for="dr-buy">Buy qty</label>
+                <input id="dr-buy" class="field__input" type="number" min="1" name="buyQty" value="${escapeHtml(existing?.buyQty ?? 2)}">
+              </div>
+              <div class="field">
+                <label class="field__label" for="dr-get">Get qty</label>
+                <input id="dr-get" class="field__input" type="number" min="1" name="getQty" value="${escapeHtml(existing?.getQty ?? 1)}">
+              </div>
+              <div class="field">
+                <label class="field__label" for="dr-bogo-pct">Discount % (100=Free)</label>
+                <input id="dr-bogo-pct" class="field__input" type="number" min="1" max="100" name="discountPercent" value="${escapeHtml(existing?.discountPercent ?? 100)}">
+              </div>
+            </div>
+          </div>
+
+          <!-- Bundle -->
+          <div data-js="dr-cfg" data-cfg="bundle" ${initRuleType === 'bundle' ? '' : 'hidden'}>
+            <div class="editor-grid-2">
+              <div class="field">
+                <label class="field__label" for="dr-bundle-qty">Set quantity</label>
+                <input id="dr-bundle-qty" class="field__input" type="number" min="2" name="bundleQty" value="${escapeHtml(existing?.bundleQty ?? 3)}">
+              </div>
+              <div class="field">
+                <label class="field__label" for="dr-bundle-price">Set price ($)</label>
+                <input id="dr-bundle-price" class="field__input" type="number" step="0.01" min="0.01" name="bundlePrice" value="${escapeHtml(existing?.bundlePrice ?? 150)}">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. Schedule & options -->
+        <div style="display:flex;flex-direction:column;gap:var(--space-3);padding-block-start:var(--space-3);border-block-start:1px solid var(--color-stone);">
+          <div class="editor-grid-2">
+            <div class="field">
+              <label class="field__label" for="dr-from">Start date (optional)</label>
+              <input id="dr-from" class="field__input" type="date" name="startDate" value="${escapeHtml(existing?.startDate || '')}">
+            </div>
+            <div class="field">
+              <label class="field__label" for="dr-to">End date (optional)</label>
+              <input id="dr-to" class="field__input" type="date" name="endDate" value="${escapeHtml(existing?.endDate || '')}">
+            </div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:var(--space-4);">
+            <label class="checkbox">
+              <input type="checkbox" class="checkbox__input" name="exclusive" ${existing?.exclusive ? 'checked' : ''}>
+              <span>Exclusive (stop other rules after this matches)</span>
+            </label>
+            <label class="checkbox">
+              <input type="checkbox" class="checkbox__input" name="active" ${existing?.active !== false ? 'checked' : ''}>
+              <span>Rule is active</span>
+            </label>
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:var(--space-2);padding-block-start:var(--space-2);border-block-start:1px solid var(--color-stone);">
+          <button type="button" class="btn btn--secondary btn--sm" data-js="close-catalog-modal">Cancel</button>
+          <button type="submit" class="btn btn--primary btn--sm">${isEdit ? 'Save rule' : 'Create rule'}</button>
+        </div>
+      </form>
+    `,
+    onMount: (body) => {
+      const dialog = body.closest('.admin-modal__dialog');
+      dialog?.classList.add('admin-modal__dialog--wizard');
+      const form = qs('[data-js="discount-rule-form"]', body);
+      const rtSel = qs('[data-js="dr-rule-type"]', body);
+      const ftSel = qs('[data-js="dr-filter-type"]', body);
+
+      const syncType = () => {
+        const val = rtSel?.value || 'product';
+        qsa('[data-js="dr-cfg"]', body).forEach((el) => {
+          el.hidden = el.dataset.cfg !== val;
+        });
+      };
+      const syncFilter = () => {
+        const val = ftSel?.value || 'all';
+        qs('[data-js="dr-filter-cats"]', body).hidden = val !== 'categories';
+        qs('[data-js="dr-filter-brands"]', body).hidden = val !== 'brands';
+        qs('[data-js="dr-filter-prods"]', body).hidden = val !== 'products';
+        qs('[data-js="dr-filter-tags"]', body).hidden = val !== 'tags';
+      };
+
+      rtSel?.addEventListener('change', syncType);
+      ftSel?.addEventListener('change', syncFilter);
+
+      const readCurrentTiers = () =>
+        qsa('[data-tier-row]', body).map((row) => ({
+          minQty: Math.max(1, Number(row.querySelector('[data-tier-min]').value) || 1),
+          maxQty: row.querySelector('[data-tier-max]').value !== '' ? Number(row.querySelector('[data-tier-max]').value) : '',
+          type: row.querySelector('[data-tier-type]').value || 'percent',
+          value: Number(row.querySelector('[data-tier-val]').value) || 0,
+        }));
+
+      body.addEventListener('click', (ev) => {
+        if (ev.target.closest('[data-js="dr-add-tier"]')) {
+          tierRows = readCurrentTiers();
+          const lastMax = tierRows.length ? Number(tierRows[tierRows.length - 1].maxQty || tierRows[tierRows.length - 1].minQty) : 1;
+          tierRows.push({ minQty: lastMax + 1, maxQty: '', type: 'percent', value: 15 });
+          qs('[data-js="dr-tiers-wrap"]', body).innerHTML = renderTierRowsHtml();
+          return;
+        }
+        const rem = ev.target.closest('[data-js="dr-remove-tier"]');
+        if (rem) {
+          tierRows = readCurrentTiers();
+          tierRows.splice(Number(rem.dataset.idx), 1);
+          if (!tierRows.length) tierRows.push({ minQty: 2, maxQty: '', type: 'percent', value: 10 });
+          qs('[data-js="dr-tiers-wrap"]', body).innerHTML = renderTierRowsHtml();
+        }
+      });
+
+      form?.addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        const fd = new FormData(form);
+        const title = String(fd.get('title') || '').trim();
+        const ruleType = String(fd.get('ruleType') || 'product');
+        const filterType = String(fd.get('filterType') || 'all');
+        const startDate = String(fd.get('startDate') || '').trim();
+        const endDate = String(fd.get('endDate') || '').trim();
+
+        if (!title) { showToast('Enter a rule title.'); return; }
+        if (startDate && endDate && endDate < startDate) { showToast('End date cannot be earlier than start date.'); return; }
+
+        const record = {
+          id: existing?.id || `disc-${Date.now()}`,
+          title,
+          ruleType,
+          priority: Math.max(1, Number(fd.get('priority') || 10)),
+          filterType,
+          categories: Array.from(form.querySelectorAll('input[name="filterCats"]:checked')).map((el) => el.value),
+          brands: Array.from(form.querySelectorAll('input[name="filterBrands"]:checked')).map((el) => el.value),
+          products: Array.from(form.querySelectorAll('input[name="filterProds"]:checked')).map((el) => el.value),
+          tags: String(fd.get('filterTags') || '').split(',').map((t) => t.trim()).filter(Boolean),
+          startDate,
+          endDate,
+          exclusive: Boolean(fd.get('exclusive')),
+          active: Boolean(fd.get('active')),
+        };
+
+        if (ruleType === 'product') {
+          record.type = String(fd.get('prodType') || 'percent');
+          record.value = Number(fd.get('prodValue') || 0);
+        } else if (ruleType === 'bulk') {
+          record.tiers = readCurrentTiers();
+        } else if (ruleType === 'cart') {
+          record.type = String(fd.get('cartType') || 'percent');
+          record.value = Number(fd.get('cartValue') || 0);
+          record.minSubtotal = fd.get('minSubtotal') !== '' ? Number(fd.get('minSubtotal')) : '';
+          record.minQty = fd.get('minQty') !== '' ? Number(fd.get('minQty')) : '';
+        } else if (ruleType === 'bogo') {
+          record.buyQty = Math.max(1, Number(fd.get('buyQty') || 2));
+          record.getQty = Math.max(1, Number(fd.get('getQty') || 1));
+          record.discountPercent = Math.max(1, Math.min(100, Number(fd.get('discountPercent') || 100)));
+        } else if (ruleType === 'bundle') {
+          record.bundleQty = Math.max(2, Number(fd.get('bundleQty') || 3));
+          record.bundlePrice = Number(fd.get('bundlePrice') || 0);
+        }
+
+        const next = [...rules];
+        if (isEdit) {
+          const idx = next.findIndex((r) => r.id === existing.id);
+          if (idx !== -1) next[idx] = record;
+        } else {
+          next.unshift(record);
+        }
+        saveDiscountRules(next);
+        closeCatalogModal();
+        showToast(isEdit ? `Saved "${title}".` : `Created rule "${title}".`);
+        renderActiveTab();
+      });
+    },
+  });
+}
+
+function renderDiscountsView(root) {
+  const rules = getDiscountRules().sort((a, b) => (Number(a.priority) || 10) - (Number(b.priority) || 10));
+  const cats = getCategoriesList();
+  const brands = getBrandsList();
+  const products = getProductsList();
+  const counts = { all: rules.length };
+  DISCOUNT_RULE_TYPES.forEach((rt) => {
+    counts[rt.id] = rules.filter((r) => (r.ruleType || 'product') === rt.id).length;
+  });
+
+  const term = state.search.trim().toLowerCase();
+  const filtered = rules.filter((r) => {
+    if (state.discountTypeFilter !== 'all' && (r.ruleType || 'product') !== state.discountTypeFilter) return false;
+    if (!term) return true;
+    return `${r.title} ${r.ruleType} ${summarizeDiscountRule(r)}`.toLowerCase().includes(term);
+  });
+
+  root.innerHTML = `
+    <div class="admin-toolbar">
+      <div class="admin-toolbar__filters">
+        <div class="segmented" role="group" aria-label="Filter discount rules by type">
+          <button type="button" class="segmented__btn ${state.discountTypeFilter === 'all' ? 'is-active' : ''}" data-js="dr-type-filter" data-type="all">
+            <span>All</span><span class="segmented__count">${counts.all}</span>
+          </button>
+          ${DISCOUNT_RULE_TYPES.map((rt) => `
+            <button type="button" class="segmented__btn ${state.discountTypeFilter === rt.id ? 'is-active' : ''}" data-js="dr-type-filter" data-type="${rt.id}">
+              <span>${rt.label}</span><span class="segmented__count">${counts[rt.id] || 0}</span>
+            </button>
+          `).join('')}
+        </div>
+      </div>
+      <div class="admin-toolbar__actions">
+        <button type="button" class="btn btn--primary btn--sm" data-js="open-add-discount">
+          ${iconSvg('plus', 'icon--sm')}<span>Add new rule</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="table-scroll">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th style="width:64px;">Prio</th>
+            <th>Rule</th>
+            <th>Type</th>
+            <th>Applies to</th>
+            <th>Discount</th>
+            <th>Schedule</th>
+            <th>Status</th>
+            <th style="text-align:end;">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${
+            filtered.length
+              ? filtered
+                  .map((r) => {
+                    const rt = DISCOUNT_RULE_TYPES.find((x) => x.id === (r.ruleType || 'product')) || DISCOUNT_RULE_TYPES[0];
+                    const isOn = r.active !== false;
+                    const schedLabel = r.startDate || r.endDate ? `${r.startDate || 'Now'} → ${r.endDate || '∞'}` : 'Always on';
+                    return `
+                      <tr>
+                        <td class="num-col"><span class="admin-card__sub">#${escapeHtml(r.priority ?? 10)}</span></td>
+                        <td>
+                          <p class="product-cell__title">${escapeHtml(r.title)}</p>
+                          ${r.exclusive ? '<span class="product-cell__meta">Exclusive rule</span>' : ''}
+                        </td>
+                        <td><span class="status-pill status-pill--${rt.pill}">${escapeHtml(rt.label)}</span></td>
+                        <td class="admin-card__sub">${escapeHtml(summarizeDiscountFilter(r, cats, brands, products))}</td>
+                        <td><strong>${escapeHtml(summarizeDiscountRule(r))}</strong></td>
+                        <td class="admin-card__sub">${escapeHtml(schedLabel)}</td>
+                        <td>
+                          <span class="pay-switch-wrap">
+                            <button type="button" class="pay-switch ${isOn ? 'is-on' : ''}" role="switch" aria-checked="${isOn ? 'true' : 'false'}" aria-label="${isOn ? 'Disable' : 'Enable'} ${escapeHtml(r.title)}" data-js="toggle-discount-rule" data-id="${escapeHtml(r.id)}"></button>
+                          </span>
+                        </td>
+                        <td style="text-align:end;">
+                          <div class="row-actions" style="justify-content:flex-end;">
+                            <button type="button" class="icon-action" data-js="edit-discount-rule" data-id="${escapeHtml(r.id)}" aria-label="Edit rule" title="Edit">${iconSvg('edit', 'icon--sm')}</button>
+                            <button type="button" class="icon-action" data-js="dup-discount-rule" data-id="${escapeHtml(r.id)}" aria-label="Duplicate rule" title="Duplicate">${iconSvg('copy', 'icon--sm')}</button>
+                            <button type="button" class="icon-action icon-action--danger" data-js="delete-discount-rule" data-id="${escapeHtml(r.id)}" aria-label="Delete rule" title="Delete">${iconSvg('trash', 'icon--sm')}</button>
+                          </div>
+                        </td>
+                      </tr>
+                    `;
+                  })
+                  .join('')
+              : `<tr><td colspan="8" style="text-align:center;padding:var(--space-8);" class="text-muted">No discount rules yet. Click <strong>Add new rule</strong> to create Product, Bulk/Tiered, Cart, BOGO, or Bundle discounts synced live to Bag &amp; Checkout.</td></tr>`
+          }
+        </tbody>
+      </table>
+    </div>
+  `;
+
+  qsa('[data-js="dr-type-filter"]', root).forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.discountTypeFilter = btn.dataset.type || 'all';
+      renderActiveTab();
+    });
+  });
+  qs('[data-js="open-add-discount"]', root)?.addEventListener('click', () => openDiscountRuleModal());
+  qsa('[data-js="edit-discount-rule"]', root).forEach((btn) => {
+    btn.addEventListener('click', () => openDiscountRuleModal(btn.dataset.id));
+  });
+  qsa('[data-js="dup-discount-rule"]', root).forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const orig = rules.find((r) => r.id === btn.dataset.id);
+      if (!orig) return;
+      saveDiscountRules([{ ...orig, id: `disc-${Date.now()}`, title: `${orig.title} (Copy)` }, ...rules]);
+      showToast(`Duplicated "${orig.title}".`);
+      renderActiveTab();
+    });
+  });
+  qsa('[data-js="toggle-discount-rule"]', root).forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.id;
+      const next = rules.map((r) => (r.id === id ? { ...r, active: r.active === false } : r));
+      const updated = next.find((r) => r.id === id);
+      saveDiscountRules(next);
+      if (updated) {
+        const isOn = updated.active !== false;
+        btn.classList.toggle('is-on', isOn);
+        btn.setAttribute('aria-checked', isOn ? 'true' : 'false');
+        showToast(`"${updated.title}" ${isOn ? 'enabled' : 'paused'}.`);
+      }
+    });
+  });
+  qsa('[data-js="delete-discount-rule"]', root).forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = rules.find((r) => r.id === btn.dataset.id);
+      if (!target) return;
+      openConfirmModal({
+        title: 'Delete discount rule?',
+        message: `Remove "${target.title}"? Bag & Checkout will stop applying it immediately.`,
+        confirmLabel: 'Delete',
+        danger: true,
+        onConfirm: () => {
+          saveDiscountRules(rules.filter((r) => r.id !== target.id));
+          showToast(`Deleted "${target.title}".`);
           renderActiveTab();
         },
       });

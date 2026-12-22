@@ -5,6 +5,7 @@
 
 import { FREE_SHIPPING_CENTS, PROMO_CODES, SHIPPING_METHODS, TAX_RATE } from './config.js';
 import { getProduct } from './data/products.js';
+import { computeCartDiscounts } from './discounts.js';
 
 export const STORAGE_KEYS = {
   CART: 'wv:cart',
@@ -112,12 +113,25 @@ export function cartTotals({ promo = '', shippingMethod = 'standard' } = {}) {
     return sum + (product ? product.price * item.qty : 0);
   }, 0);
 
+  const productsMap = new Map();
+  items.forEach((item) => {
+    const product = getProduct(item.productId);
+    if (product) productsMap.set(item.productId, product);
+  });
+  const dyn = computeCartDiscounts(items, productsMap, subtotal);
+  const autoDiscount = dyn.totalDiscountCents;
+
   const code = promo.trim().toUpperCase();
   const promoRule = PROMO_CODES[code];
-  let discount = 0;
-  if (promoRule && subtotal > 0) {
-    discount = promoRule.type === 'percent' ? Math.round(subtotal * (promoRule.value / 100)) : promoRule.value;
+  let promoDiscount = 0;
+  const remainingAfterAuto = Math.max(0, subtotal - autoDiscount);
+  if (promoRule && remainingAfterAuto > 0) {
+    promoDiscount =
+      promoRule.type === 'percent'
+        ? Math.round(remainingAfterAuto * (promoRule.value / 100))
+        : Math.min(remainingAfterAuto, promoRule.value);
   }
+  const discount = autoDiscount + promoDiscount;
 
   const discountedSubtotal = Math.max(0, subtotal - discount);
   const method = SHIPPING_METHODS.find((m) => m.id === shippingMethod) || SHIPPING_METHODS[0];
@@ -135,6 +149,9 @@ export function cartTotals({ promo = '', shippingMethod = 'standard' } = {}) {
   return {
     subtotal,
     discount,
+    autoDiscount,
+    promoDiscount,
+    appliedRules: dyn.appliedRules,
     shipping,
     tax,
     total,
