@@ -11616,46 +11616,47 @@ function renderAnalyticsView(root, section = 'overview') {
   const fromVal = state.analyticsFrom || fmtIsoDateInput(curStart);
   const toVal = state.analyticsTo || fmtIsoDateInput(curEnd);
 
+  const presetBtns = [
+    { id: 'today', label: 'Today' },
+    { id: '7d', label: '7D' },
+    { id: '30d', label: '30D' },
+    { id: '90d', label: '90D' },
+    { id: 'year', label: 'Year' },
+    { id: 'custom', label: 'Custom' },
+  ];
+
   const filterBarHtml = `
     <div class="analytics-bar">
-      <div class="analytics-bar__controls">
-        <div class="analytics-bar__field">
-          <span class="analytics-bar__label">Date range</span>
-          <select class="admin-select" data-js="analytics-preset" aria-label="Date range preset" style="height:36px;">
-            <option value="today" ${preset === 'today' ? 'selected' : ''}>Today</option>
-            <option value="7d" ${preset === '7d' ? 'selected' : ''}>Last 7 days</option>
-            <option value="30d" ${preset === '30d' ? 'selected' : ''}>Last 30 days</option>
-            <option value="90d" ${preset === '90d' ? 'selected' : ''}>Last 90 days</option>
-            <option value="year" ${preset === 'year' ? 'selected' : ''}>This year</option>
-            <option value="custom" ${preset === 'custom' ? 'selected' : ''}>Custom range</option>
-          </select>
+      <div class="analytics-bar__row">
+        <div class="segmented" role="group" aria-label="Date range">
+          ${presetBtns
+            .map(
+              (b) => `<button type="button" class="segmented__btn ${preset === b.id ? 'is-active' : ''}" data-js="analytics-preset-btn" data-preset="${b.id}"><span>${b.label}</span></button>`
+            )
+            .join('')}
         </div>
 
-        <div class="analytics-bar__dates" data-js="analytics-custom-dates" ${preset === 'custom' ? '' : 'hidden'}>
-          <div class="analytics-bar__field">
-            <label class="analytics-bar__label" for="an-from">From</label>
-            <input id="an-from" class="field__input" type="date" data-js="analytics-from" value="${escapeHtml(fromVal)}" style="height:36px;padding-block:0;">
+        <div class="analytics-bar__right">
+          <div class="analytics-range-pill">
+            <strong>${escapeHtml(fmtShortDate(curStart))} &ndash; ${escapeHtml(fmtShortDate(curEnd))}</strong>
+            ${prevStart && prevEnd ? `<span class="analytics-range-pill__sep">|</span><span>vs ${escapeHtml(fmtShortDate(prevStart))} &ndash; ${escapeHtml(fmtShortDate(prevEnd))}</span>` : ''}
           </div>
-          <div class="analytics-bar__field">
-            <label class="analytics-bar__label" for="an-to">To</label>
-            <input id="an-to" class="field__input" type="date" data-js="analytics-to" value="${escapeHtml(toVal)}" style="height:36px;padding-block:0;">
-          </div>
-          <button type="button" class="btn btn--primary btn--sm" data-js="analytics-apply-dates" style="height:36px;">Apply</button>
-        </div>
-
-        <div class="analytics-bar__field">
-          <span class="analytics-bar__label">Compare to</span>
-          <select class="admin-select" data-js="analytics-compare" aria-label="Compare period" style="height:36px;">
-            <option value="previous_period" ${compareMode === 'previous_period' ? 'selected' : ''}>Previous period</option>
-            <option value="previous_year" ${compareMode === 'previous_year' ? 'selected' : ''}>Previous year</option>
-            <option value="none" ${compareMode === 'none' ? 'selected' : ''}>No comparison</option>
-          </select>
+          <label class="analytics-compare-chip" title="Comparison period">
+            <span>Compare</span>
+            <select class="analytics-compare-chip__select" data-js="analytics-compare" aria-label="Compare period">
+              <option value="previous_period" ${compareMode === 'previous_period' ? 'selected' : ''}>Prev period</option>
+              <option value="previous_year" ${compareMode === 'previous_year' ? 'selected' : ''}>Prev year</option>
+              <option value="none" ${compareMode === 'none' ? 'selected' : ''}>None</option>
+            </select>
+          </label>
         </div>
       </div>
 
-      <div class="analytics-bar__summary">
-        <span>Current: <strong>${escapeHtml(fmtShortDate(curStart))} &ndash; ${escapeHtml(fmtShortDate(curEnd))}</strong></span>
-        ${prevStart && prevEnd ? `<span>vs Previous: ${escapeHtml(fmtShortDate(prevStart))} &ndash; ${escapeHtml(fmtShortDate(prevEnd))}</span>` : ''}
+      <div class="analytics-custom-strip" data-js="analytics-custom-dates" ${preset === 'custom' ? '' : 'hidden'}>
+        <input id="an-from" class="field__input analytics-custom-strip__input" type="date" data-js="analytics-from" value="${escapeHtml(fromVal)}" aria-label="Start date">
+        <span class="analytics-custom-strip__to">to</span>
+        <input id="an-to" class="field__input analytics-custom-strip__input" type="date" data-js="analytics-to" value="${escapeHtml(toVal)}" aria-label="End date">
+        <button type="button" class="btn btn--primary btn--sm" data-js="analytics-apply-dates" style="height:34px;">Apply</button>
       </div>
     </div>
   `;
@@ -12009,16 +12010,20 @@ function renderAnalyticsView(root, section = 'overview') {
   }
 
   // Bind date filter & compare controls
-  qs('[data-js="analytics-preset"]', root)?.addEventListener('change', (e) => {
-    state.analyticsPreset = e.target.value || '30d';
-    if (state.analyticsPreset === 'custom') {
-      const box = qs('[data-js="analytics-custom-dates"]', root);
-      if (box) box.hidden = false;
-      if (!state.analyticsFrom) state.analyticsFrom = fmtIsoDateInput(curStart);
-      if (!state.analyticsTo) state.analyticsTo = fmtIsoDateInput(curEnd);
-      return;
-    }
-    renderActiveTab();
+  qsa('[data-js="analytics-preset-btn"]', root).forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const next = btn.dataset.preset || '30d';
+      state.analyticsPreset = next;
+      if (next === 'custom') {
+        qsa('[data-js="analytics-preset-btn"]', root).forEach((el) => el.classList.toggle('is-active', el === btn));
+        const box = qs('[data-js="analytics-custom-dates"]', root);
+        if (box) box.hidden = false;
+        if (!state.analyticsFrom) state.analyticsFrom = fmtIsoDateInput(curStart);
+        if (!state.analyticsTo) state.analyticsTo = fmtIsoDateInput(curEnd);
+        return;
+      }
+      renderActiveTab();
+    });
   });
 
   qs('[data-js="analytics-apply-dates"]', root)?.addEventListener('click', () => {
