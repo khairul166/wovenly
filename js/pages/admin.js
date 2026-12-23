@@ -13450,26 +13450,34 @@ function renderAnalyticsView(root, section = 'overview') {
     renderActiveTab();
   });
 
-  // Interactive calendar date-range popover on the range pill
+  // Interactive dual-month side-by-side calendar date-range picker
   const calWrap = qs('[data-js="analytics-cal-wrap"]', root);
   const calToggle = qs('[data-js="analytics-cal-toggle"]', root);
   const calPop = qs('[data-js="analytics-cal-pop"]', root);
   if (calWrap && calToggle && calPop) {
     const toIso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const parseIso = (s) => {
-      const [y, m, d] = String(s || '').split('-').map(Number);
-      return y && m && d ? new Date(y, m - 1, d) : null;
+    const fmtMdy = (iso) => {
+      if (!iso) return 'MM/dd/yyyy';
+      const [y, m, d] = iso.split('-');
+      return `${m}/${d}/${y}`;
     };
-    const todayIso = toIso(new Date());
+    const addDays = (base, delta) => {
+      const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + delta);
+      return toIso(d);
+    };
+    const today = new Date();
+    const todayIso = toIso(today);
+
     let draftStart = toIso(curStart);
     let draftEnd = toIso(curEnd);
     let awaitingEnd = false;
-    let viewDate = new Date(curEnd.getFullYear(), curEnd.getMonth(), 1);
+    // Left pane starts at month before curEnd so curEnd shows on the right pane
+    let leftView = new Date(curEnd.getFullYear(), curEnd.getMonth() - 1, 1);
 
-    const renderCalendar = () => {
-      const year = viewDate.getFullYear();
-      const month = viewDate.getMonth();
-      const monthLabel = viewDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    const buildPaneHtml = (view, side) => {
+      const year = view.getFullYear();
+      const month = view.getMonth();
+      const monthLabel = view.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
       const firstDay = new Date(year, month, 1).getDay();
       const daysInMonth = new Date(year, month + 1, 0).getDate();
       const prevMonthDays = new Date(year, month, 0).getDate();
@@ -13483,42 +13491,65 @@ function renderAnalyticsView(root, section = 'overview') {
         const d = new Date(year, month, day);
         cells.push({ iso: toIso(d), num: day, outside: false });
       }
-      const rem = (7 - (cells.length % 7)) % 7;
-      for (let day = 1; day <= rem; day++) {
-        const d = new Date(year, month + 1, day);
-        cells.push({ iso: toIso(d), num: day, outside: true });
+      let nextDay = 1;
+      while (cells.length < 42) {
+        const d = new Date(year, month + 1, nextDay++);
+        cells.push({ iso: toIso(d), num: d.getDate(), outside: true });
       }
 
-      const dS = parseIso(draftStart);
-      const dE = parseIso(draftEnd || draftStart);
-      const readout = dS && dE ? `${fmtShortDate(dS)} – ${fmtShortDate(dE)}` : 'Pick a date';
+      const prevBtn = side === 'left'
+        ? '<button type="button" class="analytics-cal-nav" data-js="cal-prev" aria-label="Previous month">&lsaquo;</button>'
+        : '<span style="width:28px;" aria-hidden="true"></span>';
+      const nextBtn = side === 'right'
+        ? '<button type="button" class="analytics-cal-nav" data-js="cal-next" aria-label="Next month">&rsaquo;</button>'
+        : '<span style="width:28px;" aria-hidden="true"></span>';
 
+      return `
+        <div class="analytics-cal-pane">
+          <div class="analytics-cal-head">
+            ${prevBtn}
+            <span class="analytics-cal-month">${escapeHtml(monthLabel)}</span>
+            ${nextBtn}
+          </div>
+          <div class="analytics-cal-weekdays">
+            <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
+          </div>
+          <div class="analytics-cal-grid">
+            ${cells.map((c) => {
+              const cls = ['analytics-cal-day'];
+              if (c.outside) cls.push('is-outside');
+              if (c.iso === todayIso) cls.push('is-today');
+              if (draftStart && draftEnd && c.iso > draftStart && c.iso < draftEnd) cls.push('is-in-range');
+              if (c.iso === draftStart) cls.push('is-start');
+              if (c.iso === draftEnd) cls.push('is-end');
+              return `<button type="button" class="${cls.join(' ')}" data-js="cal-day" data-iso="${c.iso}">${c.num}</button>`;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    };
+
+    const renderCalendar = () => {
+      const rightView = new Date(leftView.getFullYear(), leftView.getMonth() + 1, 1);
       calPop.innerHTML = `
-        <div class="analytics-cal-head">
-          <button type="button" class="analytics-cal-nav" data-js="cal-prev" aria-label="Previous month">&lsaquo;</button>
-          <span class="analytics-cal-month">${escapeHtml(monthLabel)}</span>
-          <button type="button" class="analytics-cal-nav" data-js="cal-next" aria-label="Next month">&rsaquo;</button>
+        <div class="analytics-cal-top">
+          <strong>${escapeHtml(fmtMdy(draftStart))}</strong>
+          <span class="analytics-cal-top__sep">~</span>
+          <strong>${escapeHtml(fmtMdy(draftEnd || draftStart))}</strong>
+          ${awaitingEnd ? '<span class="analytics-cal-hint">Select end date</span>' : ''}
         </div>
-        <div class="analytics-cal-weekdays">
-          <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
-        </div>
-        <div class="analytics-cal-grid">
-          ${cells.map((c) => {
-            const cls = ['analytics-cal-day'];
-            if (c.outside) cls.push('is-outside');
-            if (c.iso === todayIso) cls.push('is-today');
-            if (draftStart && draftEnd && c.iso > draftStart && c.iso < draftEnd) cls.push('is-in-range');
-            if (c.iso === draftStart) cls.push('is-start');
-            if (c.iso === draftEnd) cls.push('is-end');
-            return `<button type="button" class="${cls.join(' ')}" data-js="cal-day" data-iso="${c.iso}">${c.num}</button>`;
-          }).join('')}
-        </div>
-        <div class="analytics-cal-readout">
-          <strong>${escapeHtml(readout)}</strong>${awaitingEnd ? ' &middot; pick end date' : ''}
+        <div class="analytics-cal-panes">
+          ${buildPaneHtml(leftView, 'left')}
+          ${buildPaneHtml(rightView, 'right')}
         </div>
         <div class="analytics-cal-foot">
-          <button type="button" class="btn btn--secondary btn--sm" data-js="cal-cancel" style="height:34px;">Cancel</button>
-          <button type="button" class="btn btn--primary btn--sm" data-js="cal-apply" style="height:34px;">Apply range</button>
+          <div class="analytics-cal-quick">
+            <button type="button" class="analytics-cal-quick__btn" data-js="cal-quick" data-quick="today">Today</button>
+            <button type="button" class="analytics-cal-quick__btn" data-js="cal-quick" data-quick="yesterday">Yesterday</button>
+            <button type="button" class="analytics-cal-quick__btn" data-js="cal-quick" data-quick="7d">Last 7 Days</button>
+            <button type="button" class="analytics-cal-quick__btn" data-js="cal-quick" data-quick="30d">Last 30 Days</button>
+          </div>
+          <button type="button" class="btn btn--primary btn--sm analytics-cal-ok" data-js="cal-apply" ${!draftStart || !draftEnd ? 'disabled' : ''}>OK</button>
         </div>
       `;
     };
@@ -13532,7 +13563,7 @@ function renderAnalyticsView(root, section = 'overview') {
       draftStart = toIso(curStart);
       draftEnd = toIso(curEnd);
       awaitingEnd = false;
-      viewDate = new Date(curEnd.getFullYear(), curEnd.getMonth(), 1);
+      leftView = new Date(curEnd.getFullYear(), curEnd.getMonth() - 1, 1);
       renderCalendar();
       calPop.hidden = false;
       calToggle.setAttribute('aria-expanded', 'true');
@@ -13547,12 +13578,35 @@ function renderAnalyticsView(root, section = 'overview') {
     calPop.addEventListener('click', (ev) => {
       ev.stopPropagation();
       if (ev.target.closest('[data-js="cal-prev"]')) {
-        viewDate = new Date(viewDate.getFullYear(), viewDate.getMonth() - 1, 1);
+        leftView = new Date(leftView.getFullYear(), leftView.getMonth() - 1, 1);
         renderCalendar();
         return;
       }
       if (ev.target.closest('[data-js="cal-next"]')) {
-        viewDate = new Date(viewDate.getFullYear(), viewDate.getMonth() + 1, 1);
+        leftView = new Date(leftView.getFullYear(), leftView.getMonth() + 1, 1);
+        renderCalendar();
+        return;
+      }
+      const qBtn = ev.target.closest('[data-js="cal-quick"]');
+      if (qBtn) {
+        const mode = qBtn.dataset.quick;
+        if (mode === 'today') {
+          draftStart = todayIso;
+          draftEnd = todayIso;
+        } else if (mode === 'yesterday') {
+          const y = addDays(today, -1);
+          draftStart = y;
+          draftEnd = y;
+        } else if (mode === '7d') {
+          draftStart = addDays(today, -6);
+          draftEnd = todayIso;
+        } else if (mode === '30d') {
+          draftStart = addDays(today, -29);
+          draftEnd = todayIso;
+        }
+        awaitingEnd = false;
+        const [ey, em] = draftEnd.split('-').map(Number);
+        leftView = new Date(ey, em - 2, 1);
         renderCalendar();
         return;
       }
@@ -13573,10 +13627,6 @@ function renderAnalyticsView(root, section = 'overview') {
           awaitingEnd = false;
         }
         renderCalendar();
-        return;
-      }
-      if (ev.target.closest('[data-js="cal-cancel"]')) {
-        closeCal();
         return;
       }
       if (ev.target.closest('[data-js="cal-apply"]')) {
