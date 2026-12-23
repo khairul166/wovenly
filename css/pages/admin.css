@@ -4739,8 +4739,8 @@ th[aria-sort="descending"] .sort-arrow--up {
   align-items: center;
   gap: 6px;
   height: 38px;
-  padding-inline: 12px;
-  border-radius: var(--radius-full);
+  padding-inline: 14px;
+  border-radius: 9999px;
   background-color: var(--color-paper);
   border: 1px solid var(--color-stone);
   font-size: var(--text-xs);
