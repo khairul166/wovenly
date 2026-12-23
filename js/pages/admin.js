@@ -18,7 +18,7 @@ import { initBangladeshAddressSelector } from '../data/bd-locations.js';
 import { CATEGORIES, DEFAULT_PRODUCTS, PRODUCTS } from '../data/products.js';
 import { STORAGE_KEYS, getOrders, getUser } from '../store.js';
 import { DEFAULT_MSGR_TEMPLATE, DEFAULT_WA_TEMPLATE, buildWhatsAppInvoiceUrl } from '../channels.js';
-import { SUPPORTED_CURRENCIES, escapeHtml, formatPrice, iconSvg, qs, qsa, showToast } from '../ui.js';
+import { SUPPORTED_CURRENCIES, escapeHtml, formatMoneyCustom, formatPrice, iconSvg, qs, qsa, showToast } from '../ui.js';
 
 const ROOT_BASE = /\/admin(\/|$)/.test(window.location.pathname) || document.body?.dataset?.adminPage ? '../' : '';
 
@@ -5068,32 +5068,38 @@ function renderSettingsView(root, section = 'general') {
     return;
   }
 
-  // Default: General settings
+  // Default: General settings (Store address, Selling countries, Currency formatting)
+  const addrObj = s.addressDetails || {};
+  const curObj = s.currency || {};
+  const curCode = curObj.code || 'USD';
+  const curPos = curObj.position || 'left';
+  const curThou = curObj.thousandSep ?? ',';
+  const curDec = curObj.decimalSep ?? '.';
+  const curDecimals = Number.isInteger(curObj.decimals) ? curObj.decimals : 2;
+  const sellMode = s.sellingLocation || 'all';
+  const sellCountries = Array.isArray(s.sellingCountries) ? s.sellingCountries.join(', ') : String(s.sellingCountries || '');
+  const curMeta = SUPPORTED_CURRENCIES.find((c) => c.code === curCode) || SUPPORTED_CURRENCIES[0];
+
+  const COUNTRY_OPTS = [
+    'Bangladesh', 'United States', 'United Kingdom', 'Canada', 'Australia',
+    'India', 'Pakistan', 'United Arab Emirates', 'Saudi Arabia', 'Germany',
+    'France', 'Netherlands', 'Singapore', 'Malaysia', 'Japan',
+  ];
+
   root.innerHTML = `
-    <div class="settings-card-max" style="display:flex;flex-direction:column;gap:var(--space-5);">
-      <form class="admin-card" data-js="settings-form">
+    <form class="settings-card-max" style="display:flex;flex-direction:column;gap:var(--space-5);" data-js="settings-form">
+      <!-- 1. Store details & contact -->
+      <section class="admin-card">
         <div class="admin-card__head">
           <div>
             <h2 class="admin-card__title">General store settings</h2>
-            <p class="admin-card__sub">Changes persist locally and update the live storefront header, footer, cart, and checkout.</p>
+            <p class="admin-card__sub">Changes persist locally and update the live storefront header, footer, bag, and checkout.</p>
           </div>
         </div>
-
         <div class="field">
           <label class="field__label" for="set-announcement">Announcement bar message</label>
           <input id="set-announcement" class="field__input" type="text" name="announcementMessage" value="${escapeHtml(s.announcementMessage)}" required>
         </div>
-
-        <div class="field">
-          <label class="field__label" for="set-currency">Store currency</label>
-          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-3);">
-            <select id="set-currency" class="field__input field__select" name="currencyCode" data-js="set-currency" style="max-width:320px;">
-              ${SUPPORTED_CURRENCIES.map((c) => `<option value="${c.code}" ${(s.currency?.code || 'USD') === c.code ? 'selected' : ''}>${escapeHtml(c.label)}</option>`).join('')}
-            </select>
-            <span class="admin-card__sub" data-js="set-currency-preview">Preview: <strong>${escapeHtml(formatPrice(12000))}</strong></span>
-          </div>
-        </div>
-
         <div class="editor-grid-2">
           <div class="field">
             <label class="field__label" for="set-freeship">Free shipping threshold</label>
@@ -5104,7 +5110,6 @@ function renderSettingsView(root, section = 'general') {
             <input id="set-tax" class="field__input" type="number" step="0.1" min="0" max="50" name="taxPercent" value="${escapeHtml(((s.taxRate ?? 0.08) * 100).toFixed(1))}" required>
           </div>
         </div>
-
         <div class="editor-grid-2">
           <div class="field">
             <label class="field__label" for="set-email">Support email</label>
@@ -5115,54 +5120,193 @@ function renderSettingsView(root, section = 'general') {
             <input id="set-phone" class="field__input" type="text" name="phone" value="${escapeHtml(s.phone)}" required>
           </div>
         </div>
-
-        <div class="field">
-          <label class="field__label" for="set-address">Studio address</label>
-          <input id="set-address" class="field__input" type="text" name="address" value="${escapeHtml(s.address)}" required>
-        </div>
-
         <label class="checkbox">
           <input class="checkbox__input" type="checkbox" name="autoOpenBag" ${s.autoOpenBag ? 'checked' : ''}>
           <span>Automatically open mini-bag drawer when adding an item</span>
         </label>
+      </section>
 
+      <!-- 2. Store address -->
+      <section class="admin-card">
+        <div class="admin-card__head">
+          <div>
+            <h2 class="admin-card__title">Store address</h2>
+            <p class="admin-card__sub">Used on invoices, order receipts, and shipping origins.</p>
+          </div>
+        </div>
+        <div class="field">
+          <label class="field__label" for="set-addr1">Address line 1</label>
+          <input id="set-addr1" class="field__input" type="text" name="addrLine1" value="${escapeHtml(addrObj.line1 || s.address || '')}" placeholder="Street address, building, house">
+        </div>
+        <div class="field">
+          <label class="field__label" for="set-addr2">Address line 2 (optional)</label>
+          <input id="set-addr2" class="field__input" type="text" name="addrLine2" value="${escapeHtml(addrObj.line2 || '')}" placeholder="Apartment, suite, floor">
+        </div>
+        <div class="editor-grid-2">
+          <div class="field">
+            <label class="field__label" for="set-city">City</label>
+            <input id="set-city" class="field__input" type="text" name="addrCity" value="${escapeHtml(addrObj.city || '')}" placeholder="e.g. Dhaka">
+          </div>
+          <div class="field">
+            <label class="field__label" for="set-state">State / Division</label>
+            <input id="set-state" class="field__input" type="text" name="addrState" value="${escapeHtml(addrObj.state || '')}" placeholder="e.g. Dhaka Division">
+          </div>
+        </div>
+        <div class="editor-grid-2">
+          <div class="field">
+            <label class="field__label" for="set-postcode">Postcode / ZIP</label>
+            <input id="set-postcode" class="field__input" type="text" name="addrPostcode" value="${escapeHtml(addrObj.postcode || '')}" placeholder="e.g. 1212">
+          </div>
+          <div class="field">
+            <label class="field__label" for="set-country">Country / Region</label>
+            <select id="set-country" class="field__input field__select" name="addrCountry">
+              ${COUNTRY_OPTS.map((c) => `<option value="${escapeHtml(c)}" ${(addrObj.country || 'Bangladesh') === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Selling location(s) -->
+      <section class="admin-card">
+        <div class="admin-card__head">
+          <div>
+            <h2 class="admin-card__title">Selling location(s)</h2>
+            <p class="admin-card__sub">Choose which countries shoppers are allowed to buy from.</p>
+          </div>
+        </div>
+        <div class="field">
+          <label class="field__label" for="set-sell-mode">Selling country mode</label>
+          <select id="set-sell-mode" class="field__input field__select" name="sellingLocation" data-js="set-sell-mode">
+            <option value="all" ${sellMode === 'all' ? 'selected' : ''}>Sell to all countries</option>
+            <option value="specific" ${sellMode === 'specific' ? 'selected' : ''}>Sell to specific countries</option>
+          </select>
+        </div>
+        <div class="field" data-js="set-sell-countries-wrap" ${sellMode === 'specific' ? '' : 'hidden'}>
+          <label class="field__label" for="set-sell-countries">Allowed selling countries (comma-separated)</label>
+          <input id="set-sell-countries" class="field__input" type="text" name="sellingCountries" value="${escapeHtml(sellCountries)}" placeholder="e.g. Bangladesh, India, United Kingdom">
+        </div>
+      </section>
+
+      <!-- 4. Currency options -->
+      <section class="admin-card">
+        <div class="admin-card__head">
+          <div>
+            <h2 class="admin-card__title">Currency options</h2>
+            <p class="admin-card__sub">Controls how prices are formatted across the Storefront, Admin, and Analytics.</p>
+          </div>
+          <span class="status-pill status-pill--instock" data-js="set-currency-preview">${escapeHtml(formatMoneyCustom(1234.5, { symbol: curMeta.symbol, position: curPos, thousandSep: curThou, decimalSep: curDec, decimals: curDecimals }))}</span>
+        </div>
+        <div class="editor-grid-2">
+          <div class="field">
+            <label class="field__label" for="set-currency">Currency</label>
+            <select id="set-currency" class="field__input field__select" name="currencyCode" data-js="set-currency">
+              ${SUPPORTED_CURRENCIES.map((c) => `<option value="${c.code}" ${curCode === c.code ? 'selected' : ''}>${escapeHtml(c.label)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="field">
+            <label class="field__label" for="set-cur-pos">Currency position</label>
+            <select id="set-cur-pos" class="field__input field__select" name="currencyPosition" data-js="set-cur-pos">
+              <option value="left" ${curPos === 'left' ? 'selected' : ''}>Left ($99.99)</option>
+              <option value="right" ${curPos === 'right' ? 'selected' : ''}>Right (99.99$)</option>
+              <option value="left_space" ${curPos === 'left_space' ? 'selected' : ''}>Left with space ($ 99.99)</option>
+              <option value="right_space" ${curPos === 'right_space' ? 'selected' : ''}>Right with space (99.99 $)</option>
+            </select>
+          </div>
+        </div>
+        <div class="editor-grid-3">
+          <div class="field">
+            <label class="field__label" for="set-cur-thou">Thousand separator</label>
+            <input id="set-cur-thou" class="field__input" type="text" maxlength="2" name="thousandSep" data-js="set-cur-thou" value="${escapeHtml(curThou)}" placeholder=",">
+          </div>
+          <div class="field">
+            <label class="field__label" for="set-cur-dec">Decimal separator</label>
+            <input id="set-cur-dec" class="field__input" type="text" maxlength="2" name="decimalSep" data-js="set-cur-dec" value="${escapeHtml(curDec)}" placeholder=".">
+          </div>
+          <div class="field">
+            <label class="field__label" for="set-cur-decimals">Number of decimals</label>
+            <input id="set-cur-decimals" class="field__input" type="number" min="0" max="4" step="1" name="currencyDecimals" data-js="set-cur-decimals" value="${escapeHtml(String(curDecimals))}">
+          </div>
+        </div>
         <div class="drawer-sticky-actions">
           <button type="submit" class="btn btn--primary">Save settings</button>
         </div>
-      </form>
-    </div>
+      </section>
+    </form>
   `;
 
+  const sellModeSel = qs('[data-js="set-sell-mode"]', root);
+  const sellWrap = qs('[data-js="set-sell-countries-wrap"]', root);
+  sellModeSel?.addEventListener('change', () => {
+    if (sellWrap) sellWrap.hidden = sellModeSel.value !== 'specific';
+  });
+
   const curSel = qs('[data-js="set-currency"]', root);
+  const posSel = qs('[data-js="set-cur-pos"]', root);
+  const thouInp = qs('[data-js="set-cur-thou"]', root);
+  const decInp = qs('[data-js="set-cur-dec"]', root);
+  const decNumInp = qs('[data-js="set-cur-decimals"]', root);
   const curPrev = qs('[data-js="set-currency-preview"]', root);
-  curSel?.addEventListener('change', () => {
-    const picked = SUPPORTED_CURRENCIES.find((c) => c.code === curSel.value) || SUPPORTED_CURRENCIES[0];
-    try {
-      const sample = new Intl.NumberFormat(picked.locale, {
-        style: 'currency',
-        currency: picked.code,
-        minimumFractionDigits: picked.code === 'JPY' ? 0 : 2,
-      }).format(120);
-      if (curPrev) curPrev.innerHTML = `Preview: <strong>${escapeHtml(sample)}</strong>`;
-    } catch {}
+
+  const syncCurrencyPreview = () => {
+    const picked = SUPPORTED_CURRENCIES.find((c) => c.code === curSel?.value) || SUPPORTED_CURRENCIES[0];
+    const sample = formatMoneyCustom(1234.5, {
+      symbol: picked.symbol,
+      position: posSel?.value || 'left',
+      thousandSep: thouInp?.value ?? ',',
+      decimalSep: decInp?.value ?? '.',
+      decimals: Math.max(0, Math.min(4, parseInt(decNumInp?.value, 10) || 0)),
+    });
+    if (curPrev) curPrev.textContent = sample;
+  };
+  [curSel, posSel, thouInp, decInp, decNumInp].forEach((el) => {
+    el?.addEventListener('input', syncCurrencyPreview);
+    el?.addEventListener('change', syncCurrencyPreview);
   });
 
   qs('[data-js="settings-form"]', root)?.addEventListener('submit', (ev) => {
     ev.preventDefault();
     const fd = new FormData(ev.target);
     const code = String(fd.get('currencyCode') || 'USD');
-    const curObj = SUPPORTED_CURRENCIES.find((c) => c.code === code) || SUPPORTED_CURRENCIES[0];
+    const picked = SUPPORTED_CURRENCIES.find((c) => c.code === code) || SUPPORTED_CURRENCIES[0];
+    const line1 = String(fd.get('addrLine1') || '').trim();
+    const line2 = String(fd.get('addrLine2') || '').trim();
+    const city = String(fd.get('addrCity') || '').trim();
+    const stateVal = String(fd.get('addrState') || '').trim();
+    const postcode = String(fd.get('addrPostcode') || '').trim();
+    const country = String(fd.get('addrCountry') || 'Bangladesh');
+    const composedAddress = [line1, line2, city, stateVal, postcode, country].filter(Boolean).join(', ');
+
+    const sellingLocation = String(fd.get('sellingLocation') || 'all');
+    const sellingCountries = String(fd.get('sellingCountries') || '')
+      .split(',')
+      .map((x) => x.trim())
+      .filter(Boolean);
+
+    const decimalsRaw = parseInt(String(fd.get('currencyDecimals') ?? '2'), 10);
+    const decimals = Number.isNaN(decimalsRaw) ? 2 : Math.max(0, Math.min(4, decimalsRaw));
+
     patchSettings({
       announcementMessage: String(fd.get('announcementMessage') || '').trim(),
-      currency: { code: curObj.code, locale: curObj.locale },
+      address: composedAddress || s.address,
+      addressDetails: { line1, line2, city, state: stateVal, postcode, country },
+      sellingLocation,
+      sellingCountries,
+      currency: {
+        code: picked.code,
+        symbol: picked.symbol,
+        locale: picked.locale,
+        position: String(fd.get('currencyPosition') || 'left'),
+        thousandSep: String(fd.get('thousandSep') ?? ','),
+        decimalSep: String(fd.get('decimalSep') ?? '.'),
+        decimals,
+      },
       freeShippingCents: Math.max(0, Math.round((parseFloat(fd.get('freeShippingDollars')) || 0) * 100)),
       taxRate: Math.max(0, Math.min(50, parseFloat(fd.get('taxPercent')) || 0)) / 100,
       email: String(fd.get('email') || '').trim(),
       phone: String(fd.get('phone') || '').trim(),
-      address: String(fd.get('address') || '').trim(),
       autoOpenBag: Boolean(fd.get('autoOpenBag')),
     });
-    showToast(`Settings saved (Currency: ${curObj.code}).`);
+    showToast(`General settings saved (${picked.code}).`);
     renderActiveTab();
   });
 }

@@ -6,19 +6,17 @@
 import { ADMIN_KEYS, CURRENCY } from './config.js';
 
 export const SUPPORTED_CURRENCIES = [
-  { code: 'USD', locale: 'en-US', label: 'USD — US Dollar ($)' },
-  { code: 'BDT', locale: 'en-BD', label: 'BDT — Bangladeshi Taka (৳)' },
-  { code: 'EUR', locale: 'de-DE', label: 'EUR — Euro (€)' },
-  { code: 'GBP', locale: 'en-GB', label: 'GBP — British Pound (£)' },
-  { code: 'INR', locale: 'en-IN', label: 'INR — Indian Rupee (₹)' },
-  { code: 'CAD', locale: 'en-CA', label: 'CAD — Canadian Dollar (CA$)' },
-  { code: 'AUD', locale: 'en-AU', label: 'AUD — Australian Dollar (A$)' },
-  { code: 'AED', locale: 'en-AE', label: 'AED — UAE Dirham (AED)' },
-  { code: 'SAR', locale: 'en-SA', label: 'SAR — Saudi Riyal (SAR)' },
-  { code: 'JPY', locale: 'ja-JP', label: 'JPY — Japanese Yen (¥)' },
+  { code: 'USD', symbol: '$', locale: 'en-US', label: 'USD — US Dollar ($)' },
+  { code: 'BDT', symbol: '৳', locale: 'en-BD', label: 'BDT — Bangladeshi Taka (৳)' },
+  { code: 'EUR', symbol: '€', locale: 'de-DE', label: 'EUR — Euro (€)' },
+  { code: 'GBP', symbol: '£', locale: 'en-GB', label: 'GBP — British Pound (£)' },
+  { code: 'INR', symbol: '₹', locale: 'en-IN', label: 'INR — Indian Rupee (₹)' },
+  { code: 'CAD', symbol: 'CA$', locale: 'en-CA', label: 'CAD — Canadian Dollar (CA$)' },
+  { code: 'AUD', symbol: 'A$', locale: 'en-AU', label: 'AUD — Australian Dollar (A$)' },
+  { code: 'AED', symbol: 'AED', locale: 'en-AE', label: 'AED — UAE Dirham (AED)' },
+  { code: 'SAR', symbol: 'SAR', locale: 'en-SA', label: 'SAR — Saudi Riyal (SAR)' },
+  { code: 'JPY', symbol: '¥', locale: 'ja-JP', label: 'JPY — Japanese Yen (¥)' },
 ];
-
-const _formatterCache = new Map();
 
 function getActiveCurrency() {
   try {
@@ -27,38 +25,53 @@ function getActiveCurrency() {
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed?.currency?.code) {
+          const match = SUPPORTED_CURRENCIES.find((c) => c.code === parsed.currency.code);
           return {
             code: parsed.currency.code,
-            locale: parsed.currency.locale || 'en-US',
+            symbol: parsed.currency.symbol || match?.symbol || parsed.currency.code,
+            locale: parsed.currency.locale || match?.locale || 'en-US',
+            position: parsed.currency.position || 'left',
+            thousandSep: parsed.currency.thousandSep ?? ',',
+            decimalSep: parsed.currency.decimalSep ?? '.',
+            decimals: Number.isInteger(parsed.currency.decimals) ? parsed.currency.decimals : 2,
           };
         }
       }
     }
   } catch {}
-  return CURRENCY;
+  return {
+    code: CURRENCY.code,
+    symbol: SUPPORTED_CURRENCIES.find((c) => c.code === CURRENCY.code)?.symbol || '$',
+    locale: CURRENCY.locale,
+    position: 'left',
+    thousandSep: ',',
+    decimalSep: '.',
+    decimals: 2,
+  };
+}
+
+export function formatMoneyCustom(amount, opts = {}) {
+  const decimals = Math.max(0, Math.min(4, Number.isInteger(opts.decimals) ? opts.decimals : 2));
+  const thousandSep = opts.thousandSep ?? ',';
+  const decimalSep = opts.decimalSep ?? '.';
+  const symbol = opts.symbol || '$';
+  const position = opts.position || 'left';
+  const num = Number(amount) || 0;
+  const neg = num < 0;
+  const fixed = Math.abs(num).toFixed(decimals);
+  const [intPart, decPart] = fixed.split('.');
+  const formattedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, thousandSep);
+  const core = decPart !== undefined ? `${formattedInt}${decimalSep}${decPart}` : formattedInt;
+  let out;
+  if (position === 'right') out = `${core}${symbol}`;
+  else if (position === 'left_space') out = `${symbol} ${core}`;
+  else if (position === 'right_space') out = `${core} ${symbol}`;
+  else out = `${symbol}${core}`;
+  return neg ? `-${out}` : out;
 }
 
 export function formatPrice(cents) {
-  const cur = getActiveCurrency();
-  const key = `${cur.locale}|${cur.code}`;
-  let fmt = _formatterCache.get(key);
-  if (!fmt) {
-    try {
-      fmt = new Intl.NumberFormat(cur.locale, {
-        style: 'currency',
-        currency: cur.code,
-        minimumFractionDigits: cur.code === 'JPY' ? 0 : 2,
-      });
-    } catch {
-      fmt = new Intl.NumberFormat(CURRENCY.locale, {
-        style: 'currency',
-        currency: CURRENCY.code,
-        minimumFractionDigits: 2,
-      });
-    }
-    _formatterCache.set(key, fmt);
-  }
-  return fmt.format((cents || 0) / 100);
+  return formatMoneyCustom((cents || 0) / 100, getActiveCurrency());
 }
 
 export function escapeHtml(str) {
