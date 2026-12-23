@@ -18,7 +18,7 @@ import { initBangladeshAddressSelector } from '../data/bd-locations.js';
 import { CATEGORIES, DEFAULT_PRODUCTS, PRODUCTS } from '../data/products.js';
 import { STORAGE_KEYS, getOrders, getUser } from '../store.js';
 import { DEFAULT_MSGR_TEMPLATE, DEFAULT_WA_TEMPLATE, buildWhatsAppInvoiceUrl } from '../channels.js';
-import { escapeHtml, formatPrice, iconSvg, qs, qsa, showToast } from '../ui.js';
+import { SUPPORTED_CURRENCIES, escapeHtml, formatPrice, iconSvg, qs, qsa, showToast } from '../ui.js';
 
 const ROOT_BASE = /\/admin(\/|$)/.test(window.location.pathname) || document.body?.dataset?.adminPage ? '../' : '';
 
@@ -5084,9 +5084,19 @@ function renderSettingsView(root, section = 'general') {
           <input id="set-announcement" class="field__input" type="text" name="announcementMessage" value="${escapeHtml(s.announcementMessage)}" required>
         </div>
 
+        <div class="field">
+          <label class="field__label" for="set-currency">Store currency</label>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-3);">
+            <select id="set-currency" class="field__input field__select" name="currencyCode" data-js="set-currency" style="max-width:320px;">
+              ${SUPPORTED_CURRENCIES.map((c) => `<option value="${c.code}" ${(s.currency?.code || 'USD') === c.code ? 'selected' : ''}>${escapeHtml(c.label)}</option>`).join('')}
+            </select>
+            <span class="admin-card__sub" data-js="set-currency-preview">Preview: <strong>${escapeHtml(formatPrice(12000))}</strong></span>
+          </div>
+        </div>
+
         <div class="editor-grid-2">
           <div class="field">
-            <label class="field__label" for="set-freeship">Free shipping threshold ($)</label>
+            <label class="field__label" for="set-freeship">Free shipping threshold</label>
             <input id="set-freeship" class="field__input" type="number" step="0.01" min="0" name="freeShippingDollars" value="${escapeHtml((s.freeShippingCents / 100).toFixed(2))}" required>
           </div>
           <div class="field">
@@ -5122,6 +5132,39 @@ function renderSettingsView(root, section = 'general') {
       </form>
     </div>
   `;
+
+  const curSel = qs('[data-js="set-currency"]', root);
+  const curPrev = qs('[data-js="set-currency-preview"]', root);
+  curSel?.addEventListener('change', () => {
+    const picked = SUPPORTED_CURRENCIES.find((c) => c.code === curSel.value) || SUPPORTED_CURRENCIES[0];
+    try {
+      const sample = new Intl.NumberFormat(picked.locale, {
+        style: 'currency',
+        currency: picked.code,
+        minimumFractionDigits: picked.code === 'JPY' ? 0 : 2,
+      }).format(120);
+      if (curPrev) curPrev.innerHTML = `Preview: <strong>${escapeHtml(sample)}</strong>`;
+    } catch {}
+  });
+
+  qs('[data-js="settings-form"]', root)?.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const fd = new FormData(ev.target);
+    const code = String(fd.get('currencyCode') || 'USD');
+    const curObj = SUPPORTED_CURRENCIES.find((c) => c.code === code) || SUPPORTED_CURRENCIES[0];
+    patchSettings({
+      announcementMessage: String(fd.get('announcementMessage') || '').trim(),
+      currency: { code: curObj.code, locale: curObj.locale },
+      freeShippingCents: Math.max(0, Math.round((parseFloat(fd.get('freeShippingDollars')) || 0) * 100)),
+      taxRate: Math.max(0, Math.min(50, parseFloat(fd.get('taxPercent')) || 0)) / 100,
+      email: String(fd.get('email') || '').trim(),
+      phone: String(fd.get('phone') || '').trim(),
+      address: String(fd.get('address') || '').trim(),
+      autoOpenBag: Boolean(fd.get('autoOpenBag')),
+    });
+    showToast(`Settings saved (Currency: ${curObj.code}).`);
+    renderActiveTab();
+  });
 }
 
 function renderCreateOrderView(root) {

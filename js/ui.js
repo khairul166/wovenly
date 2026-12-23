@@ -3,16 +3,62 @@
  * All dynamic text is escaped before DOM insertion to prevent injection.
  */
 
-import { CURRENCY } from './config.js';
+import { ADMIN_KEYS, CURRENCY } from './config.js';
 
-const priceFormatter = new Intl.NumberFormat(CURRENCY.locale, {
-  style: 'currency',
-  currency: CURRENCY.code,
-  minimumFractionDigits: 2,
-});
+export const SUPPORTED_CURRENCIES = [
+  { code: 'USD', locale: 'en-US', label: 'USD — US Dollar ($)' },
+  { code: 'BDT', locale: 'en-BD', label: 'BDT — Bangladeshi Taka (৳)' },
+  { code: 'EUR', locale: 'de-DE', label: 'EUR — Euro (€)' },
+  { code: 'GBP', locale: 'en-GB', label: 'GBP — British Pound (£)' },
+  { code: 'INR', locale: 'en-IN', label: 'INR — Indian Rupee (₹)' },
+  { code: 'CAD', locale: 'en-CA', label: 'CAD — Canadian Dollar (CA$)' },
+  { code: 'AUD', locale: 'en-AU', label: 'AUD — Australian Dollar (A$)' },
+  { code: 'AED', locale: 'en-AE', label: 'AED — UAE Dirham (AED)' },
+  { code: 'SAR', locale: 'en-SA', label: 'SAR — Saudi Riyal (SAR)' },
+  { code: 'JPY', locale: 'ja-JP', label: 'JPY — Japanese Yen (¥)' },
+];
+
+const _formatterCache = new Map();
+
+function getActiveCurrency() {
+  try {
+    if (typeof window !== 'undefined') {
+      const raw = window.localStorage.getItem(ADMIN_KEYS.SETTINGS);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed?.currency?.code) {
+          return {
+            code: parsed.currency.code,
+            locale: parsed.currency.locale || 'en-US',
+          };
+        }
+      }
+    }
+  } catch {}
+  return CURRENCY;
+}
 
 export function formatPrice(cents) {
-  return priceFormatter.format((cents || 0) / 100);
+  const cur = getActiveCurrency();
+  const key = `${cur.locale}|${cur.code}`;
+  let fmt = _formatterCache.get(key);
+  if (!fmt) {
+    try {
+      fmt = new Intl.NumberFormat(cur.locale, {
+        style: 'currency',
+        currency: cur.code,
+        minimumFractionDigits: cur.code === 'JPY' ? 0 : 2,
+      });
+    } catch {
+      fmt = new Intl.NumberFormat(CURRENCY.locale, {
+        style: 'currency',
+        currency: CURRENCY.code,
+        minimumFractionDigits: 2,
+      });
+    }
+    _formatterCache.set(key, fmt);
+  }
+  return fmt.format((cents || 0) / 100);
 }
 
 export function escapeHtml(str) {
