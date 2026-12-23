@@ -138,6 +138,29 @@
   --dur-slow: 500ms;
 }
 
+/* Dark Mode Design Tokens */
+:root[data-theme="dark"] {
+  --color-paper: #0F141C;
+  --color-surface: #171E29;
+  --color-surface-inset: #111722;
+  --color-sidebar-bg: #0B0F16;
+  --color-table-head: #121924;
+  --color-stone: #273142;
+  --color-ink: #EEF2F7;
+  --color-muted: #98A4B8;
+  --color-on-accent: #FFFFFF;
+  --color-fern: #3D9478;
+  --color-fern-dark: #4BAA8B;
+  --color-fern-tint: rgb(61 148 120 / 0.16);
+  --color-marigold: #F0B454;
+  --color-marigold-tint: rgb(240 180 84 / 0.16);
+  --color-error: #F06A60;
+  --color-error-tint: rgb(240 106 96 / 0.16);
+  --color-success: #4BAA8B;
+  --color-backdrop: rgb(5 8 14 / 0.68);
+  color-scheme: dark;
+}
+
 @media (min-width: 1024px) {
   :root {
     --header-h: 76px;

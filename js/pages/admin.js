@@ -22,6 +22,43 @@ import { escapeHtml, formatPrice, iconSvg, qs, qsa, showToast } from '../ui.js';
 
 const ROOT_BASE = /\/admin(\/|$)/.test(window.location.pathname) || document.body?.dataset?.adminPage ? '../' : '';
 
+const ADMIN_THEME_KEY = 'wovenly.admin.theme';
+function applyAdminTheme(mode) {
+  const isDark = mode === 'dark';
+  if (isDark) document.documentElement.setAttribute('data-theme', 'dark');
+  else document.documentElement.removeAttribute('data-theme');
+  const btn = document.querySelector('[data-js="admin-theme-toggle"]');
+  if (btn) {
+    btn.setAttribute('aria-pressed', String(isDark));
+    btn.setAttribute('aria-label', isDark ? 'Switch to light mode' : 'Switch to dark mode');
+    btn.title = isDark ? 'Switch to light mode' : 'Switch to dark mode';
+  }
+}
+try {
+  const savedTheme = window.localStorage.getItem(ADMIN_THEME_KEY);
+  if (savedTheme === 'dark') applyAdminTheme('dark');
+} catch {}
+
+function initAdminThemeToggle() {
+  const right = document.querySelector('.admin-topbar__right');
+  if (!right || right.querySelector('[data-js="admin-theme-toggle"]')) return;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'admin-theme-btn';
+  btn.setAttribute('data-js', 'admin-theme-toggle');
+  btn.innerHTML = `
+    <svg class="icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+    <svg class="icon-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+  `;
+  right.appendChild(btn);
+  applyAdminTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light');
+  btn.addEventListener('click', () => {
+    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    try { window.localStorage.setItem(ADMIN_THEME_KEY, next); } catch {}
+    applyAdminTheme(next);
+  });
+}
+
 function assetUrl(val) {
   const s = String(val || '').trim();
   if (!s) return '';
@@ -13780,6 +13817,7 @@ function initAdmin() {
     backdrop?.classList.remove('is-open');
   };
 
+  initAdminThemeToggle();
   qs('[data-js="admin-menu-open"]')?.addEventListener('click', () => {
     sidebar?.classList.add('is-open');
     backdrop?.classList.add('is-open');
