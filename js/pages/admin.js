@@ -11780,9 +11780,6 @@ function renderRolesView(root) {
     <div class="admin-toolbar">
       <p class="text-muted" style="font-size:var(--text-sm);">Define access roles and permissions assigned to users in <a href="users.html" style="color:var(--color-fern);font-weight:500;">All Users</a>.</p>
       <div class="admin-toolbar__actions">
-        <button type="button" class="btn btn--primary btn--sm" data-js="open-add-role">
-          ${iconSvg('plus', 'icon--sm')}<span>Add role</span>
-        </button>
       </div>
     </div>
 
@@ -11832,7 +11829,7 @@ function renderRolesView(root) {
     </div>
   `;
 
-  qs('[data-js="open-add-role"]', root)?.addEventListener('click', () => openRoleModal());
+  const _topRoleBtn = qs('[data-js="open-add-role"]'); if (_topRoleBtn) _topRoleBtn.onclick = () => openRoleModal();
   qsa('[data-js="edit-role"]', root).forEach((btn) => {
     btn.addEventListener('click', () => openRoleModal(btn.dataset.roleId));
   });
