@@ -232,6 +232,7 @@ const TAB_META = {
   settings: { title: 'General settings', subtitle: 'Store details, announcement bar, currency, and tax configuration.' },
   'settings-products': { title: 'Products settings', subtitle: 'Configure catalog display, stock thresholds, units, and review rules.' },
   'settings-shipping': { title: 'Shipping settings', subtitle: 'Manage delivery methods, free shipping threshold, and tracking prefix.' },
+  'settings-tax': { title: 'Tax settings', subtitle: 'Configure zone-wise tax rates, shipping tax, and inclusive/exclusive pricing.' },
   'settings-payments': { title: 'Payments settings', subtitle: 'Enable and configure COD, Card, bKash, Nagad, and Bank Transfer.' },
   'settings-accounts': { title: 'Accounts & Privacy', subtitle: 'Control guest checkout, account creation, and privacy policy rules.' },
   'settings-emails': { title: 'Email settings', subtitle: 'Configure sender identity, email footer, and order notification alerts.' },
@@ -280,6 +281,7 @@ const TAB_PAGES = {
   settings: 'settings.html',
   'settings-products': 'settings-products.html',
   'settings-shipping': 'settings-shipping.html',
+  'settings-tax': 'settings-tax.html',
   'settings-payments': 'settings-payments.html',
   'settings-accounts': 'settings-accounts.html',
   'settings-emails': 'settings-emails.html',
@@ -5065,6 +5067,225 @@ function renderSettingsView(root, section = 'general') {
     initSearchableSelect(qs('[data-js="ss-checkout-page"]', root), { name: 'checkoutPage', options: STOREFRONT_PAGE_OPTIONS, value: ad.checkoutPage || 'checkout.html' });
     initSearchableSelect(qs('[data-js="ss-track-page"]', root), { name: 'trackPage', options: STOREFRONT_PAGE_OPTIONS, value: ad.trackPage || 'track-order.html' });
     initSearchableSelect(qs('[data-js="ss-terms-page"]', root), { name: 'termsPage', options: STOREFRONT_PAGE_OPTIONS, value: ad.termsPage || 'terms.html' });
+    return;
+  }
+
+  if (section === 'tax') {
+    const taxCfg = s.tax || {};
+    const taxEnabled = taxCfg.enabled !== false;
+    const pricesIncTax = Boolean(taxCfg.pricesIncludeTax);
+    const rates = Array.isArray(taxCfg.rates) ? taxCfg.rates : [];
+
+    const saveTaxCfg = (nextCfg) => {
+      patchSettings({ tax: nextCfg });
+      renderSettingsView(root, 'tax');
+    };
+
+    const openTaxRateModal = (editId = '') => {
+      const existing = editId ? rates.find((r) => r.id === editId) : null;
+      openCatalogModal({
+        title: existing ? `Edit tax rate` : 'Add tax rate zone',
+        subtitle: 'Define a country, division/state, or city-specific tax rate.',
+        bodyHtml: `
+          <form data-js="tax-rate-form" style="display:flex;flex-direction:column;gap:var(--space-3);">
+            <div class="field">
+              <label class="field__label" for="tx-name">Tax zone name</label>
+              <input id="tx-name" class="field__input" type="text" name="name" value="${escapeHtml(existing?.name || '')}" placeholder="e.g. Bangladesh VAT / Dhaka Local" required>
+            </div>
+            <div class="editor-grid-2">
+              <div class="field">
+                <label class="field__label" for="tx-country">Country (code or name, * = all)</label>
+                <input id="tx-country" class="field__input" type="text" name="country" value="${escapeHtml(existing?.country || 'BD')}" placeholder="BD, US, GB, or *">
+              </div>
+              <div class="field">
+                <label class="field__label" for="tx-state">State / Division (optional)</label>
+                <input id="tx-state" class="field__input" type="text" name="state" value="${escapeHtml(existing?.state || '')}" placeholder="e.g. Dhaka, CA">
+              </div>
+            </div>
+            <div class="editor-grid-2">
+              <div class="field">
+                <label class="field__label" for="tx-city">City / Postcode (optional)</label>
+                <input id="tx-city" class="field__input" type="text" name="city" value="${escapeHtml(existing?.city || '')}" placeholder="e.g. 1212 or Gulshan">
+              </div>
+              <div class="editor-grid-2">
+                <div class="field">
+                  <label class="field__label" for="tx-rate">Rate (%)</label>
+                  <input id="tx-rate" class="field__input" type="number" step="0.01" min="0" max="100" name="rate" value="${escapeHtml(String(existing?.rate ?? 7.5))}" required>
+                </div>
+                <div class="field">
+                  <label class="field__label" for="tx-prio">Priority</label>
+                  <input id="tx-prio" class="field__input" type="number" min="1" name="priority" value="${escapeHtml(String(existing?.priority ?? 1))}">
+                </div>
+              </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:var(--space-2);">
+              <label class="checkbox">
+                <input type="checkbox" class="checkbox__input" name="shipping" ${existing?.shipping !== false ? 'checked' : ''}>
+                <span>Apply tax to shipping charges</span>
+              </label>
+              <label class="checkbox">
+                <input type="checkbox" class="checkbox__input" name="compound" ${existing?.compound ? 'checked' : ''}>
+                <span>Compound tax (calculated on top of prior taxes)</span>
+              </label>
+              <label class="checkbox">
+                <input type="checkbox" class="checkbox__input" name="enabled" ${existing?.enabled !== false ? 'checked' : ''}>
+                <span>Active immediately at Checkout</span>
+              </label>
+            </div>
+            <div class="drawer-sticky-actions">
+              <button type="button" class="btn btn--secondary" data-js="catalog-modal-close">Cancel</button>
+              <button type="submit" class="btn btn--primary">${existing ? 'Save changes' : 'Add tax rate'}</button>
+            </div>
+          </form>
+        `,
+      });
+
+      qs('[data-js="tax-rate-form"]')?.addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        const fd = new FormData(ev.target);
+        const rec = {
+          id: existing?.id || `tax-${Date.now()}`,
+          name: String(fd.get('name') || '').trim(),
+          country: (String(fd.get('country') || '*').trim() || '*').toUpperCase(),
+          state: String(fd.get('state') || '').trim(),
+          city: String(fd.get('city') || '').trim(),
+          rate: Math.max(0, Math.min(100, parseFloat(fd.get('rate')) || 0)),
+          priority: Math.max(1, parseInt(fd.get('priority'), 10) || 1),
+          shipping: Boolean(fd.get('shipping')),
+          compound: Boolean(fd.get('compound')),
+          enabled: Boolean(fd.get('enabled')),
+        };
+        const nextRates = [...rates];
+        if (existing) {
+          const i = nextRates.findIndex((r) => r.id === existing.id);
+          if (i !== -1) nextRates[i] = rec;
+        } else {
+          nextRates.push(rec);
+        }
+        nextRates.sort((a, b) => (a.priority || 1) - (b.priority || 1));
+        closeCatalogModal();
+        showToast(existing ? `Updated "${rec.name}".` : `Added tax rate "${rec.name}".`);
+        saveTaxCfg({ ...taxCfg, enabled: taxEnabled, pricesIncludeTax: pricesIncTax, rates: nextRates });
+      });
+    };
+
+    root.innerHTML = `
+      <div class="settings-card-max" style="display:flex;flex-direction:column;gap:var(--space-5);">
+        <!-- 1. Global Tax Options -->
+        <section class="admin-card">
+          <div class="admin-card__head">
+            <div>
+              <h2 class="admin-card__title">Tax options</h2>
+              <p class="admin-card__sub">Enable multi-zone tax calculation and choose whether product prices include tax.</p>
+            </div>
+            <span class="pay-switch-wrap ${taxEnabled ? 'is-on' : ''}">
+              <span class="pay-switch-label">${taxEnabled ? 'Enabled' : 'Disabled'}</span>
+              <button type="button" class="pay-switch ${taxEnabled ? 'is-on' : ''}" role="switch" aria-checked="${taxEnabled ? 'true' : 'false'}" aria-label="Enable taxes" data-js="tax-global-toggle"></button>
+            </span>
+          </div>
+          <div class="field" style="max-width:360px;">
+            <label class="field__label" for="tx-inc-mode">Prices entered with tax</label>
+            <select id="tx-inc-mode" class="field__input field__select" data-js="tax-inc-select">
+              <option value="exclusive" ${!pricesIncTax ? 'selected' : ''}>No, I will enter prices exclusive of tax</option>
+              <option value="inclusive" ${pricesIncTax ? 'selected' : ''}>Yes, I will enter prices inclusive of tax</option>
+            </select>
+          </div>
+        </section>
+
+        <!-- 2. Zone-wise Tax Rates (same UI as Payment / Shipping methods) -->
+        <section class="admin-card">
+          <div class="admin-card__head">
+            <div>
+              <h2 class="admin-card__title">Tax rate zones</h2>
+              <p class="admin-card__sub">Add multiple country, division/state, or city tax rates applied by priority order.</p>
+            </div>
+            ${rates.length ? `<button type="button" class="btn btn--primary btn--sm" data-js="open-add-tax">${iconSvg('plus', 'icon--sm')}<span>Add tax rate</span></button>` : ''}
+          </div>
+
+          ${
+            rates.length
+              ? `<div class="pay-list">
+                  ${rates.map((r) => {
+                    const isOn = r.enabled !== false;
+                    const badge = r.country === '*' ? 'ALL' : String(r.country || 'TX').slice(0, 3).toUpperCase();
+                    const loc = [r.country === '*' ? 'All countries' : r.country, r.state, r.city].filter(Boolean).join(' · ');
+                    const meta = [loc, `Priority #${r.priority || 1}`, r.shipping !== false ? 'Shipping taxed' : 'Goods only', r.compound ? 'Compound' : ''].filter(Boolean).join(' · ');
+                    return `
+                      <article class="pay-item-card ${isOn ? '' : 'is-disabled'}">
+                        <div class="pay-item-card__left">
+                          <span class="pay-item-card__badge" aria-hidden="true">${escapeHtml(badge)}</span>
+                          <div class="pay-item-card__meta">
+                            <div class="pay-item-card__title-row">
+                              <strong>${escapeHtml(r.name)}</strong>
+                              <span class="status-pill status-pill--instock">${escapeHtml(String(r.rate))}%</span>
+                            </div>
+                            <span class="admin-card__sub">${escapeHtml(meta)}</span>
+                          </div>
+                        </div>
+                        <div class="pay-item-card__actions">
+                          <span class="pay-switch-wrap ${isOn ? 'is-on' : ''}">
+                            <span class="pay-switch-label">${isOn ? 'Active' : 'Disabled'}</span>
+                            <button type="button" class="pay-switch ${isOn ? 'is-on' : ''}" role="switch" aria-checked="${isOn ? 'true' : 'false'}" aria-label="${isOn ? 'Disable' : 'Enable'} ${escapeHtml(r.name)}" data-js="toggle-tax-rate" data-id="${escapeHtml(r.id)}"></button>
+                          </span>
+                          <button type="button" class="icon-action" data-js="edit-tax-rate" data-id="${escapeHtml(r.id)}" aria-label="Edit ${escapeHtml(r.name)}">${iconSvg('edit', 'icon--sm')}</button>
+                          <button type="button" class="icon-action icon-action--danger" data-js="delete-tax-rate" data-id="${escapeHtml(r.id)}" aria-label="Delete ${escapeHtml(r.name)}">${iconSvg('trash', 'icon--sm')}</button>
+                        </div>
+                      </article>
+                    `;
+                  }).join('')}
+                </div>`
+              : `<div style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:var(--space-3);padding:var(--space-6) var(--space-4);border:1px dashed var(--color-stone);border-radius:var(--radius-md);background-color:var(--color-paper);">
+                  <p class="admin-card__sub" style="max-width:420px;">No tax rate zones configured yet. Add your first zone (for example, Bangladesh VAT 7.5% or Dhaka Local Tax) to enable automatic zone-wise calculation.</p>
+                  <button type="button" class="btn btn--primary btn--sm" data-js="open-add-tax">${iconSvg('plus', 'icon--sm')}<span>Add tax rate</span></button>
+                </div>`
+          }
+        </section>
+      </div>
+    `;
+
+    qs('[data-js="tax-global-toggle"]', root)?.addEventListener('click', () => {
+      showToast(!taxEnabled ? 'Tax calculations enabled.' : 'Tax calculations disabled.');
+      saveTaxCfg({ ...taxCfg, enabled: !taxEnabled, pricesIncludeTax: pricesIncTax, rates });
+    });
+
+    qs('[data-js="tax-inc-select"]', root)?.addEventListener('change', (ev) => {
+      const nextInc = ev.target.value === 'inclusive';
+      showToast(nextInc ? 'Prices set to tax-inclusive.' : 'Prices set to tax-exclusive.');
+      saveTaxCfg({ ...taxCfg, enabled: taxEnabled, pricesIncludeTax: nextInc, rates });
+    });
+
+    qsa('[data-js="open-add-tax"]', root).forEach((btn) => {
+      btn.addEventListener('click', () => openTaxRateModal());
+    });
+
+    qsa('[data-js="toggle-tax-rate"]', root).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.id;
+        const nextRates = rates.map((r) => (r.id === id ? { ...r, enabled: r.enabled === false } : r));
+        saveTaxCfg({ ...taxCfg, enabled: taxEnabled, pricesIncludeTax: pricesIncTax, rates: nextRates });
+      });
+    });
+
+    qsa('[data-js="edit-tax-rate"]', root).forEach((btn) => {
+      btn.addEventListener('click', () => openTaxRateModal(btn.dataset.id));
+    });
+
+    qsa('[data-js="delete-tax-rate"]', root).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = rates.find((r) => r.id === btn.dataset.id);
+        if (!target) return;
+        openConfirmModal({
+          title: 'Delete tax rate?',
+          message: `Remove "${target.name}" (${target.rate}%)?`,
+          confirmLabel: 'Delete',
+          danger: true,
+          onConfirm: () => {
+            showToast(`Removed "${target.name}".`);
+            saveTaxCfg({ ...taxCfg, enabled: taxEnabled, pricesIncludeTax: pricesIncTax, rates: rates.filter((r) => r.id !== target.id) });
+          },
+        });
+      });
+    });
     return;
   }
 
@@ -14259,7 +14480,7 @@ function renderActiveTab() {
   const promosSubTabs = ['promos', 'add-coupon', 'edit-coupon', 'discounts', 'add-discount', 'edit-discount'];
   const isPromosSection = promosSubTabs.includes(state.tab);
   const isUsersSection = usersSubTabs.includes(state.tab);
-  const settingsSubTabs = ['settings', 'settings-products', 'settings-shipping', 'settings-payments', 'settings-accounts', 'settings-emails', 'settings-integration', 'settings-visibility', 'settings-advanced'];
+  const settingsSubTabs = ['settings', 'settings-products', 'settings-shipping', 'settings-tax', 'settings-payments', 'settings-accounts', 'settings-emails', 'settings-integration', 'settings-visibility', 'settings-advanced'];
   const isSettingsSection = settingsSubTabs.includes(state.tab);
 
   const activeSubTab =
