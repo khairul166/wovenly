@@ -8942,9 +8942,6 @@ function renderGalleryView(root) {
             ? `<button type="button" class="btn btn--secondary btn--sm" data-js="gallery-bulk-cancel">Done</button>`
             : `<button type="button" class="btn btn--secondary btn--sm" data-js="gallery-toggle-bulk" ${list.length ? '' : 'disabled'}>${iconSvg('check', 'icon--sm')}<span>Bulk select</span></button>`
         }
-        <button type="button" class="btn btn--primary btn--sm" data-js="open-add-media">
-          ${iconSvg('plus', 'icon--sm')}<span>Add media</span>
-        </button>
       </div>
     </div>
 
