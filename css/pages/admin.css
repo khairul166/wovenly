@@ -5662,3 +5662,61 @@ button.analytics-range-pill[aria-expanded="true"] {
   background-color: var(--color-surface);
   border-color: var(--color-stone);
 }
+
+/* Fix dark-mode contrast for sidebar brand, active items, submenu, and count badges */
+:root[data-theme="dark"] .admin-sidebar__brand,
+:root[data-theme="dark"] .admin-sidebar__brand > span:not(.admin-badge):not(.admin-brand-mark) {
+  color: var(--color-on-accent);
+}
+
+:root[data-theme="dark"] .admin-sidebar__brand .admin-badge {
+  color: var(--color-marigold);
+}
+
+:root[data-theme="dark"] .admin-nav__item {
+  color: var(--color-muted);
+}
+
+:root[data-theme="dark"] .admin-nav__item:hover {
+  color: var(--color-on-accent);
+}
+
+:root[data-theme="dark"] .admin-nav__item.is-active,
+:root[data-theme="dark"] .admin-nav__item.is-active:hover,
+:root[data-theme="dark"] .admin-nav__item.is-active .admin-nav__chevron {
+  background-color: var(--color-fern);
+  color: var(--color-on-accent);
+}
+
+:root[data-theme="dark"] .admin-nav__count {
+  background-color: color-mix(in srgb, var(--color-on-accent) 12%, transparent);
+  color: var(--color-ink);
+}
+
+:root[data-theme="dark"] .admin-nav__item.is-active .admin-nav__count {
+  background-color: color-mix(in srgb, var(--color-on-accent) 22%, transparent);
+  color: var(--color-on-accent);
+}
+
+:root[data-theme="dark"] .admin-nav__subitem {
+  color: var(--color-muted);
+}
+
+:root[data-theme="dark"] .admin-nav__subitem:hover {
+  color: var(--color-on-accent);
+}
+
+:root[data-theme="dark"] .admin-nav__subitem.is-active,
+:root[data-theme="dark"] .admin-nav__subitem.is-active:hover {
+  background-color: color-mix(in srgb, var(--color-fern) 24%, var(--color-surface));
+  color: var(--color-on-accent);
+  font-weight: 600;
+}
+
+:root[data-theme="dark"] .admin-nav__subcount {
+  color: var(--color-muted);
+}
+
+:root[data-theme="dark"] .admin-nav__subitem.is-active .admin-nav__subcount {
+  color: var(--color-on-accent);
+}
