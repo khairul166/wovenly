@@ -13057,13 +13057,6 @@ function renderAnalyticsView(root, section = 'overview') {
           </label>
         </div>
       </div>
-
-      <div class="analytics-custom-strip" data-js="analytics-custom-dates" ${preset === 'custom' ? '' : 'hidden'}>
-        <input id="an-from" class="field__input analytics-custom-strip__input" type="date" data-js="analytics-from" value="${escapeHtml(fromVal)}" aria-label="Start date">
-        <span class="analytics-custom-strip__to">to</span>
-        <input id="an-to" class="field__input analytics-custom-strip__input" type="date" data-js="analytics-to" value="${escapeHtml(toVal)}" aria-label="End date">
-        <button type="button" class="btn btn--primary btn--sm" data-js="analytics-apply-dates" style="height:34px;">Apply</button>
-      </div>
     </div>
   `;
 
@@ -13421,28 +13414,11 @@ function renderAnalyticsView(root, section = 'overview') {
       const next = btn.dataset.preset || '30d';
       state.analyticsPreset = next;
       if (next === 'custom') {
-        qsa('[data-js="analytics-preset-btn"]', root).forEach((el) => el.classList.toggle('is-active', el === btn));
-        const box = qs('[data-js="analytics-custom-dates"]', root);
-        if (box) box.hidden = false;
-        if (!state.analyticsFrom) state.analyticsFrom = fmtIsoDateInput(curStart);
-        if (!state.analyticsTo) state.analyticsTo = fmtIsoDateInput(curEnd);
+        qs('[data-js="analytics-cal-toggle"]', root)?.click();
         return;
       }
       renderActiveTab();
     });
-  });
-
-  qs('[data-js="analytics-apply-dates"]', root)?.addEventListener('click', () => {
-    const f = qs('[data-js="analytics-from"]', root)?.value || '';
-    const t = qs('[data-js="analytics-to"]', root)?.value || '';
-    if (!f || !t || f > t) {
-      showToast('Select a valid start and end date.');
-      return;
-    }
-    state.analyticsPreset = 'custom';
-    state.analyticsFrom = f;
-    state.analyticsTo = t;
-    renderActiveTab();
   });
 
   qs('[data-js="analytics-compare"]', root)?.addEventListener('change', (e) => {
