@@ -13332,87 +13332,234 @@ function renderAnalyticsView(root, section = 'overview') {
     `;
   }
 
-  root.innerHTML = `
-    <div style="display:flex;flex-direction:column;gap:var(--space-5);">
-      ${filterBarHtml}
-      <div class="kpi-grid">${kpisHtml}</div>
-      <section class="admin-card">
+// Overview renders 4 dedicated charts (Net Sales, Orders, Items Sold, Returns) with Line/Bar toggle
+  const isOverviewSection = section === 'overview';
+  if (!state.analyticsChartTypes) {
+    state.analyticsChartTypes = { net_sales: 'line', orders: 'bar', items_sold: 'line', returns: 'bar', single: 'line' };
+  }
+  if (Array.isArray(state.analyticsExtraCharts)) {
+    state.analyticsExtraCharts.forEach((c) => { try { c.destroy(); } catch {} });
+  }
+  state.analyticsExtraCharts = [];
+  if (state.analyticsChart) {
+    try { state.analyticsChart.destroy(); } catch {}
+    state.analyticsChart = null;
+  }
+
+  const isReturnOrder = (o) => o.status === 'cancelled' || o.status === 'returned';
+  const curReturnOrders = curOrders.filter(isReturnOrder);
+  const prevReturnOrders = prevOrders.filter(isReturnOrder);
+  const curReturnsVal = curReturnOrders.reduce((s, o) => s + oTotal(o), 0);
+  const prevReturnsVal = prevReturnOrders.reduce((s, o) => s + oTotal(o), 0);
+
+  const overviewCharts = [
+    {
+      key: 'net_sales',
+      title: 'Net sales',
+      isMoney: true,
+      curTotal: curNet,
+      prevTotal: prevNet,
+      curText: formatPrice(curNet),
+      prevText: formatPrice(prevNet),
+      fn: (o) => Math.max(0, oTotal(o) - (Number(o.totals?.tax ?? o.tax) || 0) - (Number(o.totals?.shipping ?? o.shipping) || 0)) / 100,
+    },
+    {
+      key: 'orders',
+      title: 'Orders',
+      isMoney: false,
+      curTotal: curOrders.length,
+      prevTotal: prevOrders.length,
+      curText: String(curOrders.length),
+      prevText: String(prevOrders.length),
+      fn: () => 1,
+    },
+    {
+      key: 'items_sold',
+      title: 'Items sold',
+      isMoney: false,
+      curTotal: curItems,
+      prevTotal: prevItems,
+      curText: String(curItems),
+      prevText: String(prevItems),
+      fn: oItems,
+    },
+    {
+      key: 'returns',
+      title: 'Returns',
+      isMoney: true,
+      curTotal: curReturnsVal,
+      prevTotal: prevReturnsVal,
+      curText: formatPrice(curReturnsVal),
+      prevText: formatPrice(prevReturnsVal),
+      fn: (o) => (isReturnOrder(o) ? oTotal(o) / 100 : 0),
+    },
+  ];
+
+  const renderChartCardHtml = (ch) => {
+    const cType = state.analyticsChartTypes[ch.key] || 'line';
+    const delta = calcDeltaHtml(ch.curTotal, ch.prevTotal, compareMode);
+    return `
+      <section class="admin-card analytics-chart-card">
+        <div class="admin-card__head" style="flex-wrap:wrap;gap:var(--space-2);">
+          <h2 class="admin-card__title">${escapeHtml(ch.title)}</h2>
+          <div class="chart-type-toggle" role="group" aria-label="${escapeHtml(ch.title)} chart type">
+            <button type="button" class="chart-type-toggle__btn ${cType === 'line' ? 'is-active' : ''}" data-js="analytics-chart-type" data-chart-key="${ch.key}" data-chart-type="line" title="Line chart" aria-label="Line chart"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></button>
+            <button type="button" class="chart-type-toggle__btn ${cType === 'bar' ? 'is-active' : ''}" data-js="analytics-chart-type" data-chart-key="${ch.key}" data-chart-type="bar" title="Bar chart" aria-label="Bar chart"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="6" y1="20" x2="6" y2="14"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="18" y1="20" x2="18" y2="10"/></svg></button>
+          </div>
+        </div>
+        <div class="analytics-chart-wrap" data-js="analytics-chart-wrap-${ch.key}">
+          <canvas data-js="analytics-canvas-${ch.key}"></canvas>
+        </div>
+        <div class="analytics-chart-foot">
+          <div class="analytics-chart-totals">
+            <div class="analytics-chart-stat">
+              <span class="analytics-chart-stat__label"><span class="analytics-chart-stat__dot"></span>Current period</span>
+              <span class="analytics-chart-stat__val">${escapeHtml(ch.curText)}</span>
+            </div>
+            ${compareMode !== 'none' ? `
+              <div class="analytics-chart-stat">
+                <span class="analytics-chart-stat__label"><span class="analytics-chart-stat__dot analytics-chart-stat__dot--prev"></span>Previous period</span>
+                <span class="analytics-chart-stat__val analytics-chart-stat__val--prev">${escapeHtml(ch.prevText)}</span>
+              </div>
+            ` : ''}
+          </div>
+          ${delta}
+        </div>
+      </section>
+    `;
+  };
+
+  const singleType = state.analyticsChartTypes.single || 'line';
+  const curSingleSeries = bucketOrdersSeries(curOrders, curStart, curEnd, chartValueFn);
+  const prevSingleSeries = prevStart && prevEnd ? bucketOrdersSeries(prevOrders, prevStart, prevEnd, chartValueFn) : { labels: [], values: [] };
+  const curSingleSum = curSingleSeries.values.reduce((a, b) => a + b, 0);
+  const prevSingleSum = prevSingleSeries.values.reduce((a, b) => a + b, 0);
+
+  const chartsAreaHtml = isOverviewSection
+    ? `<div class="analytics-charts-grid">${overviewCharts.map(renderChartCardHtml).join('')}</div>`
+    : `
+      <section class="admin-card analytics-chart-card">
         <div class="admin-card__head" style="flex-wrap:wrap;gap:var(--space-2);">
           <h2 class="admin-card__title">${escapeHtml(chartTitle)}</h2>
-          <div class="analytics-legend">
-            <span class="analytics-legend__item"><span class="analytics-legend__swatch"></span>Current period</span>
-            ${compareMode !== 'none' ? '<span class="analytics-legend__item"><span class="analytics-legend__swatch analytics-legend__swatch--prev"></span>Previous period</span>' : ''}
+          <div class="chart-type-toggle" role="group" aria-label="Chart type">
+            <button type="button" class="chart-type-toggle__btn ${singleType === 'line' ? 'is-active' : ''}" data-js="analytics-chart-type" data-chart-key="single" data-chart-type="line" title="Line chart" aria-label="Line chart"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></button>
+            <button type="button" class="chart-type-toggle__btn ${singleType === 'bar' ? 'is-active' : ''}" data-js="analytics-chart-type" data-chart-key="single" data-chart-type="bar" title="Bar chart" aria-label="Bar chart"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="6" y1="20" x2="6" y2="14"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="18" y1="20" x2="18" y2="10"/></svg></button>
           </div>
         </div>
         <div class="analytics-chart-wrap" data-js="analytics-chart-wrap">
           <canvas data-js="analytics-canvas"></canvas>
         </div>
+        <div class="analytics-chart-foot">
+          <div class="analytics-chart-totals">
+            <div class="analytics-chart-stat">
+              <span class="analytics-chart-stat__label"><span class="analytics-chart-stat__dot"></span>Current period</span>
+              <span class="analytics-chart-stat__val">${escapeHtml(isMoneyChart ? formatPrice(Math.round(curSingleSum * 100)) : String(Math.round(curSingleSum * 10) / 10))}</span>
+            </div>
+            ${compareMode !== 'none' ? `
+              <div class="analytics-chart-stat">
+                <span class="analytics-chart-stat__label"><span class="analytics-chart-stat__dot analytics-chart-stat__dot--prev"></span>Previous period</span>
+                <span class="analytics-chart-stat__val analytics-chart-stat__val--prev">${escapeHtml(isMoneyChart ? formatPrice(Math.round(prevSingleSum * 100)) : String(Math.round(prevSingleSum * 10) / 10))}</span>
+              </div>
+            ` : ''}
+          </div>
+          ${calcDeltaHtml(curSingleSum, prevSingleSum, compareMode)}
+        </div>
       </section>
+    `;
+
+  root.innerHTML = `
+    <div style="display:flex;flex-direction:column;gap:var(--space-5);">
+      ${filterBarHtml}
+      <div class="kpi-grid">${kpisHtml}</div>
+      ${chartsAreaHtml}
       ${tableHtml}
     </div>
   `;
 
-  // Render chart (Chart.js if loaded, clean SVG fallback otherwise)
-  const curSeries = bucketOrdersSeries(curOrders, curStart, curEnd, chartValueFn);
-  const prevSeries = prevStart && prevEnd ? bucketOrdersSeries(prevOrders, prevStart, prevEnd, chartValueFn) : { labels: [], values: [] };
-  const canvas = qs('[data-js="analytics-canvas"]', root);
-  const wrap = qs('[data-js="analytics-chart-wrap"]', root);
-
-  if (state.analyticsChart) {
-    state.analyticsChart.destroy();
-    state.analyticsChart = null;
-  }
-
-  if (canvas && typeof window.Chart === 'function') {
-    const fern = getCssVar('--color-fern') || '#2E6B58';
-    const fernTint = getCssVar('--color-fern-tint') || 'rgba(46,107,88,0.12)';
-    const muted = getCssVar('--color-muted') || '#6B7280';
-    const datasets = [
-      {
-        label: 'Current period',
-        data: curSeries.values,
-        borderColor: fern,
-        backgroundColor: fernTint,
-        borderWidth: 2.5,
-        fill: true,
-        tension: 0.35,
-        pointRadius: 3,
-      },
-    ];
-    if (compareMode !== 'none') {
-      datasets.push({
-        label: compareMode === 'previous_year' ? 'Previous year' : 'Previous period',
-        data: prevSeries.values,
-        borderColor: muted,
-        backgroundColor: 'transparent',
-        borderWidth: 2,
-        borderDash: [5, 5],
-        fill: false,
-        tension: 0.35,
-        pointRadius: 2,
-      });
-    }
-    state.analyticsChart = new window.Chart(canvas, {
-      type: 'line',
-      data: { labels: curSeries.labels, datasets },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        interaction: { mode: 'index', intersect: false },
-        plugins: { legend: { display: false } },
-        scales: {
-          y: {
-            beginAtZero: true,
-            ticks: {
-              callback: (v) => (isMoneyChart ? `$${v}` : String(v)),
+  const renderOneChart = (canvasEl, wrapEl, curS, prevS, type, isMoney) => {
+    if (canvasEl && typeof window.Chart === 'function') {
+      const fern = getCssVar('--color-fern') || '#2E6B58';
+      const fernTint = getCssVar('--color-fern-tint') || 'rgba(46,107,88,0.16)';
+      const muted = getCssVar('--color-muted') || '#6B7280';
+      const isBar = type === 'bar';
+      const datasets = [
+        {
+          label: 'Current period',
+          data: curS.values,
+          borderColor: fern,
+          backgroundColor: isBar ? fern : fernTint,
+          borderWidth: isBar ? 0 : 2.5,
+          borderRadius: isBar ? 4 : 0,
+          fill: !isBar,
+          tension: 0.35,
+          pointRadius: 2.5,
+        },
+      ];
+      if (compareMode !== 'none') {
+        datasets.push({
+          label: compareMode === 'previous_year' ? 'Previous year' : 'Previous period',
+          data: prevS.values,
+          borderColor: muted,
+          backgroundColor: isBar ? 'rgba(152,164,184,0.35)' : 'transparent',
+          borderWidth: isBar ? 0 : 2,
+          borderDash: isBar ? [] : [5, 5],
+          borderRadius: isBar ? 4 : 0,
+          fill: false,
+          tension: 0.35,
+          pointRadius: 2,
+        });
+      }
+      return new window.Chart(canvasEl, {
+        type: isBar ? 'bar' : 'line',
+        data: { labels: curS.labels, datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: { legend: { display: false } },
+          scales: {
+            y: {
+              beginAtZero: true,
+              ticks: {
+                color: muted,
+                callback: (v) => (isMoney ? `$${v}` : String(v)),
+              },
+            },
+            x: {
+              ticks: { color: muted, maxRotation: 0, autoSkipPadding: 14 },
             },
           },
         },
-      },
+      });
+    } else if (wrapEl) {
+      renderSvgAreaFallback(wrapEl, curS.labels, curS.values);
+    }
+    return null;
+  };
+
+  if (isOverviewSection) {
+    overviewCharts.forEach((ch) => {
+      const cEl = qs(`[data-js="analytics-canvas-${ch.key}"]`, root);
+      const wEl = qs(`[data-js="analytics-chart-wrap-${ch.key}"]`, root);
+      const cS = bucketOrdersSeries(curOrders, curStart, curEnd, ch.fn);
+      const pS = prevStart && prevEnd ? bucketOrdersSeries(prevOrders, prevStart, prevEnd, ch.fn) : { labels: [], values: [] };
+      const inst = renderOneChart(cEl, wEl, cS, pS, state.analyticsChartTypes[ch.key] || 'line', ch.isMoney);
+      if (inst) state.analyticsExtraCharts.push(inst);
     });
-  } else if (wrap) {
-    renderSvgAreaFallback(wrap, curSeries.labels, curSeries.values);
+  } else {
+    const cEl = qs('[data-js="analytics-canvas"]', root);
+    const wEl = qs('[data-js="analytics-chart-wrap"]', root);
+    state.analyticsChart = renderOneChart(cEl, wEl, curSingleSeries, prevSingleSeries, singleType, isMoneyChart);
   }
+
+  qsa('[data-js="analytics-chart-type"]', root).forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.chartKey;
+      const t = btn.dataset.chartType === 'bar' ? 'bar' : 'line';
+      state.analyticsChartTypes[key] = t;
+      renderActiveTab();
+    });
+  });
 
   // Bind date filter & compare controls
 

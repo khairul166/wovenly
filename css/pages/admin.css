@@ -5720,3 +5720,119 @@ button.analytics-range-pill[aria-expanded="true"] {
 :root[data-theme="dark"] .admin-nav__subitem.is-active .admin-nav__subcount {
   color: var(--color-on-accent);
 }
+
+/* Analytics Overview 4-Chart Grid (Net Sales, Orders, Items Sold, Returns) */
+.analytics-charts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+@media (max-width: 960px) {
+  .analytics-charts-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.analytics-chart-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.analytics-chart-card .analytics-chart-wrap {
+  height: 220px;
+}
+
+.chart-type-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-stone);
+  background-color: var(--color-paper);
+  gap: 2px;
+}
+
+.chart-type-toggle__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 26px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-muted);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.chart-type-toggle__btn:hover {
+  color: var(--color-ink);
+}
+
+.chart-type-toggle__btn.is-active {
+  background-color: var(--color-surface);
+  color: var(--color-fern);
+  box-shadow: 0 1px 2px rgb(26 34 56 / 0.08);
+}
+
+.analytics-chart-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--color-stone);
+}
+
+.analytics-chart-totals {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.analytics-chart-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.analytics-chart-stat__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--color-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.analytics-chart-stat__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--color-fern);
+}
+
+.analytics-chart-stat__dot--prev {
+  background-color: var(--color-muted);
+  opacity: 0.55;
+}
+
+.analytics-chart-stat__val {
+  font-size: var(--text-base);
+  font-weight: 700;
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.analytics-chart-stat__val--prev {
+  font-weight: 600;
+  color: var(--color-muted);
+}
