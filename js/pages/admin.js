@@ -2023,9 +2023,6 @@ function renderCustomersView(root) {
         </div>
       </div>
       <div class="admin-toolbar__actions">
-        <a class="btn btn--primary btn--sm" href="add-user.html">
-          ${iconSvg('plus', 'icon--sm')}<span>Add user</span>
-        </a>
       </div>
     </div>
 
