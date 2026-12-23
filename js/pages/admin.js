@@ -13018,43 +13018,17 @@ function renderAnalyticsView(root, section = 'overview') {
   const fromVal = state.analyticsFrom || fmtIsoDateInput(curStart);
   const toVal = state.analyticsTo || fmtIsoDateInput(curEnd);
 
-  const presetBtns = [
-    { id: 'today', label: 'Today' },
-    { id: '7d', label: '7D' },
-    { id: '30d', label: '30D' },
-    { id: '90d', label: '90D' },
-    { id: 'year', label: 'Year' },
-    { id: 'custom', label: 'Custom' },
-  ];
-
   const filterBarHtml = `
     <div class="analytics-bar">
       <div class="analytics-bar__row">
-        <div class="segmented" role="group" aria-label="Date range">
-          ${presetBtns
-            .map(
-              (b) => `<button type="button" class="segmented__btn ${preset === b.id ? 'is-active' : ''}" data-js="analytics-preset-btn" data-preset="${b.id}"><span>${b.label}</span></button>`
-            )
-            .join('')}
-        </div>
-
-        <div class="analytics-bar__right">
-          <div class="analytics-cal-wrap" data-js="analytics-cal-wrap">
-            <button type="button" class="analytics-range-pill" data-js="analytics-cal-toggle" aria-expanded="false" aria-haspopup="dialog" title="Click to choose dates from calendar">
-              <svg class="analytics-range-pill__icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-              <strong>${escapeHtml(fmtShortDate(curStart))} &ndash; ${escapeHtml(fmtShortDate(curEnd))}</strong>
-              ${prevStart && prevEnd ? `<span class="analytics-range-pill__sep">|</span><span>vs ${escapeHtml(fmtShortDate(prevStart))} &ndash; ${escapeHtml(fmtShortDate(prevEnd))}</span>` : ''}
-            </button>
-            <div class="analytics-cal-pop" data-js="analytics-cal-pop" role="dialog" aria-label="Select date range" hidden></div>
-          </div>
-          <label class="analytics-compare-chip" title="Comparison period">
-            <span>Compare</span>
-            <select class="analytics-compare-chip__select" data-js="analytics-compare" aria-label="Compare period">
-              <option value="previous_period" ${compareMode === 'previous_period' ? 'selected' : ''}>Prev period</option>
-              <option value="previous_year" ${compareMode === 'previous_year' ? 'selected' : ''}>Prev year</option>
-              <option value="none" ${compareMode === 'none' ? 'selected' : ''}>None</option>
-            </select>
-          </label>
+        <div class="analytics-cal-wrap" data-js="analytics-cal-wrap">
+          <button type="button" class="analytics-range-pill" data-js="analytics-cal-toggle" aria-expanded="false" aria-haspopup="dialog" title="Click to choose dates & comparison">
+            <svg class="analytics-range-pill__icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            <strong>${escapeHtml(fmtShortDate(curStart))} &ndash; ${escapeHtml(fmtShortDate(curEnd))}</strong>
+            ${prevStart && prevEnd ? `<span class="analytics-range-pill__sep">|</span><span>vs ${escapeHtml(fmtShortDate(prevStart))} &ndash; ${escapeHtml(fmtShortDate(prevEnd))}</span>` : ''}
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="opacity:0.6;margin-inline-start:2px;"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <div class="analytics-cal-pop" data-js="analytics-cal-pop" role="dialog" aria-label="Select date range" hidden></div>
         </div>
       </div>
     </div>
@@ -13409,17 +13383,6 @@ function renderAnalyticsView(root, section = 'overview') {
   }
 
   // Bind date filter & compare controls
-  qsa('[data-js="analytics-preset-btn"]', root).forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const next = btn.dataset.preset || '30d';
-      state.analyticsPreset = next;
-      if (next === 'custom') {
-        qs('[data-js="analytics-cal-toggle"]', root)?.click();
-        return;
-      }
-      renderActiveTab();
-    });
-  });
 
   qs('[data-js="analytics-compare"]', root)?.addEventListener('change', (e) => {
     state.analyticsCompare = e.target.value || 'previous_period';
@@ -13446,6 +13409,7 @@ function renderAnalyticsView(root, section = 'overview') {
 
     let draftStart = toIso(curStart);
     let draftEnd = toIso(curEnd);
+    let draftCompare = compareMode;
     let awaitingEnd = false;
     // Left pane starts at month before curEnd so curEnd shows on the right pane
     let leftView = new Date(curEnd.getFullYear(), curEnd.getMonth() - 1, 1);
@@ -13509,10 +13473,20 @@ function renderAnalyticsView(root, section = 'overview') {
       const rightView = new Date(leftView.getFullYear(), leftView.getMonth() + 1, 1);
       calPop.innerHTML = `
         <div class="analytics-cal-top">
-          <strong>${escapeHtml(fmtMdy(draftStart))}</strong>
-          <span class="analytics-cal-top__sep">~</span>
-          <strong>${escapeHtml(fmtMdy(draftEnd || draftStart))}</strong>
-          ${awaitingEnd ? '<span class="analytics-cal-hint">Select end date</span>' : ''}
+          <div>
+            <strong>${escapeHtml(fmtMdy(draftStart))}</strong>
+            <span class="analytics-cal-top__sep">~</span>
+            <strong>${escapeHtml(fmtMdy(draftEnd || draftStart))}</strong>
+            ${awaitingEnd ? '<span class="analytics-cal-hint">Select end date</span>' : ''}
+          </div>
+          <label class="analytics-cal-compare">
+            <span>Compare</span>
+            <select data-js="cal-compare" aria-label="Compare period">
+              <option value="previous_period" ${draftCompare === 'previous_period' ? 'selected' : ''}>Prev period</option>
+              <option value="previous_year" ${draftCompare === 'previous_year' ? 'selected' : ''}>Prev year</option>
+              <option value="none" ${draftCompare === 'none' ? 'selected' : ''}>None</option>
+            </select>
+          </label>
         </div>
         <div class="analytics-cal-panes">
           ${buildPaneHtml(leftView, 'left')}
@@ -13523,7 +13497,9 @@ function renderAnalyticsView(root, section = 'overview') {
             <button type="button" class="analytics-cal-quick__btn" data-js="cal-quick" data-quick="today">Today</button>
             <button type="button" class="analytics-cal-quick__btn" data-js="cal-quick" data-quick="yesterday">Yesterday</button>
             <button type="button" class="analytics-cal-quick__btn" data-js="cal-quick" data-quick="7d">Last 7 Days</button>
-            <button type="button" class="analytics-cal-quick__btn" data-js="cal-quick" data-quick="30d">Last 30 Days</button>
+            <button type="button" class="analytics-cal-quick__btn" data-js="cal-quick" data-quick="30d">30 Days</button>
+            <button type="button" class="analytics-cal-quick__btn" data-js="cal-quick" data-quick="90d">90 Days</button>
+            <button type="button" class="analytics-cal-quick__btn" data-js="cal-quick" data-quick="year">This Year</button>
           </div>
           <button type="button" class="btn btn--primary btn--sm analytics-cal-ok" data-js="cal-apply" ${!draftStart || !draftEnd ? 'disabled' : ''}>OK</button>
         </div>
@@ -13537,6 +13513,7 @@ function renderAnalyticsView(root, section = 'overview') {
 
     const openCal = () => {
       draftStart = toIso(curStart);
+      draftCompare = compareMode;
       draftEnd = toIso(curEnd);
       awaitingEnd = false;
       leftView = new Date(curEnd.getFullYear(), curEnd.getMonth() - 1, 1);
@@ -13549,6 +13526,11 @@ function renderAnalyticsView(root, section = 'overview') {
       ev.stopPropagation();
       if (calPop.hidden) openCal();
       else closeCal();
+    });
+
+    calPop.addEventListener('change', (ev) => {
+      const cmp = ev.target.closest('[data-js="cal-compare"]');
+      if (cmp) draftCompare = cmp.value || 'previous_period';
     });
 
     calPop.addEventListener('click', (ev) => {
@@ -13578,6 +13560,12 @@ function renderAnalyticsView(root, section = 'overview') {
           draftEnd = todayIso;
         } else if (mode === '30d') {
           draftStart = addDays(today, -29);
+          draftEnd = todayIso;
+        } else if (mode === '90d') {
+          draftStart = addDays(today, -89);
+          draftEnd = todayIso;
+        } else if (mode === 'year') {
+          draftStart = `${today.getFullYear()}-01-01`;
           draftEnd = todayIso;
         }
         awaitingEnd = false;
@@ -13610,6 +13598,7 @@ function renderAnalyticsView(root, section = 'overview') {
         state.analyticsPreset = 'custom';
         state.analyticsFrom = draftStart;
         state.analyticsTo = draftEnd;
+        state.analyticsCompare = draftCompare;
         closeCal();
         renderActiveTab();
       }
