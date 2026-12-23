@@ -5319,7 +5319,7 @@ button.analytics-range-pill[aria-expanded="true"] {
 .analytics-cal-pop {
   position: absolute;
   inset-block-start: calc(100% + 8px);
-  inset-inline-start: 0;
+  inset-inline-end: 0;
   z-index: 60;
   width: min(620px, calc(100vw - 24px));
   border-radius: var(--radius-md);
@@ -5540,4 +5540,13 @@ button.analytics-range-pill[aria-expanded="true"] {
     border-inline-start: none;
     border-block-start: 1px solid var(--color-stone);
   }
+}
+
+.analytics-summary-heading {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  color: var(--color-ink);
+  letter-spacing: -0.01em;
 }
