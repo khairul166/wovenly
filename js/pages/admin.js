@@ -5133,7 +5133,7 @@ function renderSettingsView(root, section = 'general') {
               </label>
             </div>
             <div class="drawer-sticky-actions">
-              <button type="button" class="btn btn--secondary" data-js="catalog-modal-close">Cancel</button>
+              <button type="button" class="btn btn--secondary" data-js="close-catalog-modal">Cancel</button>
               <button type="submit" class="btn btn--primary">${existing ? 'Save changes' : 'Add tax rate'}</button>
             </div>
           </form>
