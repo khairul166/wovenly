@@ -5321,15 +5321,9 @@ function renderSettingsView(root, section = 'general') {
           <label class="field__label" for="set-announcement">Announcement bar message</label>
           <input id="set-announcement" class="field__input" type="text" name="announcementMessage" value="${escapeHtml(s.announcementMessage)}" required>
         </div>
-        <div class="editor-grid-2">
-          <div class="field">
-            <label class="field__label" for="set-freeship">Free shipping threshold</label>
-            <input id="set-freeship" class="field__input" type="number" step="0.01" min="0" name="freeShippingDollars" value="${escapeHtml((s.freeShippingCents / 100).toFixed(2))}" required>
-          </div>
-          <div class="field">
-            <label class="field__label" for="set-tax">Tax rate (%)</label>
-            <input id="set-tax" class="field__input" type="number" step="0.1" min="0" max="50" name="taxPercent" value="${escapeHtml(((s.taxRate ?? 0.08) * 100).toFixed(1))}" required>
-          </div>
+        <div class="field">
+          <label class="field__label" for="set-freeship">Free shipping threshold</label>
+          <input id="set-freeship" class="field__input" type="number" step="0.01" min="0" name="freeShippingDollars" value="${escapeHtml((s.freeShippingCents / 100).toFixed(2))}" required>
         </div>
         <div class="editor-grid-2">
           <div class="field">
@@ -5522,7 +5516,7 @@ function renderSettingsView(root, section = 'general') {
         decimals,
       },
       freeShippingCents: Math.max(0, Math.round((parseFloat(fd.get('freeShippingDollars')) || 0) * 100)),
-      taxRate: Math.max(0, Math.min(50, parseFloat(fd.get('taxPercent')) || 0)) / 100,
+      taxRate: s.taxRate ?? 0.08,
       email: String(fd.get('email') || '').trim(),
       phone: String(fd.get('phone') || '').trim(),
       autoOpenBag: Boolean(fd.get('autoOpenBag')),
