@@ -13039,9 +13039,13 @@ function renderAnalyticsView(root, section = 'overview') {
         </div>
 
         <div class="analytics-bar__right">
-          <div class="analytics-range-pill">
-            <strong>${escapeHtml(fmtShortDate(curStart))} &ndash; ${escapeHtml(fmtShortDate(curEnd))}</strong>
-            ${prevStart && prevEnd ? `<span class="analytics-range-pill__sep">|</span><span>vs ${escapeHtml(fmtShortDate(prevStart))} &ndash; ${escapeHtml(fmtShortDate(prevEnd))}</span>` : ''}
+          <div class="analytics-cal-wrap" data-js="analytics-cal-wrap">
+            <button type="button" class="analytics-range-pill" data-js="analytics-cal-toggle" aria-expanded="false" aria-haspopup="dialog" title="Click to choose dates from calendar">
+              <svg class="analytics-range-pill__icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+              <strong>${escapeHtml(fmtShortDate(curStart))} &ndash; ${escapeHtml(fmtShortDate(curEnd))}</strong>
+              ${prevStart && prevEnd ? `<span class="analytics-range-pill__sep">|</span><span>vs ${escapeHtml(fmtShortDate(prevStart))} &ndash; ${escapeHtml(fmtShortDate(prevEnd))}</span>` : ''}
+            </button>
+            <div class="analytics-cal-pop" data-js="analytics-cal-pop" role="dialog" aria-label="Select date range" hidden></div>
           </div>
           <label class="analytics-compare-chip" title="Comparison period">
             <span>Compare</span>
@@ -13445,6 +13449,155 @@ function renderAnalyticsView(root, section = 'overview') {
     state.analyticsCompare = e.target.value || 'previous_period';
     renderActiveTab();
   });
+
+  // Interactive calendar date-range popover on the range pill
+  const calWrap = qs('[data-js="analytics-cal-wrap"]', root);
+  const calToggle = qs('[data-js="analytics-cal-toggle"]', root);
+  const calPop = qs('[data-js="analytics-cal-pop"]', root);
+  if (calWrap && calToggle && calPop) {
+    const toIso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const parseIso = (s) => {
+      const [y, m, d] = String(s || '').split('-').map(Number);
+      return y && m && d ? new Date(y, m - 1, d) : null;
+    };
+    const todayIso = toIso(new Date());
+    let draftStart = toIso(curStart);
+    let draftEnd = toIso(curEnd);
+    let awaitingEnd = false;
+    let viewDate = new Date(curEnd.getFullYear(), curEnd.getMonth(), 1);
+
+    const renderCalendar = () => {
+      const year = viewDate.getFullYear();
+      const month = viewDate.getMonth();
+      const monthLabel = viewDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+      const firstDay = new Date(year, month, 1).getDay();
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const prevMonthDays = new Date(year, month, 0).getDate();
+
+      const cells = [];
+      for (let i = firstDay - 1; i >= 0; i--) {
+        const d = new Date(year, month - 1, prevMonthDays - i);
+        cells.push({ iso: toIso(d), num: d.getDate(), outside: true });
+      }
+      for (let day = 1; day <= daysInMonth; day++) {
+        const d = new Date(year, month, day);
+        cells.push({ iso: toIso(d), num: day, outside: false });
+      }
+      const rem = (7 - (cells.length % 7)) % 7;
+      for (let day = 1; day <= rem; day++) {
+        const d = new Date(year, month + 1, day);
+        cells.push({ iso: toIso(d), num: day, outside: true });
+      }
+
+      const dS = parseIso(draftStart);
+      const dE = parseIso(draftEnd || draftStart);
+      const readout = dS && dE ? `${fmtShortDate(dS)} – ${fmtShortDate(dE)}` : 'Pick a date';
+
+      calPop.innerHTML = `
+        <div class="analytics-cal-head">
+          <button type="button" class="analytics-cal-nav" data-js="cal-prev" aria-label="Previous month">&lsaquo;</button>
+          <span class="analytics-cal-month">${escapeHtml(monthLabel)}</span>
+          <button type="button" class="analytics-cal-nav" data-js="cal-next" aria-label="Next month">&rsaquo;</button>
+        </div>
+        <div class="analytics-cal-weekdays">
+          <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
+        </div>
+        <div class="analytics-cal-grid">
+          ${cells.map((c) => {
+            const cls = ['analytics-cal-day'];
+            if (c.outside) cls.push('is-outside');
+            if (c.iso === todayIso) cls.push('is-today');
+            if (draftStart && draftEnd && c.iso > draftStart && c.iso < draftEnd) cls.push('is-in-range');
+            if (c.iso === draftStart) cls.push('is-start');
+            if (c.iso === draftEnd) cls.push('is-end');
+            return `<button type="button" class="${cls.join(' ')}" data-js="cal-day" data-iso="${c.iso}">${c.num}</button>`;
+          }).join('')}
+        </div>
+        <div class="analytics-cal-readout">
+          <strong>${escapeHtml(readout)}</strong>${awaitingEnd ? ' &middot; pick end date' : ''}
+        </div>
+        <div class="analytics-cal-foot">
+          <button type="button" class="btn btn--secondary btn--sm" data-js="cal-cancel" style="height:34px;">Cancel</button>
+          <button type="button" class="btn btn--primary btn--sm" data-js="cal-apply" style="height:34px;">Apply range</button>
+        </div>
+      `;
+    };
+
+    const closeCal = () => {
+      calPop.hidden = true;
+      calToggle.setAttribute('aria-expanded', 'false');
+    };
+
+    const openCal = () => {
+      draftStart = toIso(curStart);
+      draftEnd = toIso(curEnd);
+      awaitingEnd = false;
+      viewDate = new Date(curEnd.getFullYear(), curEnd.getMonth(), 1);
+      renderCalendar();
+      calPop.hidden = false;
+      calToggle.setAttribute('aria-expanded', 'true');
+    };
+
+    calToggle.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      if (calPop.hidden) openCal();
+      else closeCal();
+    });
+
+    calPop.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      if (ev.target.closest('[data-js="cal-prev"]')) {
+        viewDate = new Date(viewDate.getFullYear(), viewDate.getMonth() - 1, 1);
+        renderCalendar();
+        return;
+      }
+      if (ev.target.closest('[data-js="cal-next"]')) {
+        viewDate = new Date(viewDate.getFullYear(), viewDate.getMonth() + 1, 1);
+        renderCalendar();
+        return;
+      }
+      const dayBtn = ev.target.closest('[data-js="cal-day"]');
+      if (dayBtn) {
+        const picked = dayBtn.dataset.iso;
+        if (!awaitingEnd) {
+          draftStart = picked;
+          draftEnd = picked;
+          awaitingEnd = true;
+        } else {
+          if (picked < draftStart) {
+            draftEnd = draftStart;
+            draftStart = picked;
+          } else {
+            draftEnd = picked;
+          }
+          awaitingEnd = false;
+        }
+        renderCalendar();
+        return;
+      }
+      if (ev.target.closest('[data-js="cal-cancel"]')) {
+        closeCal();
+        return;
+      }
+      if (ev.target.closest('[data-js="cal-apply"]')) {
+        if (!draftStart || !draftEnd) return;
+        state.analyticsPreset = 'custom';
+        state.analyticsFrom = draftStart;
+        state.analyticsTo = draftEnd;
+        closeCal();
+        renderActiveTab();
+      }
+    });
+
+    const onOutside = (ev) => {
+      if (!calPop.hidden && !calWrap.contains(ev.target)) closeCal();
+    };
+    const onEsc = (ev) => {
+      if (ev.key === 'Escape' && !calPop.hidden) closeCal();
+    };
+    document.addEventListener('click', onOutside);
+    document.addEventListener('keydown', onEsc);
+  }
 }
 
 /* ---------- Active tab renderer & global events ---------- */
