@@ -13618,6 +13618,22 @@ function renderAnalyticsView(root, section = 'overview') {
 }
 
 /* ---------- Active tab renderer & global events ---------- */
+const TAB_SEARCH_PLACEHOLDERS = {
+  products: 'Search products...',
+  categories: 'Search categories...',
+  brands: 'Search brands...',
+  tags: 'Search tags...',
+  attributes: 'Search attributes...',
+  reviews: 'Search reviews...',
+  orders: 'Search orders...',
+  customers: 'Search users...',
+  users: 'Search users...',
+  roles: 'Search roles...',
+  gallery: 'Search media...',
+  promos: 'Search coupons...',
+  discounts: 'Search discount rules...',
+};
+
 function renderActiveTab() {
   const root = qs('[data-js="admin-content"]');
   if (!root) return;
@@ -13625,6 +13641,18 @@ function renderActiveTab() {
   const titleEl = qs('[data-js="admin-page-title"]');
   const subEl = qs('[data-js="admin-page-subtitle"]');
   if (titleEl) titleEl.textContent = meta.title;
+  const _searchInp = qs('[data-js="admin-global-search"]');
+  if (_searchInp) {
+    const _ph = TAB_SEARCH_PLACEHOLDERS[state.tab] || '';
+    const _wrap = _searchInp.closest('.admin-search') || _searchInp.parentElement;
+    if (_ph) {
+      if (_wrap) _wrap.hidden = false;
+      _searchInp.placeholder = _ph;
+      _searchInp.setAttribute('aria-label', _ph.replace(/\.\.\.$/, ''));
+    } else if (_wrap) {
+      _wrap.hidden = true;
+    }
+  }
   if (subEl) subEl.textContent = meta.subtitle;
 
   const productSubTabs = ['products', 'add-product', 'edit-product', 'categories', 'add-category', 'edit-category', 'brands', 'add-brand', 'edit-brand', 'tags', 'add-tag', 'edit-tag', 'attributes', 'reviews'];

@@ -5550,3 +5550,5 @@ button.analytics-range-pill[aria-expanded="true"] {
   color: var(--color-ink);
   letter-spacing: -0.01em;
 }
+
+.admin-search[hidden] { display: none; }
