@@ -1484,8 +1484,12 @@ function renderProductsView(root) {
         </select>
       </div>
       <div class="admin-toolbar__actions">
+        <button type="button" class="btn btn--secondary btn--sm" data-js="import-products-csv">
+          <svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg><span>Import</span>
+        </button>
+        <input type="file" accept=".csv,text/csv" data-js="import-products-input" hidden>
         <button type="button" class="btn btn--secondary btn--sm" data-js="export-products">
-          ${iconSvg('download', 'icon--sm')}<span>Export JSON</span>
+          ${iconSvg('download', 'icon--sm')}<span>Export</span>
         </button>
       </div>
     </div>
@@ -5011,7 +5015,7 @@ function renderSettingsView(root, section = 'general') {
               <h2 class="admin-card__title">Backup &amp; export</h2>
               <p class="admin-card__sub">Download a full JSON snapshot of products, categories, brands, tags, orders, and settings.</p>
             </div>
-            <button type="button" class="btn btn--secondary btn--sm" data-js="export-products">${iconSvg('download', 'icon--sm')}<span>Export catalog JSON</span></button>
+            <button type="button" class="btn btn--secondary btn--sm" data-js="export-products">${iconSvg('download', 'icon--sm')}<span>Export catalog CSV</span></button>
           </div>
         </section>
 
@@ -13875,19 +13879,57 @@ function initAdmin() {
       return;
     }
 
-    // Products export JSON
+    // Products export CSV
     if (e.target.closest('[data-js="export-products"]')) {
       const list = getProductsList();
-      const blob = new Blob([JSON.stringify(list, null, 2)], { type: 'application/json' });
+      const csvEsc = (v) => {
+        const s = String(v ?? '').replace(/\r?\n/g, ' ');
+        return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+      };
+      const headers = ['id', 'name', 'category', 'brand', 'price', 'compareAtPrice', 'stock', 'tags', 'status', 'description'];
+      const rows = [headers.join(',')];
+      for (const prod of list) {
+        const totalStock = typeof prod.stock === 'object' && prod.stock
+          ? Object.values(prod.stock).reduce((sum, n) => sum + (Number(n) || 0), 0)
+          : Number(prod.stock) || 0;
+        const priceDollars = ((Number(prod.price) || 0) / 100).toFixed(2);
+        const cmpDollars = prod.compareAtPrice ? ((Number(prod.compareAtPrice) || 0) / 100).toFixed(2) : '';
+        const tagsStr = Array.isArray(prod.tags) ? prod.tags.join('|') : String(prod.tags || '');
+        const brandStr = Array.isArray(prod.brands) ? prod.brands.join('|') : String(prod.brand || '');
+        const statusStr = prod.active === false ? 'draft' : (prod.status || 'active');
+        rows.push([
+          prod.id,
+          prod.name,
+          prod.category || '',
+          brandStr,
+          priceDollars,
+          cmpDollars,
+          totalStock,
+          tagsStr,
+          statusStr,
+          (prod.description || '').replace(/<[^>]*>/g, ''),
+        ].map(csvEsc).join(','));
+      }
+      const blob = new Blob([rows.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'wovenly-products.json';
+      a.download = 'wovenly-products.csv';
       document.body.appendChild(a);
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-      showToast(`Exported ${list.length} products as JSON.`);
+      showToast(`Exported ${list.length} products as CSV.`);
+      return;
+    }
+
+    // Products import CSV trigger
+    if (e.target.closest('[data-js="import-products-csv"]')) {
+      const inp = qs('[data-js="import-products-input"]');
+      if (inp) {
+        inp.value = '';
+        inp.click();
+      }
       return;
     }
 
@@ -14494,7 +14536,115 @@ function initAdmin() {
     }
   });
 
+  const parseProductsCsv = (text) => {
+    const rows = [];
+    let row = [];
+    let cell = '';
+    let inQuotes = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      const next = text[i + 1];
+      if (inQuotes) {
+        if (ch === '"' && next === '"') { cell += '"'; i++; }
+        else if (ch === '"') inQuotes = false;
+        else cell += ch;
+      } else {
+        if (ch === '"') inQuotes = true;
+        else if (ch === ',') { row.push(cell); cell = ''; }
+        else if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+        else if (ch === '\r') { /* ignore */ }
+        else cell += ch;
+      }
+    }
+    if (cell.length || row.length) { row.push(cell); rows.push(row); }
+    return rows.filter((r) => r.some((c) => String(c).trim() !== ''));
+  };
+
   document.addEventListener('change', (e) => {
+    const csvInp = e.target.closest('[data-js="import-products-input"]');
+    if (csvInp && csvInp.files?.[0]) {
+      const file = csvInp.files[0];
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = parseProductsCsv(String(reader.result || '').replace(/^\uFEFF/, ''));
+          if (parsed.length < 2) {
+            showToast('CSV file is empty or missing data rows.');
+            return;
+          }
+          const headers = parsed[0].map((h) => h.trim().toLowerCase());
+          const col = (r, name) => {
+            const idx = headers.indexOf(name.toLowerCase());
+            return idx >= 0 ? String(r[idx] ?? '').trim() : '';
+          };
+          const list = getProductsList();
+          const byId = new Map(list.map((pr, idx) => [pr.id, idx]));
+          let added = 0;
+          let updated = 0;
+
+          for (let i = 1; i < parsed.length; i++) {
+            const r = parsed[i];
+            const name = col(r, 'name');
+            const rawId = col(r, 'id');
+            if (!name && !rawId) continue;
+            const id = rawId || name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `prod-${Date.now()}-${i}`;
+            const priceVal = parseFloat(col(r, 'price'));
+            const cmpVal = parseFloat(col(r, 'compareAtPrice'));
+            const stockVal = Math.max(0, parseInt(col(r, 'stock'), 10) || 0);
+            const category = col(r, 'category') || 'shirts';
+            const tags = col(r, 'tags') ? col(r, 'tags').split(/[|,]/).map((t) => t.trim()).filter(Boolean) : [];
+            const brand = col(r, 'brand');
+            const status = (col(r, 'status') || 'active').toLowerCase();
+            const description = col(r, 'description');
+
+            if (byId.has(id)) {
+              const existing = list[byId.get(id)];
+              const next = { ...existing };
+              if (name) next.name = name;
+              if (category) next.category = category;
+              if (!Number.isNaN(priceVal)) next.price = Math.round(priceVal * 100);
+              if (col(r, 'compareAtPrice') !== '' && !Number.isNaN(cmpVal)) next.compareAtPrice = Math.round(cmpVal * 100);
+              if (col(r, 'stock') !== '') next.stock = { ...(typeof existing.stock === 'object' ? existing.stock : {}), M: stockVal };
+              if (tags.length) next.tags = tags;
+              if (brand) next.brand = brand;
+              next.active = status !== 'draft' && status !== 'paused';
+              if (description) next.description = description;
+              list[byId.get(id)] = next;
+              updated++;
+            } else {
+              list.unshift({
+                id,
+                name: name || id,
+                slug: id,
+                category,
+                brand,
+                price: !Number.isNaN(priceVal) ? Math.round(priceVal * 100) : 0,
+                compareAtPrice: !Number.isNaN(cmpVal) && cmpVal > 0 ? Math.round(cmpVal * 100) : undefined,
+                stock: { S: Math.floor(stockVal / 3), M: stockVal - 2 * Math.floor(stockVal / 3), L: Math.floor(stockVal / 3) },
+                sizes: ['S', 'M', 'L'],
+                colors: ['Natural'],
+                images: ['shirt-white-front'],
+                tags,
+                description,
+                active: status !== 'draft' && status !== 'paused',
+                rating: 4.8,
+                reviewCount: 0,
+              });
+              byId.set(id, 0);
+              added++;
+            }
+          }
+          saveProductsList(list);
+          showToast(`CSV imported: ${added} added, ${updated} updated.`);
+          renderActiveTab();
+        } catch (err) {
+          showToast('Could not parse CSV file. Please check the format.');
+          console.error(err);
+        }
+      };
+      reader.readAsText(file);
+      return;
+    }
     // Shared table page size
     const pgSize = e.target.closest('[data-js="table-page-size"], [data-js="page-size-select"]');
     if (pgSize) {
