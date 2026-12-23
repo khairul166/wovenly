@@ -13052,8 +13052,9 @@ function renderAnalyticsView(root, section = 'overview') {
   const filterBarHtml = `
     <div class="analytics-bar">
       <div class="analytics-bar__row">
-        <h2 class="analytics-summary-heading">Summary</h2>
-        <div class="analytics-cal-wrap" data-js="analytics-cal-wrap">
+        <h2 class="analytics-summary-heading"><span class="an-live-dot" title="Updates live when orders or catalog change"></span>Summary</h2>
+        <div class="analytics-bar__actions">
+          <div class="analytics-cal-wrap" data-js="analytics-cal-wrap">
           <button type="button" class="analytics-range-pill" data-js="analytics-cal-toggle" aria-expanded="false" aria-haspopup="dialog" title="Click to choose dates & comparison">
             <svg class="analytics-range-pill__icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
             <strong>${escapeHtml(fmtShortDate(curStart))} &ndash; ${escapeHtml(fmtShortDate(curEnd))}</strong>
@@ -13061,7 +13062,11 @@ function renderAnalyticsView(root, section = 'overview') {
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="opacity:0.6;margin-inline-start:2px;"><polyline points="6 9 12 15 18 9"/></svg>
           </button>
           <div class="analytics-cal-pop" data-js="analytics-cal-pop" role="dialog" aria-label="Select date range" hidden></div>
+          <button type="button" class="btn btn--secondary btn--sm" data-js="analytics-export-csv" style="height:38px;">
+            ${iconSvg('download', 'icon--sm')}<span>Export CSV</span>
+          </button>
         </div>
+      </div>
       </div>
     </div>
   `;
@@ -13072,50 +13077,131 @@ function renderAnalyticsView(root, section = 'overview') {
   let kpisHtml = '';
   let tableHtml = '';
 
+  const renderBreakdownCard = (title, entries, { isMoney = true, emptyText = 'No data in this period.', toneFn = () => '' } = {}) => {
+    const total = entries.reduce((s, e) => s + e.value, 0);
+    return `
+      <section class="admin-card">
+        <div class="admin-card__head"><h2 class="admin-card__title">${escapeHtml(title)}</h2></div>
+        ${entries.length ? `
+          <div class="an-breakdown-list">
+            ${entries.map((e) => {
+              const pct = total > 0 ? Math.round((e.value / total) * 100) : 0;
+              const tone = toneFn(e);
+              return `
+                <div class="an-breakdown-item">
+                  <div class="an-breakdown-item__top">
+                    <span class="an-breakdown-item__label">${escapeHtml(e.label)}</span>
+                    <span class="an-breakdown-item__meta"><strong>${escapeHtml(isMoney ? formatPrice(e.value) : String(e.value))}</strong> &middot; ${pct}%${e.sub ? ` &middot; ${escapeHtml(e.sub)}` : ''}</span>
+                  </div>
+                  <div class="an-share-bar"><div class="an-share-bar__fill ${tone}" style="width:${Math.max(e.value > 0 ? 3 : 0, pct)}%;"></div></div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        ` : `<p class="text-muted" style="font-size:var(--text-sm);">${escapeHtml(emptyText)}</p>`}
+      </section>
+    `;
+  };
+
+  const groupSum = (orders, keyFn, valFn = oTotal) => {
+    const map = new Map();
+    orders.forEach((o) => {
+      const k = keyFn(o) || 'Other';
+      const cur = map.get(k) || { value: 0, count: 0 };
+      cur.value += valFn(o);
+      cur.count += 1;
+      map.set(k, cur);
+    });
+    return Array.from(map.entries())
+      .map(([label, d]) => ({ label, value: d.value, count: d.count, sub: `${d.count} ord` }))
+      .sort((a, b) => b.value - a.value);
+  };
+
+  let exportCsvData = { filename: `wovenly-analytics-${section}.csv`, headers: [], rows: [] };
+
   if (section === 'products') {
     chartTitle = 'Items sold over time';
     chartValueFn = oItems;
     isMoneyChart = false;
     const prodStats = new Map();
+    const catStats = new Map();
     curOrders.forEach((o) => {
+      const seenProdInOrder = new Set();
       (o.items || []).forEach((it) => {
         const pid = it.productId || it.id || 'unknown';
-        const cur = prodStats.get(pid) || { qty: 0, rev: 0 };
-        cur.qty += Number(it.qty) || 1;
-        cur.rev += (Number(it.price) || 0) * (Number(it.qty) || 1);
+        const qty = Number(it.qty) || 1;
+        const rev = (Number(it.price) || 0) * qty;
+        const cur = prodStats.get(pid) || { qty: 0, rev: 0, orders: 0 };
+        cur.qty += qty;
+        cur.rev += rev;
+        if (!seenProdInOrder.has(pid)) { cur.orders += 1; seenProdInOrder.add(pid); }
         prodStats.set(pid, cur);
+        const cat = prodMap.get(pid)?.category || 'uncategorized';
+        const cCur = catStats.get(cat) || { value: 0, qty: 0 };
+        cCur.value += rev;
+        cCur.qty += qty;
+        catStats.set(cat, cCur);
       });
     });
     const rows = Array.from(prodStats.entries()).sort((a, b) => b[1].rev - a[1].rev);
+    const totalProdRev = rows.reduce((s, [, st]) => s + st.rev, 0);
+    const catEntries = Array.from(catStats.entries())
+      .map(([label, d]) => ({ label, value: d.value, sub: `${d.qty} units` }))
+      .sort((a, b) => b.value - a.value);
+
     kpisHtml = `
       ${kpiCard('Items sold', String(curItems), String(prevItems), calcDeltaHtml(curItems, prevItems, compareMode))}
-      ${kpiCard('Product revenue', formatPrice(curRev), formatPrice(prevRev), calcDeltaHtml(curRev, prevRev, compareMode))}
-      ${kpiCard('Unique SKUs sold', String(rows.length), '—', '')}
-      ${kpiCard('Avg item value', formatPrice(curItems ? Math.round(curRev / curItems) : 0), formatPrice(prevItems ? Math.round(prevRev / prevItems) : 0), calcDeltaHtml(curItems ? curRev / curItems : 0, prevItems ? prevRev / prevItems : 0, compareMode))}
+      ${kpiCard('Product revenue', formatPrice(totalProdRev), formatPrice(prevRev), calcDeltaHtml(totalProdRev, prevRev, compareMode))}
+      ${kpiCard('Unique SKUs sold', String(rows.length), `of ${products.length}`, '')}
+      ${kpiCard('Avg item value', formatPrice(curItems ? Math.round(totalProdRev / curItems) : 0), formatPrice(prevItems ? Math.round(prevRev / prevItems) : 0), calcDeltaHtml(curItems ? totalProdRev / curItems : 0, prevItems ? prevRev / prevItems : 0, compareMode))}
     `;
     tableHtml = `
-      <section class="admin-card">
-        <div class="admin-card__head"><h2 class="admin-card__title">Product performance</h2></div>
-        <div class="table-scroll">
-          <table class="admin-table">
-            <thead><tr><th>Product</th><th>Category</th><th class="num-col">Qty sold</th><th class="num-col">Revenue</th><th class="num-col">Stock</th></tr></thead>
-            <tbody>
-              ${rows.length ? rows.map(([pid, st]) => {
-                const p = prodMap.get(pid);
-                const stockUnits = p ? Object.values(p.stock || {}).reduce((a, b) => a + (Number(b) || 0), 0) : 0;
-                return `<tr><td><strong>${escapeHtml(p?.name || pid)}</strong></td><td style="text-transform:capitalize;">${escapeHtml(p?.category || '—')}</td><td class="num-col">${st.qty}</td><td class="num-col"><strong>${escapeHtml(formatPrice(st.rev))}</strong></td><td class="num-col">${stockUnits}</td></tr>`;
-              }).join('') : '<tr><td colspan="5" style="text-align:center;padding:var(--space-6);" class="text-muted">No product sales in this date range.</td></tr>'}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <div class="analytics-grid-2">
+        <section class="admin-card" style="grid-column:span 2;">
+          <div class="admin-card__head"><h2 class="admin-card__title">Product performance</h2><span class="admin-card__sub">${rows.length} products sold</span></div>
+          <div class="table-scroll">
+            <table class="admin-table">
+              <thead><tr><th>Product</th><th>Category</th><th class="num-col">Orders</th><th class="num-col">Qty sold</th><th class="num-col">Revenue</th><th style="width:140px;">Share</th><th class="num-col">Stock</th></tr></thead>
+              <tbody>
+                ${rows.length ? rows.map(([pid, st]) => {
+                  const p = prodMap.get(pid);
+                  const stockUnits = p ? Object.values(p.stock || {}).reduce((a, b) => a + (Number(b) || 0), 0) : 0;
+                  const share = totalProdRev > 0 ? Math.round((st.rev / totalProdRev) * 100) : 0;
+                  const stCls = stockUnits <= 0 ? 'status-pill--out' : stockUnits <= 10 ? 'status-pill--low' : 'status-pill--instock';
+                  return `<tr>
+                    <td><a href="edit-product.html?id=${encodeURIComponent(pid)}" style="color:var(--color-ink);font-weight:600;text-decoration:none;">${escapeHtml(p?.name || pid)}</a></td>
+                    <td style="text-transform:capitalize;">${escapeHtml(p?.category || '—')}</td>
+                    <td class="num-col">${st.orders}</td>
+                    <td class="num-col">${st.qty}</td>
+                    <td class="num-col"><strong>${escapeHtml(formatPrice(st.rev))}</strong></td>
+                    <td><div style="display:flex;align-items:center;gap:6px;"><div class="an-share-bar"><div class="an-share-bar__fill" style="width:${Math.max(share > 0 ? 4 : 0, share)}%;"></div></div><span class="admin-card__sub">${share}%</span></div></td>
+                    <td class="num-col"><span class="status-pill ${stCls}">${stockUnits}</span></td>
+                  </tr>`;
+                }).join('') : '<tr><td colspan="7" style="text-align:center;padding:var(--space-6);" class="text-muted">No product sales in this date range.</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+      ${renderBreakdownCard('Revenue by category', catEntries, { emptyText: 'No category sales in this period.' })}
     `;
+    exportCsvData = {
+      filename: 'wovenly-analytics-products.csv',
+      headers: ['Product', 'Category', 'Orders', 'Qty Sold', 'Revenue', 'Stock'],
+      rows: rows.map(([pid, st]) => {
+        const p = prodMap.get(pid);
+        const stockUnits = p ? Object.values(p.stock || {}).reduce((a, b) => a + (Number(b) || 0), 0) : 0;
+        return [p?.name || pid, p?.category || '', st.orders, st.qty, (st.rev / 100).toFixed(2), stockUnits];
+      }),
+    };
   } else if (section === 'orders') {
     chartTitle = 'Orders over time';
     chartValueFn = () => 1;
     isMoneyChart = false;
     const curCancelled = curOrders.filter((o) => o.status === 'cancelled').length;
     const prevCancelled = prevOrders.filter((o) => o.status === 'cancelled').length;
+    const statusEntries = groupSum(curOrders, (o) => o.status || 'processing', () => 1);
+    const channelEntries = groupSum(curOrders, (o) => o.channel || 'Website', () => 1);
     kpisHtml = `
       ${kpiCard('Orders', String(curOrders.length), String(prevOrders.length), calcDeltaHtml(curOrders.length, prevOrders.length, compareMode))}
       ${kpiCard('Avg order value', formatPrice(curAov), formatPrice(prevAov), calcDeltaHtml(curAov, prevAov, compareMode))}
@@ -13123,46 +13209,71 @@ function renderAnalyticsView(root, section = 'overview') {
       ${kpiCard('Cancelled', String(curCancelled), String(prevCancelled), calcDeltaHtml(curCancelled, prevCancelled, compareMode))}
     `;
     tableHtml = `
+      <div class="analytics-grid-2">
+        ${renderBreakdownCard('Orders by status', statusEntries, {
+          isMoney: false,
+          toneFn: (e) => (e.label === 'cancelled' ? 'an-share-bar__fill--err' : e.label === 'processing' ? 'an-share-bar__fill--warn' : ''),
+        })}
+        ${renderBreakdownCard('Orders by channel', channelEntries, { isMoney: false })}
+      </div>
       <section class="admin-card">
-        <div class="admin-card__head"><h2 class="admin-card__title">Orders in selected period</h2></div>
+        <div class="admin-card__head"><h2 class="admin-card__title">Orders in selected period</h2><span class="admin-card__sub">${curOrders.length} orders</span></div>
         <div class="table-scroll">
           <table class="admin-table">
-            <thead><tr><th>Order</th><th>Date</th><th>Customer</th><th class="num-col">Items</th><th>Status</th><th class="num-col">Total</th></tr></thead>
+            <thead><tr><th>Order</th><th>Date</th><th>Customer</th><th>Channel</th><th>Payment</th><th class="num-col">Items</th><th>Status</th><th class="num-col">Total</th></tr></thead>
             <tbody>
               ${curOrders.length ? curOrders.map((o) => `
                 <tr>
                   <td><a href="order-details.html?order=${encodeURIComponent(o.id)}" style="color:var(--color-fern);font-weight:600;">${escapeHtml(o.id)}</a></td>
                   <td class="num-col">${escapeHtml(formatDate(o.createdAt))}</td>
                   <td>${escapeHtml(o.customer?.name || o.address?.name || 'Guest')}</td>
+                  <td>${escapeHtml(o.channel || 'Website')}</td>
+                  <td style="text-transform:uppercase;font-size:var(--text-xs);font-weight:600;">${escapeHtml(o.payment || 'cod')}</td>
                   <td class="num-col">${oItems(o)}</td>
                   <td><span class="status-pill status-pill--${escapeHtml(o.status || 'processing')}" style="text-transform:capitalize;">${escapeHtml(o.status || 'processing')}</span></td>
                   <td class="num-col"><strong>${escapeHtml(formatPrice(oTotal(o)))}</strong></td>
                 </tr>
-              `).join('') : '<tr><td colspan="6" style="text-align:center;padding:var(--space-6);" class="text-muted">No orders in this date range.</td></tr>'}
+              `).join('') : '<tr><td colspan="8" style="text-align:center;padding:var(--space-6);" class="text-muted">No orders in this date range.</td></tr>'}
             </tbody>
           </table>
         </div>
       </section>
     `;
+    exportCsvData = {
+      filename: 'wovenly-analytics-orders.csv',
+      headers: ['Order ID', 'Date', 'Customer', 'Channel', 'Payment', 'Items', 'Status', 'Total'],
+      rows: curOrders.map((o) => [
+        o.id, formatDate(o.createdAt), o.customer?.name || o.address?.name || 'Guest',
+        o.channel || 'Website', (o.payment || 'cod').toUpperCase(), oItems(o), o.status || 'processing',
+        (oTotal(o) / 100).toFixed(2),
+      ]),
+    };
   } else if (section === 'revenue') {
     chartTitle = 'Gross revenue over time';
     chartValueFn = (o) => oTotal(o) / 100;
+    const payEntries = groupSum(curOrders, (o) => (o.payment || 'cod').toUpperCase(), oTotal);
+    const chRevEntries = groupSum(curOrders, (o) => o.channel || 'Website', oTotal);
+    const discRate = curRev > 0 ? ((curDisc / curRev) * 100).toFixed(1) : '0.0';
     kpisHtml = `
       ${kpiCard('Gross revenue', formatPrice(curRev), formatPrice(prevRev), calcDeltaHtml(curRev, prevRev, compareMode))}
       ${kpiCard('Net sales', formatPrice(curNet), formatPrice(prevNet), calcDeltaHtml(curNet, prevNet, compareMode))}
-      ${kpiCard('Discounts', formatPrice(curDisc), formatPrice(prevDisc), calcDeltaHtml(curDisc, prevDisc, compareMode))}
+      ${kpiCard('Discounts', formatPrice(curDisc), `${discRate}% of gross`, calcDeltaHtml(curDisc, prevDisc, compareMode))}
       ${kpiCard('Shipping', formatPrice(curShip), formatPrice(prevShip), calcDeltaHtml(curShip, prevShip, compareMode))}
     `;
     tableHtml = `
+      <div class="analytics-grid-2">
+        ${renderBreakdownCard('Revenue by payment method', payEntries)}
+        ${renderBreakdownCard('Revenue by channel', chRevEntries)}
+      </div>
       <section class="admin-card">
-        <div class="admin-card__head"><h2 class="admin-card__title">Revenue breakdown</h2></div>
+        <div class="admin-card__head"><h2 class="admin-card__title">Revenue ledger</h2></div>
         <div class="table-scroll">
           <table class="admin-table">
             <thead><tr><th>Order</th><th>Date</th><th class="num-col">Subtotal</th><th class="num-col">Discounts</th><th class="num-col">Shipping</th><th class="num-col">Est. tax</th><th class="num-col">Total</th></tr></thead>
             <tbody>
               ${curOrders.length ? curOrders.map((o) => `
                 <tr>
-                  <td><strong>${escapeHtml(o.id)}</strong></td>
+                  <td><a href="order-details.html?order=${encodeURIComponent(o.id)}" style="color:var(--color-fern);font-weight:600;">${escapeHtml(o.id)}</a></td>
                   <td class="num-col">${escapeHtml(formatDate(o.createdAt))}</td>
                   <td class="num-col">${escapeHtml(formatPrice(oSubtotal(o)))}</td>
                   <td class="num-col">${escapeHtml(formatPrice(oDiscount(o)))}</td>
@@ -13176,24 +13287,36 @@ function renderAnalyticsView(root, section = 'overview') {
         </div>
       </section>
     `;
+    exportCsvData = {
+      filename: 'wovenly-analytics-revenue.csv',
+      headers: ['Order ID', 'Date', 'Subtotal', 'Discounts', 'Shipping', 'Tax', 'Total'],
+      rows: curOrders.map((o) => [
+        o.id, formatDate(o.createdAt), (oSubtotal(o) / 100).toFixed(2),
+        (oDiscount(o) / 100).toFixed(2), (oShipping(o) / 100).toFixed(2),
+        (oTax(o) / 100).toFixed(2), (oTotal(o) / 100).toFixed(2),
+      ]),
+    };
   } else if (section === 'coupons') {
     chartTitle = 'Discounts over time';
     chartValueFn = (o) => oDiscount(o) / 100;
-    const curDiscounted = curOrders.filter((o) => oDiscount(o) > 0 || o.promoCode || o.coupon);
-    const prevDiscounted = prevOrders.filter((o) => oDiscount(o) > 0 || o.promoCode || o.coupon);
+    const curDiscounted = curOrders.filter((o) => oDiscount(o) > 0 || o.promoCode || o.coupon || o.promo);
+    const prevDiscounted = prevOrders.filter((o) => oDiscount(o) > 0 || o.promoCode || o.coupon || o.promo);
     const usageMap = new Map();
     curDiscounted.forEach((o) => {
-      const code = String(o.promoCode || o.coupon || 'PROMO').toUpperCase();
-      const prev = usageMap.get(code) || { count: 0, saved: 0 };
+      const code = String(o.promoCode || o.coupon || o.promo || 'DISCOUNT').toUpperCase();
+      const prev = usageMap.get(code) || { count: 0, saved: 0, rev: 0 };
       prev.count += 1;
       prev.saved += oDiscount(o);
+      prev.rev += oTotal(o);
       usageMap.set(code, prev);
     });
     const allCodes = Array.from(new Set([...Object.keys(promos), ...usageMap.keys()]));
+    const redemptionRate = curOrders.length > 0 ? ((curDiscounted.length / curOrders.length) * 100).toFixed(1) : '0.0';
+    const discountRuleCount = getDiscountRules().filter((r) => r.active !== false).length;
     kpisHtml = `
-      ${kpiCard('Discounted orders', String(curDiscounted.length), String(prevDiscounted.length), calcDeltaHtml(curDiscounted.length, prevDiscounted.length, compareMode))}
+      ${kpiCard('Discounted orders', String(curDiscounted.length), `${redemptionRate}% of orders`, calcDeltaHtml(curDiscounted.length, prevDiscounted.length, compareMode))}
       ${kpiCard('Total discounts', formatPrice(curDisc), formatPrice(prevDisc), calcDeltaHtml(curDisc, prevDisc, compareMode))}
-      ${kpiCard('Active coupons', String(Object.values(promos).filter((x) => x.active !== false).length), '—', '')}
+      ${kpiCard('Active coupons & rules', String(Object.values(promos).filter((x) => x.active !== false).length + discountRuleCount), `${discountRuleCount} dynamic rules`, '')}
       ${kpiCard('Avg discount', formatPrice(curDiscounted.length ? Math.round(curDisc / curDiscounted.length) : 0), formatPrice(prevDiscounted.length ? Math.round(prevDisc / prevDiscounted.length) : 0), calcDeltaHtml(curDiscounted.length ? curDisc / curDiscounted.length : 0, prevDiscounted.length ? prevDisc / prevDiscounted.length : 0, compareMode))}
     `;
     tableHtml = `
@@ -13201,53 +13324,85 @@ function renderAnalyticsView(root, section = 'overview') {
         <div class="admin-card__head"><h2 class="admin-card__title">Coupon performance</h2></div>
         <div class="table-scroll">
           <table class="admin-table">
-            <thead><tr><th>Code</th><th>Discount rule</th><th>Status</th><th class="num-col">Orders used</th><th class="num-col">Total discounted</th></tr></thead>
+            <thead><tr><th>Code</th><th>Discount rule</th><th>Status</th><th class="num-col">Orders used</th><th class="num-col">Order revenue</th><th class="num-col">Total discounted</th></tr></thead>
             <tbody>
               ${allCodes.length ? allCodes.map((code) => {
                 const p = promos[code];
-                const u = usageMap.get(code) || { count: 0, saved: 0 };
-                return `<tr><td><strong>${escapeHtml(code)}</strong></td><td>${escapeHtml(p?.label || (p ? `${p.value}% off` : 'Applied coupon'))}</td><td><span class="status-pill ${p?.active === false ? 'status-pill--out' : 'status-pill--instock'}">${p?.active === false ? 'Paused' : 'Active'}</span></td><td class="num-col">${u.count}</td><td class="num-col"><strong>${escapeHtml(formatPrice(u.saved))}</strong></td></tr>`;
-              }).join('') : '<tr><td colspan="5" style="text-align:center;padding:var(--space-6);" class="text-muted">No coupons configured yet.</td></tr>'}
+                const u = usageMap.get(code) || { count: 0, saved: 0, rev: 0 };
+                return `<tr><td><strong>${escapeHtml(code)}</strong></td><td>${escapeHtml(p?.label || (p ? `${p.value}% off` : 'Applied discount'))}</td><td><span class="status-pill ${p?.active === false ? 'status-pill--out' : 'status-pill--instock'}">${p?.active === false ? 'Paused' : 'Active'}</span></td><td class="num-col">${u.count}</td><td class="num-col">${escapeHtml(formatPrice(u.rev))}</td><td class="num-col"><strong>${escapeHtml(formatPrice(u.saved))}</strong></td></tr>`;
+              }).join('') : '<tr><td colspan="6" style="text-align:center;padding:var(--space-6);" class="text-muted">No coupons configured yet.</td></tr>'}
             </tbody>
           </table>
         </div>
       </section>
     `;
+    exportCsvData = {
+      filename: 'wovenly-analytics-coupons.csv',
+      headers: ['Code', 'Rule', 'Status', 'Orders Used', 'Order Revenue', 'Total Discounted'],
+      rows: allCodes.map((code) => {
+        const p = promos[code];
+        const u = usageMap.get(code) || { count: 0, saved: 0, rev: 0 };
+        return [code, p?.label || 'Applied discount', p?.active === false ? 'Paused' : 'Active', u.count, (u.rev / 100).toFixed(2), (u.saved / 100).toFixed(2)];
+      }),
+    };
   } else if (section === 'stock') {
     chartTitle = 'Units sold over time';
     chartValueFn = oItems;
     isMoneyChart = false;
-    const rows = products.map((p) => {
+    const periodDays = Math.max(1, Math.round((curEnd - curStart) / 86400000) + 1);
+    const soldByProd = new Map();
+    curOrders.forEach((o) => (o.items || []).forEach((it) => {
+      const pid = it.productId || it.id;
+      soldByProd.set(pid, (soldByProd.get(pid) || 0) + (Number(it.qty) || 1));
+    }));
+    const stockFilter = state.analyticsStockFilter || 'all';
+    const allRows = products.map((p) => {
       const units = Object.values(p.stock || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+      const sold = soldByProd.get(p.id) || 0;
+      const dailyRate = sold / periodDays;
+      const daysCover = dailyRate > 0 ? Math.round(units / dailyRate) : null;
       const value = units * (Number(p.price) || 0);
       const status = units <= 0 ? 'out' : units <= 10 ? 'low' : 'instock';
-      return { p, units, value, status };
+      return { p, units, sold, daysCover, value, status };
     }).sort((a, b) => a.units - b.units);
-    const inCount = rows.filter((r) => r.status === 'instock').length;
-    const lowCount = rows.filter((r) => r.status === 'low').length;
-    const outCount = rows.filter((r) => r.status === 'out').length;
-    const totalVal = rows.reduce((s, r) => s + r.value, 0);
+    const inCount = allRows.filter((r) => r.status === 'instock').length;
+    const lowCount = allRows.filter((r) => r.status === 'low').length;
+    const outCount = allRows.filter((r) => r.status === 'out').length;
+    const totalVal = allRows.reduce((s, r) => s + r.value, 0);
+    const rows = stockFilter === 'all' ? allRows : allRows.filter((r) => r.status === stockFilter);
     kpisHtml = `
-      ${kpiCard('Total SKUs', String(rows.length), '—', '')}
-      ${kpiCard('In stock', String(inCount), '—', '')}
-      ${kpiCard('Low stock', String(lowCount), '—', '')}
-      ${kpiCard('Out of stock', String(outCount), '—', '')}
+      ${kpiCard('Inventory value', formatPrice(totalVal), `${allRows.length} total SKUs`, '')}
+      ${kpiCard('In stock', String(inCount), 'healthy stock', '')}
+      ${kpiCard('Low stock', String(lowCount), '≤ 10 units left', '')}
+      ${kpiCard('Out of stock', String(outCount), 'needs restock', '')}
     `;
     tableHtml = `
       <section class="admin-card">
-        <div class="admin-card__head"><h2 class="admin-card__title">Inventory status</h2><span class="admin-card__sub">Total inventory value: <strong>${escapeHtml(formatPrice(totalVal))}</strong></span></div>
+        <div class="admin-card__head" style="flex-wrap:wrap;gap:var(--space-2);">
+          <h2 class="admin-card__title">Inventory status &amp; cover</h2>
+          <div class="segmented" role="group" aria-label="Filter stock status">
+            ${[
+              { id: 'all', label: 'All', count: allRows.length },
+              { id: 'out', label: 'Out', count: outCount },
+              { id: 'low', label: 'Low', count: lowCount },
+              { id: 'instock', label: 'In stock', count: inCount },
+            ].map((b) => `<button type="button" class="segmented__btn ${stockFilter === b.id ? 'is-active' : ''}" data-js="an-stock-filter" data-val="${b.id}"><span>${b.label}</span><span class="segmented__count">${b.count}</span></button>`).join('')}
+          </div>
+        </div>
         <div class="table-scroll">
           <table class="admin-table">
-            <thead><tr><th>Product</th><th>Category</th><th class="num-col">Units</th><th class="num-col">Stock value</th><th>Status</th><th style="text-align:end;">Action</th></tr></thead>
+            <thead><tr><th>Product</th><th>Category</th><th class="num-col">Units</th><th class="num-col">Sold (${periodDays}d)</th><th class="num-col">Est. cover</th><th class="num-col">Stock value</th><th>Status</th><th style="text-align:end;">Action</th></tr></thead>
             <tbody>
-              ${rows.map(({ p, units, value, status }) => `
+              ${rows.map(({ p, units, sold, daysCover, value, status }) => `
                 <tr>
                   <td><strong>${escapeHtml(p.name)}</strong></td>
                   <td style="text-transform:capitalize;">${escapeHtml(p.category || '—')}</td>
                   <td class="num-col">${units}</td>
+                  <td class="num-col">${sold}</td>
+                  <td class="num-col">${daysCover === null ? '—' : `${daysCover}d`}</td>
                   <td class="num-col">${escapeHtml(formatPrice(value))}</td>
                   <td><span class="status-pill status-pill--${status}">${status === 'out' ? 'Out of stock' : status === 'low' ? 'Low stock' : 'In stock'}</span></td>
-                  <td style="text-align:end;"><a class="btn btn--secondary btn--sm" href="edit-product.html?id=${encodeURIComponent(p.id)}">Edit</a></td>
+                  <td style="text-align:end;"><a class="btn btn--secondary btn--sm" href="edit-product.html?id=${encodeURIComponent(p.id)}">Restock</a></td>
                 </tr>
               `).join('')}
             </tbody>
@@ -13255,18 +13410,27 @@ function renderAnalyticsView(root, section = 'overview') {
         </div>
       </section>
     `;
+    exportCsvData = {
+      filename: 'wovenly-analytics-stock.csv',
+      headers: ['Product', 'Category', 'Units', 'Sold', 'Est Cover Days', 'Stock Value', 'Status'],
+      rows: allRows.map(({ p, units, sold, daysCover, value, status }) => [
+        p.name, p.category || '', units, sold, daysCover ?? '', (value / 100).toFixed(2), status,
+      ]),
+    };
   } else if (section === 'taxes') {
     chartTitle = 'Estimated tax collected';
     chartValueFn = (o) => oTax(o) / 100;
     const curTaxable = sumOrders(curOrders, oSubtotal);
     const prevTaxable = sumOrders(prevOrders, oSubtotal);
+    const locEntries = groupSum(curOrders, (o) => [o.address?.city, o.address?.country].filter(Boolean).join(', ') || 'Unknown', oTax);
     kpisHtml = `
       ${kpiCard('Tax collected', formatPrice(curTax), formatPrice(prevTax), calcDeltaHtml(curTax, prevTax, compareMode))}
       ${kpiCard('Taxable sales', formatPrice(curTaxable), formatPrice(prevTaxable), calcDeltaHtml(curTaxable, prevTaxable, compareMode))}
-      ${kpiCard('Effective tax rate', `${taxRate.toFixed(1)}%`, '—', '')}
-      ${kpiCard('Taxed orders', String(curOrders.length), String(prevOrders.length), calcDeltaHtml(curOrders.length, prevOrders.length, compareMode))}
+      ${kpiCard('Effective tax rate', `${taxRate.toFixed(1)}%`, 'configured rate', '')}
+      ${kpiCard('Avg tax / order', formatPrice(curOrders.length ? Math.round(curTax / curOrders.length) : 0), formatPrice(prevOrders.length ? Math.round(prevTax / prevOrders.length) : 0), calcDeltaHtml(curOrders.length ? curTax / curOrders.length : 0, prevOrders.length ? prevTax / prevOrders.length : 0, compareMode))}
     `;
     tableHtml = `
+      ${renderBreakdownCard('Tax by location', locEntries, { emptyText: 'No taxable locations in this period.' })}
       <section class="admin-card">
         <div class="admin-card__head"><h2 class="admin-card__title">Tax breakdown by order</h2></div>
         <div class="table-scroll">
@@ -13288,6 +13452,14 @@ function renderAnalyticsView(root, section = 'overview') {
         </div>
       </section>
     `;
+    exportCsvData = {
+      filename: 'wovenly-analytics-taxes.csv',
+      headers: ['Order ID', 'Date', 'Location', 'Taxable Subtotal', 'Rate %', 'Tax Amount'],
+      rows: curOrders.map((o) => [
+        o.id, formatDate(o.createdAt), [o.address?.city, o.address?.country].filter(Boolean).join(', '),
+        (oSubtotal(o) / 100).toFixed(2), taxRate.toFixed(1), (oTax(o) / 100).toFixed(2),
+      ]),
+    };
   } else {
     // Overview
     kpisHtml = `
@@ -13297,15 +13469,26 @@ function renderAnalyticsView(root, section = 'overview') {
       ${kpiCard('Items sold', String(curItems), String(prevItems), calcDeltaHtml(curItems, prevItems, compareMode))}
     `;
     const prodStats = new Map();
+    const catStats = new Map();
     curOrders.forEach((o) => (o.items || []).forEach((it) => {
       const pid = it.productId || it.id;
+      const qty = Number(it.qty) || 1;
+      const rev = (Number(it.price) || 0) * qty;
       const cur = prodStats.get(pid) || { qty: 0, rev: 0 };
-      cur.qty += Number(it.qty) || 1;
-      cur.rev += (Number(it.price) || 0) * (Number(it.qty) || 1);
+      cur.qty += qty;
+      cur.rev += rev;
       prodStats.set(pid, cur);
+      const cat = prodMap.get(pid)?.category || 'uncategorized';
+      catStats.set(cat, (catStats.get(cat) || 0) + rev);
     }));
     const topProds = Array.from(prodStats.entries()).sort((a, b) => b[1].rev - a[1].rev).slice(0, 6);
+    const catEntries = Array.from(catStats.entries()).map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value);
+    const chEntries = groupSum(curOrders, (o) => o.channel || 'Website', oTotal);
     tableHtml = `
+      <div class="analytics-grid-2">
+        ${renderBreakdownCard('Sales by category', catEntries)}
+        ${renderBreakdownCard('Sales by channel', chEntries)}
+      </div>
       <div class="analytics-grid-2">
         <section class="admin-card">
           <div class="admin-card__head"><h2 class="admin-card__title">Top products</h2><a class="btn btn--ghost btn--sm" href="analytics-products.html">View all</a></div>
@@ -13330,9 +13513,23 @@ function renderAnalyticsView(root, section = 'overview') {
         </section>
       </div>
     `;
+    exportCsvData = {
+      filename: 'wovenly-analytics-overview.csv',
+      headers: ['Metric', 'Current Period', 'Previous Period'],
+      rows: [
+        ['Gross revenue', (curRev / 100).toFixed(2), (prevRev / 100).toFixed(2)],
+        ['Net sales', (curNet / 100).toFixed(2), (prevNet / 100).toFixed(2)],
+        ['Orders', curOrders.length, prevOrders.length],
+        ['Avg order value', (curAov / 100).toFixed(2), (prevAov / 100).toFixed(2)],
+        ['Items sold', curItems, prevItems],
+        ['Discounts', (curDisc / 100).toFixed(2), (prevDisc / 100).toFixed(2)],
+        ['Shipping', (curShip / 100).toFixed(2), (prevShip / 100).toFixed(2)],
+        ['Taxes', (curTax / 100).toFixed(2), (prevTax / 100).toFixed(2)],
+      ],
+    };
   }
 
-// Overview renders 4 dedicated charts (Net Sales, Orders, Items Sold, Returns) with Line/Bar toggle
+  // Overview renders 4 dedicated charts (Net Sales, Orders, Items Sold, Returns) with Line/Bar toggle
   const isOverviewSection = section === 'overview';
   if (!state.analyticsChartTypes) {
     state.analyticsChartTypes = { net_sales: 'line', orders: 'bar', items_sold: 'line', returns: 'bar', single: 'line' };
@@ -13552,7 +13749,42 @@ function renderAnalyticsView(root, section = 'overview') {
     state.analyticsChart = renderOneChart(cEl, wEl, curSingleSeries, prevSingleSeries, singleType, isMoneyChart);
   }
 
-  qsa('[data-js="analytics-chart-type"]', root).forEach((btn) => {
+  qs('[data-js="analytics-export-csv"]', root)?.addEventListener('click', () => {
+    const csvEsc = (v) => {
+      const s = String(v ?? '').replace(/\r?\n/g, ' ');
+      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const lines = [exportCsvData.headers.map(csvEsc).join(',')];
+    exportCsvData.rows.forEach((r) => lines.push(r.map(csvEsc).join(',')));
+    const blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = exportCsvData.filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    showToast(`Exported ${exportCsvData.filename}.`);
+  });
+
+  qsa('[data-js="an-stock-filter"]', root).forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.analyticsStockFilter = btn.dataset.val || 'all';
+      renderActiveTab();
+    });
+  });
+
+  if (!window.__wvAnalyticsLiveBound) {
+    window.__wvAnalyticsLiveBound = true;
+    window.addEventListener('storage', () => {
+      if (state.tab === 'analytics' || state.tab.startsWith('analytics-')) {
+        renderActiveTab();
+      }
+    });
+  }
+
+    qsa('[data-js="analytics-chart-type"]', root).forEach((btn) => {
     btn.addEventListener('click', () => {
       const key = btn.dataset.chartKey;
       const t = btn.dataset.chartType === 'bar' ? 'bar' : 'line';
