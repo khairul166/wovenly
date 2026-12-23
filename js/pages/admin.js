@@ -9880,9 +9880,6 @@ function renderCategoriesView(root) {
         <p class="admin-card__sub">${list.length} ${list.length === 1 ? 'category' : 'categories'} in catalog</p>
       </div>
       <div class="admin-toolbar__actions">
-        <a class="btn btn--primary btn--sm" href="add-category.html">
-          ${iconSvg('plus', 'icon--sm')}<span>Add category</span>
-        </a>
       </div>
     </div>
 
@@ -10469,9 +10466,6 @@ function renderBrandsView(root) {
         <p class="admin-card__sub">${list.length} ${list.length === 1 ? 'brand' : 'brands'}</p>
       </div>
       <div class="admin-toolbar__actions">
-        <a class="btn btn--primary btn--sm" href="add-brand.html">
-          ${iconSvg('plus', 'icon--sm')}<span>Add brand</span>
-        </a>
       </div>
     </div>
 
@@ -10955,9 +10949,6 @@ function renderTagsView(root) {
         <p class="admin-card__sub">${list.length} ${list.length === 1 ? 'tag' : 'tags'}</p>
       </div>
       <div class="admin-toolbar__actions">
-        <a class="btn btn--primary btn--sm" href="add-tag.html">
-          ${iconSvg('plus', 'icon--sm')}<span>Add tag</span>
-        </a>
       </div>
     </div>
 
@@ -11330,9 +11321,6 @@ function renderAttributesView(root) {
         <p class="admin-card__sub">${list.length} ${list.length === 1 ? 'attribute group' : 'attribute groups'}</p>
       </div>
       <div class="admin-toolbar__actions">
-        <button type="button" class="btn btn--primary btn--sm" data-js="open-add-attribute">
-          ${iconSvg('plus', 'icon--sm')}<span>Add attribute</span>
-        </button>
       </div>
     </div>
 
@@ -11489,9 +11477,6 @@ function renderReviewsView(root) {
         </div>
       </div>
       <div class="admin-toolbar__actions">
-        <button type="button" class="btn btn--primary btn--sm" data-js="open-add-review">
-          ${iconSvg('plus', 'icon--sm')}<span>Add review</span>
-        </button>
       </div>
     </div>
 
@@ -11585,7 +11570,8 @@ function renderReviewsView(root) {
     });
   });
 
-  qs('[data-js="open-add-review"]', root)?.addEventListener('click', () => {
+  const _topRevBtn = qs('[data-js="open-add-review"]');
+  if (_topRevBtn) _topRevBtn.onclick = (() => {
     openCatalogModal({
       title: 'Add review',
       subtitle: 'Create a customer review for any catalog product.',
