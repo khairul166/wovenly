@@ -2621,9 +2621,6 @@ function renderPromosView(root) {
   root.innerHTML = `
     <div class="admin-toolbar">
       <p class="text-muted" style="font-size:var(--text-sm);">Active promo codes work immediately on <strong>cart.html</strong> and <strong>checkout.html</strong>.</p>
-      <a class="btn btn--primary btn--sm" href="add-coupon.html">
-        ${iconSvg('plus', 'icon--sm')}<span>Create coupon</span>
-      </a>
     </div>
 
     ${
@@ -12317,9 +12314,6 @@ function renderDiscountsView(root) {
         </div>
       </div>
       <div class="admin-toolbar__actions">
-        <a class="btn btn--primary btn--sm" href="add-discount.html">
-          ${iconSvg('plus', 'icon--sm')}<span>Add new rule</span>
-        </a>
       </div>
     </div>
 
