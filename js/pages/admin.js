@@ -8875,6 +8875,28 @@ function renderGalleryView(root) {
     return matchesSearch(m);
   });
 
+  // Pool matching date + type + search (so usage dropdown counts match active filters)
+  const usagePool = all.filter((m) => {
+    if (state.galleryMonth !== 'all' && getMediaMonthKey(m.createdAt) !== state.galleryMonth) return false;
+    if (state.galleryFilter === 'photo' && m.type !== 'photo') return false;
+    if (state.galleryFilter === 'video' && m.type !== 'video') return false;
+    return matchesSearch(m);
+  });
+  const scopedAssignedCount = usagePool.filter((m) => isMediaAssigned(m)).length;
+  const scopedUnassignedCount = usagePool.length - scopedAssignedCount;
+
+  // Month counts matching type + assignment + search
+  const filteredMonthCounts = new Map();
+  all.forEach((m) => {
+    if (state.galleryFilter === 'photo' && m.type !== 'photo') return;
+    if (state.galleryFilter === 'video' && m.type !== 'video') return;
+    if (state.galleryAssign === 'assigned' && !isMediaAssigned(m)) return;
+    if (state.galleryAssign === 'unassigned' && isMediaAssigned(m)) return;
+    if (!matchesSearch(m)) return;
+    const key = getMediaMonthKey(m.createdAt);
+    if (key) filteredMonthCounts.set(key, (filteredMonthCounts.get(key) || 0) + 1);
+  });
+
   let list = pool;
   if (state.galleryFilter === 'photo') list = list.filter((m) => m.type === 'photo');
   else if (state.galleryFilter === 'video') list = list.filter((m) => m.type === 'video');
@@ -8921,14 +8943,14 @@ function renderGalleryView(root) {
           ${months
             .map(
               ([ym, count]) =>
-                `<option value="${escapeHtml(ym)}" ${state.galleryMonth === ym ? 'selected' : ''}>${escapeHtml(formatMonthLabel(ym))} (${count})</option>`
+                `<option value="${escapeHtml(ym)}" ${state.galleryMonth === ym ? 'selected' : ''}>${escapeHtml(formatMonthLabel(ym))} (${filteredMonthCounts.get(ym) || 0})</option>`
             )
             .join('')}
         </select>
         <select class="admin-select" data-js="gallery-filter-assign" aria-label="Filter by assignment">
-          <option value="all" ${state.galleryAssign === 'all' ? 'selected' : ''}>All usage (${all.length})</option>
-          <option value="assigned" ${state.galleryAssign === 'assigned' ? 'selected' : ''}>Assigned (${assignedCount})</option>
-          <option value="unassigned" ${state.galleryAssign === 'unassigned' ? 'selected' : ''}>Unassigned (${unassignedCount})</option>
+          <option value="all" ${state.galleryAssign === 'all' ? 'selected' : ''}>All usage (${usagePool.length})</option>
+          <option value="assigned" ${state.galleryAssign === 'assigned' ? 'selected' : ''}>Assigned (${scopedAssignedCount})</option>
+          <option value="unassigned" ${state.galleryAssign === 'unassigned' ? 'selected' : ''}>Unassigned (${scopedUnassignedCount})</option>
         </select>
         ${
           hasActiveFilter
