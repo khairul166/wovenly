@@ -1487,9 +1487,6 @@ function renderProductsView(root) {
         <button type="button" class="btn btn--secondary btn--sm" data-js="export-products">
           ${iconSvg('download', 'icon--sm')}<span>Export JSON</span>
         </button>
-        <a class="btn btn--primary btn--sm" href="add-product.html">
-          ${iconSvg('plus', 'icon--sm')}<span>Add product</span>
-        </a>
       </div>
     </div>
 
