@@ -5421,10 +5421,10 @@ function renderSettingsView(root, section = 'general') {
           <div class="field">
             <label class="field__label" for="set-cur-pos">Currency position</label>
             <select id="set-cur-pos" class="field__input field__select" name="currencyPosition" data-js="set-cur-pos">
-              <option value="left" ${curPos === 'left' ? 'selected' : ''}>Left ($99.99)</option>
-              <option value="right" ${curPos === 'right' ? 'selected' : ''}>Right (99.99$)</option>
-              <option value="left_space" ${curPos === 'left_space' ? 'selected' : ''}>Left with space ($ 99.99)</option>
-              <option value="right_space" ${curPos === 'right_space' ? 'selected' : ''}>Right with space (99.99 $)</option>
+              <option value="left" ${curPos === 'left' ? 'selected' : ''}>Left (${escapeHtml(curMeta.symbol)}99.99)</option>
+              <option value="right" ${curPos === 'right' ? 'selected' : ''}>Right (99.99${escapeHtml(curMeta.symbol)})</option>
+              <option value="left_space" ${curPos === 'left_space' ? 'selected' : ''}>Left with space (${escapeHtml(curMeta.symbol)} 99.99)</option>
+              <option value="right_space" ${curPos === 'right_space' ? 'selected' : ''}>Right with space (99.99 ${escapeHtml(curMeta.symbol)})</option>
             </select>
           </div>
         </div>
@@ -5472,6 +5472,16 @@ function renderSettingsView(root, section = 'general') {
       decimals: Math.max(0, Math.min(4, parseInt(decNumInp?.value, 10) || 0)),
     });
     if (curPrev) curPrev.textContent = sample;
+    if (posSel) {
+      const sym = picked.symbol;
+      const sampleNum = '99.99';
+      Array.from(posSel.options).forEach((opt) => {
+        if (opt.value === 'left') opt.textContent = `Left (${sym}${sampleNum})`;
+        else if (opt.value === 'right') opt.textContent = `Right (${sampleNum}${sym})`;
+        else if (opt.value === 'left_space') opt.textContent = `Left with space (${sym} ${sampleNum})`;
+        else if (opt.value === 'right_space') opt.textContent = `Right with space (${sampleNum} ${sym})`;
+      });
+    }
   };
   [curSel, posSel, thouInp, decInp, decNumInp].forEach((el) => {
     el?.addEventListener('input', syncCurrencyPreview);
