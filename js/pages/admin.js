@@ -8561,10 +8561,19 @@ function renderProductFormView(root, { isEdit = false } = {}) {
   syncProductTypeUI();
 
   qs('[data-js="pf-manage-stock"]', root)?.addEventListener('change', (ev) => {
+    const isChecked = Boolean(ev.target.checked);
     const managed = qs('[data-js="pi-stock-managed"]', root);
     const statusWrap = qs('[data-js="pi-stock-status-wrap"]', root);
-    if (managed) managed.hidden = !ev.target.checked;
-    if (statusWrap) statusWrap.hidden = ev.target.checked;
+    if (managed) managed.hidden = !isChecked;
+    if (statusWrap) statusWrap.hidden = isChecked;
+    if (!isChecked) {
+      const q = qs('#pf-stock-qty', root);
+      const l = qs('#pf-low-stock', root);
+      const b = qs('#pf-backorders', root);
+      if (q) q.value = '';
+      if (l) l.value = '5';
+      if (b) b.value = 'no';
+    }
   });
   const pfRte = initRichTextEditor(qs('[data-js="pf-rte"]', root), {
     name: 'description',
