@@ -308,10 +308,37 @@ function initProductPage() {
             const pType = String(product.productType || product.type || 'simple').toLowerCase();
             const isVariable = pType === 'variable' || (Array.isArray(product.variations) && product.variations.length > 0);
             if (!isVariable) {
-              const totalStock = Object.values(product.stock || {}).reduce((a, b) => a + (Number(b) || 0), 0) || Number(product.inventory?.quantity || 0);
+              const inv = product.inventory || {};
+              const managed = Boolean(inv.manageStock);
+              let noteText = 'In stock · Ships within 24 hours';
+              let noteOk = true;
+              if (managed) {
+                const qtyVal = Number(inv.quantity ?? 0);
+                const lowThr = Number(inv.lowStockThreshold ?? 5);
+                if (qtyVal <= 0) {
+                  if ((inv.backorders || 'no') === 'no') {
+                    noteText = 'Out of stock';
+                    noteOk = false;
+                  } else {
+                    noteText = 'Available on backorder';
+                    noteOk = false;
+                  }
+                } else if (qtyVal <= lowThr) {
+                  noteText = `Only ${qtyVal} left in stock`;
+                  noteOk = false;
+                } else {
+                  noteText = `${qtyVal} in stock · Ships within 24 hours`;
+                  noteOk = true;
+                }
+              } else {
+                const st = inv.status || 'instock';
+                if (st === 'outofstock') { noteText = 'Out of stock'; noteOk = false; }
+                else if (st === 'onbackorder') { noteText = 'Available on backorder'; noteOk = false; }
+                else { noteText = 'In stock · Ships within 24 hours'; noteOk = true; }
+              }
               return `
-                <p class="pdp-stock-note ${totalStock > 5 ? 'pdp-stock-note--ok' : ''}" data-js="pdp-stock-note">
-                  ${totalStock <= 0 ? 'Out of stock' : totalStock <= 5 ? `Only ${totalStock} left in stock` : 'In stock · Ships within 24 hours'}
+                <p class="pdp-stock-note ${noteOk ? 'pdp-stock-note--ok' : ''}" data-js="pdp-stock-note">
+                  ${escapeHtml(noteText)}
                 </p>
               `;
             }

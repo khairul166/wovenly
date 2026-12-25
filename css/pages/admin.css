@@ -5933,3 +5933,8 @@ button.analytics-range-pill[aria-expanded="true"] {
   animation: wv-btn-spin 0.65s linear infinite;
   flex-shrink: 0;
 }
+
+[data-js="pi-stock-managed"][hidden],
+[data-js="pi-stock-status-wrap"][hidden] {
+  display: none;
+}
