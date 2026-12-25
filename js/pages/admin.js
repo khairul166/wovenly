@@ -8821,6 +8821,23 @@ function renderProductFormView(root, { isEdit = false } = {}) {
         const toInp = qs('#pf-sale-to', root);
         if (fromInp) fromInp.value = '';
         if (toInp) toInp.value = '';
+        // Immediately erase schedule from product record & DB on edit page
+        if (isEdit && existing) {
+          delete existing.saleSchedule;
+          delete existing.saleFrom;
+          delete existing.saleTo;
+          const list = getProductsList();
+          const idx = list.findIndex((p) => p.id === existing.id);
+          if (idx !== -1) {
+            const updated = { ...list[idx] };
+            delete updated.saleSchedule;
+            delete updated.saleFrom;
+            delete updated.saleTo;
+            list[idx] = updated;
+            saveProductsList(list);
+          }
+          showToast('Sale schedule removed.');
+        }
       }
       return;
     }
