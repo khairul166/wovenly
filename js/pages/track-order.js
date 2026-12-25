@@ -43,33 +43,77 @@ function buildOrderView(order) {
   if (order.id === DEMO_ORDER.id && order.events) return order;
 
   const created = new Date(order.createdAt || Date.now());
+  const updated = new Date(order.updatedAt || order.createdAt || Date.now());
   const etaDate = new Date(created.getTime() + 4 * 24 * 60 * 60 * 1000);
   const formattedCreated = created.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  const formattedUpdated = updated.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
   const formattedEta = etaDate.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+
+  const status = String(order.status || 'processing').toLowerCase();
+  const methodLabel = order.shippingMethod || order.shipping?.method || 'Standard Delivery';
+  const isPickup = /pickup/i.test(methodLabel);
+  const realTracking = String(order.trackingRef || '').trim();
+  const dest = [order.shipping?.city, order.shipping?.area, order.shipping?.country].filter(Boolean).join(', ') || 'Destination address';
+
+  const events = [];
+  if (status === 'cancelled') {
+    events.push({ title: 'Order cancelled', location: 'Store admin update', time: formattedUpdated });
+    events.push({ title: 'Order confirmed & received', location: 'Online store', time: formattedCreated });
+  } else {
+    if (status === 'delivered') {
+      events.push({ title: 'Delivered to customer', location: dest, time: formattedUpdated });
+    }
+    if (status === 'shipped' || status === 'in_transit' || status === 'delivered') {
+      events.push({
+        title: `Handed over to ${methodLabel}${realTracking ? ` (${realTracking})` : ''}`,
+        location: dest,
+        time: formattedUpdated,
+      });
+    }
+    if (status === 'packed' || status === 'shipped' || status === 'in_transit' || status === 'delivered') {
+      events.push({
+        title: 'Packed with care & quality checked',
+        location: 'Fulfillment center',
+        time: status === 'packed' ? `${formattedUpdated} · In progress` : formattedCreated,
+      });
+    } else {
+      events.push({
+        title: 'Preparing order for dispatch',
+        location: 'Fulfillment center',
+        time: `${formattedCreated} · In progress`,
+      });
+    }
+    events.push({ title: 'Order confirmed & received', location: 'Online store', time: formattedCreated });
+  }
+
+  let etaText = `${formattedEta} · estimated`;
+  if (isPickup) etaText = 'Ready within 24 hours';
+  else if (status === 'delivered') etaText = `Delivered ${formattedUpdated}`;
+  else if (status === 'cancelled') etaText = 'Cancelled';
 
   return {
     ...order,
-    status: order.status || 'processing',
-    carrier: order.shipping?.method === 'Studio pickup' ? 'Wovenly Studio Pickup' : 'UPS Carbon Neutral',
-    trackingNumber: `1Z999${order.id.replace(/[^A-Z0-9]/g, '')}402`,
-    eta: order.shipping?.method === 'Studio pickup' ? 'Ready within 24 hours' : `${formattedEta} · estimated`,
-    events: [
-      { title: 'Preparing garment inspection & paper wrap', location: 'Wovenly Studio, Portland', time: `${formattedCreated} · In progress` },
-      { title: 'Order confirmed & receipt sent', location: 'Online store', time: formattedCreated },
-    ],
+    status,
+    carrier: methodLabel,
+    trackingNumber: realTracking || 'Pending dispatch',
+    eta: etaText,
+    events,
   };
 }
 
 function getStepIndex(status) {
   if (status === 'delivered') return 3;
-  if (status === 'out_for_delivery') return 2;
-  if (status === 'in_transit' || status === 'shipped') return 2;
-  return 1;
+  if (status === 'out_for_delivery' || status === 'in_transit' || status === 'shipped') return 2;
+  if (status === 'packed') return 1;
+  if (status === 'cancelled') return -1;
+  return 0;
 }
 
 function statusBadgeLabel(status) {
   if (status === 'delivered') return { text: 'Delivered', cls: 'badge--new' };
-  if (status === 'in_transit' || status === 'shipped') return { text: 'In transit', cls: 'badge--sale' };
+  if (status === 'in_transit' || status === 'shipped') return { text: 'Shipped', cls: 'badge--sale' };
+  if (status === 'packed') return { text: 'Packed', cls: 'badge--new' };
+  if (status === 'cancelled') return { text: 'Cancelled', cls: 'badge--sale' };
   return { text: 'Processing', cls: 'badge--new' };
 }
 
