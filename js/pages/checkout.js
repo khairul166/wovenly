@@ -624,7 +624,7 @@ function initCheckout() {
   renderSummaryRows();
 
   // Initialize official Bangladesh cascading dropdowns (Country -> Division -> District -> City/Thana -> Postal code)
-  initPhoneInput(qs('#chk-phone', form));
+  initPhoneInput(qs('#chk-phone', root));
   initBangladeshAddressSelector({
     countryEl: qs('#chk-country', root),
     divisionWrap: qs('[data-js="chk-division-wrap"]', root),
