@@ -15798,3 +15798,47 @@ if (typeof document !== 'undefined') {
   if (document.body) startPhoneObs();
   else document.addEventListener('DOMContentLoaded', startPhoneObs, { once: true });
 }
+
+// Admin: Email / resend styled HTML invoice to customer
+if (typeof document !== 'undefined') {
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-js="order-details-email-invoice"]');
+    if (!btn) return;
+    const orderId = new URLSearchParams(window.location.search).get('id') || '';
+    if (!orderId) {
+      if (typeof showToast === 'function') showToast('Order ID not found.', 'error');
+      return;
+    }
+    const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+    if (!csrf) {
+      if (typeof showToast === 'function') showToast('Invoice email requires the Laravel backend.', 'error');
+      return;
+    }
+    const label = btn.querySelector('span');
+    const prevText = label ? label.textContent : '';
+    btn.disabled = true;
+    if (label) label.textContent = 'Sending...';
+    try {
+      const res = await fetch(`/api/v1/orders/${encodeURIComponent(orderId)}/invoice`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'X-CSRF-TOKEN': csrf,
+        },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        if (typeof showToast === 'function') showToast(data.error || data.message || 'Could not send invoice email.', 'error');
+        return;
+      }
+      if (typeof showToast === 'function') showToast(data.message || 'Invoice emailed to customer.');
+    } catch {
+      if (typeof showToast === 'function') showToast('Network error while sending invoice email.', 'error');
+    } finally {
+      btn.disabled = false;
+      if (label) label.textContent = prevText || 'Email invoice';
+    }
+  });
+}
