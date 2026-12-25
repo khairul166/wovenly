@@ -426,6 +426,26 @@ function initProductPage() {
                     <ul class="pdp-details-list">
                       ${(Array.isArray(product.details) ? product.details : []).map((d) => `<li>${escapeHtml(d)}</li>`).join('')}
                     </ul>
+                    ${(() => {
+                      const sh = product.shipping || {};
+                      let wUnit = 'g';
+                      let dUnit = 'cm';
+                      try {
+                        const raw = window.localStorage.getItem('wv:admin:settings');
+                        if (raw) {
+                          const parsed = JSON.parse(raw);
+                          wUnit = parsed?.products?.weightUnit || wUnit;
+                          dUnit = parsed?.products?.dimensionsUnit || dUnit;
+                        }
+                      } catch {}
+                      const rows = [];
+                      if (sh.weight !== '' && sh.weight != null) rows.push(`<div><strong>Weight:</strong> ${escapeHtml(String(sh.weight))} ${escapeHtml(wUnit)}</div>`);
+                      const dims = [sh.length, sh.width, sh.height].filter((v) => v !== '' && v != null);
+                      if (dims.length) rows.push(`<div><strong>Dimensions:</strong> ${escapeHtml(dims.join(' × '))} ${escapeHtml(dUnit)}</div>`);
+                      if (sh.shippingClass) rows.push(`<div><strong>Shipping class:</strong> ${escapeHtml(sh.shippingClass)}</div>`);
+                      if (!rows.length) return '';
+                      return `<div style="display:flex;flex-direction:column;gap:4px;margin-block-start:var(--space-3);padding-block-start:var(--space-3);border-block-start:1px solid var(--color-stone);font-size:var(--text-sm);color:var(--color-ink);">${rows.join('')}</div>`;
+                    })()}
                   </div>
                 </div>
               </div>
@@ -453,27 +473,7 @@ function initProductPage() {
               <div id="pdp-acc-shipping" class="accordion__panel">
                 <div class="accordion__body">
                   <div class="accordion__inner text-muted">
-                    <p>Orders placed before 2:00 PM EST ship the same business day in plastic-free paper packaging. Try it at home for 30 days with prepaid return labels.</p>
-                    ${(() => {
-                      const sh = product.shipping || {};
-                      let wUnit = 'g';
-                      let dUnit = 'cm';
-                      try {
-                        const raw = window.localStorage.getItem('wv:admin:settings');
-                        if (raw) {
-                          const parsed = JSON.parse(raw);
-                          wUnit = parsed?.products?.weightUnit || wUnit;
-                          dUnit = parsed?.products?.dimensionsUnit || dUnit;
-                        }
-                      } catch {}
-                      const rows = [];
-                      if (sh.weight !== '' && sh.weight != null) rows.push(`<div><strong>Weight:</strong> ${escapeHtml(String(sh.weight))} ${escapeHtml(wUnit)}</div>`);
-                      const dims = [sh.length, sh.width, sh.height].filter((v) => v !== '' && v != null);
-                      if (dims.length) rows.push(`<div><strong>Dimensions:</strong> ${escapeHtml(dims.join(' × '))} ${escapeHtml(dUnit)}</div>`);
-                      if (sh.shippingClass) rows.push(`<div><strong>Shipping class:</strong> ${escapeHtml(sh.shippingClass)}</div>`);
-                      if (!rows.length) return '';
-                      return `<div style="display:flex;flex-direction:column;gap:4px;margin-block-start:var(--space-3);padding-block-start:var(--space-3);border-block-start:1px solid var(--color-stone);font-size:var(--text-sm);color:var(--color-ink);">${rows.join('')}</div>`;
-                    })()}
+                    Orders placed before 2:00 PM EST ship the same business day in plastic-free paper packaging. Try it at home for 30 days with prepaid return labels.
                   </div>
                 </div>
               </div>
