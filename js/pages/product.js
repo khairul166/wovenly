@@ -424,7 +424,7 @@ function initProductPage() {
                 <div class="accordion__body">
                   <div class="accordion__inner">
                     <ul class="pdp-details-list">
-                      ${product.details.map((d) => `<li>${escapeHtml(d)}</li>`).join('')}
+                      ${(Array.isArray(product.details) ? product.details : []).map((d) => `<li>${escapeHtml(d)}</li>`).join('')}
                     </ul>
                   </div>
                 </div>
