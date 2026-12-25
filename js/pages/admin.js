@@ -650,29 +650,32 @@ function getCustomersList() {
     map.set(key, existing);
   };
 
-  orders.forEach((o) => {
-    addCustomer({
-      name: o.customer?.name || o.address?.name,
-      email: o.customer?.email || o.email,
-      phone: o.customer?.phone || o.phone,
-      city: o.address?.city,
-      country: o.address?.country,
-      address: o.address,
-      order: o,
+  const _isLaravelMode = Boolean(document.querySelector('meta[name="csrf-token"]'));
+  if (!_isLaravelMode) {
+    orders.forEach((o) => {
+      addCustomer({
+        name: o.customer?.name || o.address?.name,
+        email: o.customer?.email || o.email,
+        phone: o.customer?.phone || o.phone,
+        city: o.address?.city,
+        country: o.address?.country,
+        address: o.address,
+        order: o,
+      });
     });
-  });
 
-  const activeUser = getUser();
-  if (activeUser?.email) {
-    const def = activeUser.addresses?.find((a) => a.isDefault) || activeUser.addresses?.[0];
-    addCustomer({
-      name: activeUser.name,
-      email: activeUser.email,
-      phone: activeUser.phone,
-      city: def?.city,
-      country: def?.country,
-      address: def,
-    });
+    const activeUser = getUser();
+    if (activeUser?.email) {
+      const def = activeUser.addresses?.find((a) => a.isDefault) || activeUser.addresses?.[0];
+      addCustomer({
+        name: activeUser.name,
+        email: activeUser.email,
+        phone: activeUser.phone,
+        city: def?.city,
+        country: def?.country,
+        address: def,
+      });
+    }
   }
 
   // Merge saved staff/custom users and any role overrides for order-derived customers
