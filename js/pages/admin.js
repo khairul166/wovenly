@@ -8139,7 +8139,7 @@ function renderProductFormView(root, { isEdit = false } = {}) {
                 <div class="editor-grid-3" data-js="pi-stock-managed" ${initialInv.manageStock ? '' : 'hidden'}>
                   <div class="field">
                     <label class="field__label" for="pf-stock-qty">Quantity</label>
-                    <input id="pf-stock-qty" class="field__input" type="number" min="0" name="stockQty" value="${escapeHtml(initialInv.quantity ?? '')}" placeholder="0">
+                    <input id="pf-stock-qty" class="field__input" type="number" name="stockQty" value="${escapeHtml(initialInv.quantity ?? '')}" placeholder="0">
                   </div>
                   <div class="field">
                     <label class="field__label" for="pf-low-stock">Low stock threshold</label>
@@ -9178,7 +9178,7 @@ function renderProductFormView(root, { isEdit = false } = {}) {
     const inventory = {
       sku: String(fd.get('sku') || '').trim(),
       manageStock: Boolean(fd.get('manageStock')),
-      quantity: Math.max(0, Number(fd.get('stockQty') || 0)),
+      quantity: Number(fd.get('stockQty') || 0),
       lowStockThreshold: Math.max(0, Number(fd.get('lowStockThreshold') || 5)),
       backorders: String(fd.get('backorders') || 'no'),
       status: String(fd.get('stockStatus') || 'instock'),

@@ -255,6 +255,43 @@ export function placeOrder(orderPayload) {
     ...orderPayload,
   };
   writeStorage(STORAGE_KEYS.ORDERS, [order, ...orders]);
+
+  // Automatically decrement product inventory (supports negative backorder stock)
+  try {
+    const rawProds = window.localStorage.getItem('wv:admin:products');
+    if (rawProds && Array.isArray(order.items) && order.items.length) {
+      const prods = JSON.parse(rawProds);
+      if (Array.isArray(prods)) {
+        let changed = false;
+        for (const item of order.items) {
+          const qty = Math.max(1, Number(item.qty) || 1);
+          const idx = prods.findIndex((p) => p.id === item.productId || p.slug === item.productId);
+          if (idx === -1) continue;
+          const p = { ...prods[idx] };
+          if (p.inventory && p.inventory.manageStock) {
+            const curQty = Number(p.inventory.quantity ?? 0);
+            const allowBack = p.inventory.backorders === 'yes' || p.inventory.backorders === 'notify';
+            const nextQty = allowBack ? curQty - qty : Math.max(0, curQty - qty);
+            p.inventory = { ...p.inventory, quantity: nextQty };
+            changed = true;
+          }
+          if (p.stock && typeof p.stock === 'object' && item.size && p.stock[item.size] !== undefined) {
+            const curSz = Number(p.stock[item.size]) || 0;
+            const allowBack = p.inventory?.backorders === 'yes' || p.inventory?.backorders === 'notify';
+            p.stock = { ...p.stock, [item.size]: allowBack ? curSz - qty : Math.max(0, curSz - qty) };
+            changed = true;
+          }
+          prods[idx] = p;
+        }
+        if (changed) {
+          window.localStorage.setItem('wv:admin:products', JSON.stringify(prods));
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('[Wovenly] Stock deduction skipped:', err);
+  }
+
   clearCart();
   setOrderNote('');
   return order;
