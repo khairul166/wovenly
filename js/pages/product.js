@@ -860,14 +860,61 @@ function initProductPage() {
       return;
     }
 
+    const getMaxAllowedQty = () => {
+      const inv = product.inventory || {};
+      const pType = String(product.productType || product.type || 'simple').toLowerCase();
+      const isVar = pType === 'variable' || (Array.isArray(product.variations) && product.variations.length > 0);
+      if (inv.soldIndividually) return 1;
+      if (!isVar) {
+        if (inv.manageStock) {
+          const back = inv.backorders || 'no';
+          if (back === 'yes' || back === 'notify') return 99;
+          return Math.max(0, Number(inv.quantity ?? 0));
+        }
+        return inv.status === 'outofstock' ? 0 : 99;
+      }
+      const back = inv.backorders || 'no';
+      if (back === 'yes' || back === 'notify') return 99;
+      return Math.max(0, stockForSize(selectedSize));
+    };
+
     if (e.target.closest('[data-js="pdp-inc"]')) {
-      qty = Math.min(stockForSize(selectedSize), 10, qty + 1);
+      const maxQty = getMaxAllowedQty();
+      const inv = product.inventory || {};
+      if (maxQty <= 0) {
+        showToast('This product is currently out of stock.');
+        return;
+      }
+      if (qty >= maxQty) {
+        showToast(inv.soldIndividually ? 'Limited to 1 item per order.' : `Only ${maxQty} left in stock.`);
+        return;
+      }
+      qty += 1;
       qs('[data-js="pdp-qty"]', root).textContent = String(qty);
+      if (inv.manageStock && inv.backorders === 'notify' && qty > Number(inv.quantity ?? 0)) {
+        const note = qs('[data-js="pdp-stock-note"]', root);
+        if (note) {
+          note.textContent = `Available on backorder (${qty - Number(inv.quantity ?? 0)} backordered)`;
+          note.classList.remove('pdp-stock-note--ok');
+        }
+      }
       return;
     }
 
     const addBtn = e.target.closest('[data-js="pdp-add"]');
     if (addBtn && addBtn.dataset.busy !== '1') {
+      const maxQty = getMaxAllowedQty();
+      if (maxQty <= 0) {
+        showToast('This product is currently out of stock.');
+        return;
+      }
+      if (qty > maxQty) {
+        qty = maxQty;
+        const qEl = qs('[data-js="pdp-qty"]', root);
+        if (qEl) qEl.textContent = String(qty);
+        showToast(`Quantity adjusted to available stock (${maxQty}).`);
+        return;
+      }
       const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       const originalHtml = addBtn.innerHTML;
       addBtn.dataset.busy = '1';
