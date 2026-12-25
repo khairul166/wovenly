@@ -189,14 +189,54 @@ function renderTabContent() {
     `;
     const form = qs('[data-js="profile-form"]', panel);
     bindFormValidation(form, async () => {
-      await fakeSubmit(qs('button[type="submit"]', form), 550);
+      const btn = qs('button[type="submit"]', form);
       const fd = new FormData(form);
-      updateUser({
-        name: String(fd.get('name') || ''),
-        email: String(fd.get('email') || ''),
-        phone: String(fd.get('phone') || ''),
+      const payload = {
+        name: String(fd.get('name') || '').trim(),
+        email: String(fd.get('email') || '').trim(),
+        phone: String(fd.get('phone') || '').trim(),
         birthday: String(fd.get('birthday') || ''),
-      });
+      };
+      const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+
+      if (csrf) {
+        btn.disabled = true;
+        btn.classList.add('is-loading');
+        try {
+          const res = await fetch('/api/v1/auth/profile', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+              'X-CSRF-TOKEN': csrf,
+            },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.ok) {
+            const firstErr = data.errors ? Object.values(data.errors).flat()[0] : null;
+            showToast(firstErr || data.error || data.message || 'Could not save profile.', 'error');
+            return;
+          }
+          updateUser({
+            name: data.user?.name ?? payload.name,
+            email: data.user?.email ?? payload.email,
+            phone: data.user?.phone ?? payload.phone,
+            birthday: payload.birthday,
+          });
+          showToast('Profile saved.');
+        } catch {
+          showToast('Network error while saving profile.', 'error');
+        } finally {
+          btn.disabled = false;
+          btn.classList.remove('is-loading');
+        }
+        return;
+      }
+
+      await fakeSubmit(btn, 550);
+      updateUser(payload);
       showToast('Profile saved.');
     });
     return;
