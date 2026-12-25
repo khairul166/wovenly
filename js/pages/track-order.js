@@ -247,10 +247,26 @@ function renderOrderResult(order, searchedId) {
   `;
 }
 
-function runLookup(orderId, email = '') {
+async function runLookup(orderId, email = '') {
   const cleanId = orderId.trim().toUpperCase();
   const url = `${window.location.pathname}?order=${encodeURIComponent(cleanId)}`;
   window.history.replaceState(null, '', url);
+
+  // Always check live Laravel DB first so status updates show instantly in any browser
+  if (cleanId) {
+    try {
+      const res = await fetch(`/api/v1/orders/${encodeURIComponent(cleanId)}`, {
+        headers: { Accept: 'application/json' },
+        cache: 'no-store',
+      });
+      if (res.ok) {
+        const liveOrder = await res.json();
+        renderOrderResult(liveOrder, cleanId);
+        return;
+      }
+    } catch {}
+  }
+
   const found = findOrder(cleanId, email);
   renderOrderResult(found, cleanId);
 }
