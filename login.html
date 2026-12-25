@@ -38,22 +38,22 @@
         <div class="auth-card">
           <div class="auth-card__head">
             <h1 class="auth-card__title">Sign in</h1>
-            <p class="text-muted">Access your orders, saved addresses, and wishlist. (Demo: use any valid email + 8-character password.)</p>
+            <p class="text-muted">Access your orders, saved addresses, and wishlist.</p>
           </div>
 
           <form class="stack" data-js="login-form">
             <div class="auth-alert" data-js="login-alert" role="alert" hidden></div>
 
             <div class="field">
-              <label class="field__label" for="login-email">Email address</label>
-              <input id="login-email" class="field__input" type="email" name="email" autocomplete="email" required placeholder="name@example.com" data-error-required="Enter your email address." aria-describedby="login-email-err">
+              <label class="field__label" for="login-email">Email or username</label>
+              <input id="login-email" class="field__input" type="text" name="email" autocomplete="username" required placeholder="name@example.com or username" data-error-required="Enter your email or username." aria-describedby="login-email-err">
               <p id="login-email-err" class="field__error" data-js="field-error" aria-live="polite" hidden></p>
             </div>
 
             <div class="field">
               <label class="field__label" for="login-password">Password</label>
               <div class="field__password-wrap">
-                <input id="login-password" class="field__input" type="password" name="password" autocomplete="current-password" minlength="8" required data-error-required="Enter your password." aria-describedby="login-pw-err">
+                <input id="login-password" class="field__input" type="password" name="password" autocomplete="current-password" required data-error-required="Enter your password." aria-describedby="login-pw-err">
                 <button type="button" class="field__password-toggle" data-js="toggle-password" aria-controls="login-password" aria-pressed="false" aria-label="Show password">
                   <svg class="icon icon--sm" aria-hidden="true"><use href="assets/icons/sprite.svg#eye"></use></svg>
                 </button>

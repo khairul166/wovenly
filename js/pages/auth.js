@@ -5,7 +5,7 @@
 
 import { bindFormValidation, fakeSubmit, getPasswordStrength, initPasswordToggles } from '../forms.js';
 import { login } from '../store.js';
-import { iconSvg, qs, showToast } from '../ui.js';
+import { escapeHtml, iconSvg, qs, showToast } from '../ui.js';
 
 function getNextUrl() {
   const params = new URLSearchParams(window.location.search);
@@ -28,20 +28,50 @@ function initLogin() {
     if (alertEl) alertEl.hidden = true;
     await fakeSubmit(submitBtn, 650);
 
-    // DEMO ONLY – accept any valid email + password >= 8 chars
-    if (password.length < 8) {
+    if (alertEl) { alertEl.hidden = true; alertEl.innerHTML = ''; }
+    try {
+      const res = await fetch('/api/v1/auth/login', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ login: email, password, remember: Boolean(form.querySelector('input[type="checkbox"]')?.checked) }),
+      });
+      if (res.status === 404) {
+        if (password.length < 8) {
+          if (alertEl) {
+            alertEl.hidden = false;
+            alertEl.innerHTML = `${iconSvg('alert-circle', 'icon--sm')}<span>Email or password is incorrect.</span>`;
+          }
+          return;
+        }
+        const nameFromEmail = email.split('@')[0].replace(/[._-]+/g, ' ');
+        const displayName = nameFromEmail.charAt(0).toUpperCase() + nameFromEmail.slice(1);
+        login({ email, name: displayName });
+        showToast(`Welcome back, ${displayName}.`);
+        window.location.href = getNextUrl();
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (alertEl) {
+          alertEl.hidden = false;
+          alertEl.innerHTML = `${iconSvg('alert-circle', 'icon--sm')}<span>${escapeHtml(data.error || data.message || 'Invalid email/username or password.')}</span>`;
+        }
+        return;
+      }
+      login({
+        name: data.user?.name || email,
+        username: data.user?.username || '',
+        email: data.user?.email || email,
+      });
+      showToast(`Welcome back, ${data.user?.name || email}.`);
+      window.location.href = data.redirect || getNextUrl();
+    } catch {
       if (alertEl) {
         alertEl.hidden = false;
-        alertEl.innerHTML = `${iconSvg('alert-circle', 'icon--sm')}<span>Email or password is incorrect.</span>`;
+        alertEl.innerHTML = `${iconSvg('alert-circle', 'icon--sm')}<span>Network error while signing in. Please try again.</span>`;
       }
-      return;
     }
-
-    const nameFromEmail = email.split('@')[0].replace(/[._-]+/g, ' ');
-    const displayName = nameFromEmail.charAt(0).toUpperCase() + nameFromEmail.slice(1);
-    login({ email, name: displayName });
-    showToast(`Welcome back, ${displayName}.`);
-    window.location.href = getNextUrl();
   });
 
   qs('[data-js="social-auth"]')?.addEventListener('click', (e) => {
@@ -76,6 +106,7 @@ function initRegister() {
 
   bindFormValidation(form, async () => {
     const name = (qs('#reg-name', form)?.value || '').trim();
+    const username = (qs('#reg-username', form)?.value || '').trim();
     const email = (qs('#reg-email', form)?.value || '').trim();
     const password = (qs('#reg-password', form)?.value || '').trim();
     const submitBtn = qs('button[type="submit"]', form);
@@ -90,12 +121,12 @@ function initRegister() {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ name, email, password }),
+        body: JSON.stringify({ name, username, email, password }),
       });
       if (res.status === 404) {
         // Static preview fallback (no Laravel backend)
         await fakeSubmit(submitBtn, 400);
-        login({ name, email });
+        login({ name, username, email });
         showToast(`Account created for ${name}.`);
         window.location.href = getNextUrl();
         return;
@@ -106,7 +137,7 @@ function initRegister() {
         if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = origHtml; }
         return;
       }
-      login({ name, email });
+      login({ name: data.user?.name || name, username: data.user?.username || username, email: data.user?.email || email });
       showToast('Account created! Please verify your email.');
       window.location.href = data.redirect || '/email/verify';
     } catch {
