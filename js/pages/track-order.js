@@ -261,7 +261,7 @@ async function runLookup(orderId, email = '') {
       });
       if (res.ok) {
         const liveOrder = await res.json();
-        renderOrderResult(liveOrder, cleanId);
+        renderOrderResult(buildOrderView(liveOrder), cleanId);
         return;
       }
     } catch {}
