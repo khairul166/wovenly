@@ -441,6 +441,8 @@ function initProductPage() {
                         }
                       } catch {}
                       const rows = [];
+                      const skuVal = String(product.sku || product.inventory?.sku || '').trim();
+                      if (skuVal) rows.push(`<div><strong>SKU:</strong> ${escapeHtml(skuVal)}</div>`);
                       if (sh.weight !== '' && sh.weight != null) rows.push(`<div><strong>Weight:</strong> ${escapeHtml(String(sh.weight))} ${escapeHtml(wUnit)}</div>`);
                       const dims = [sh.length, sh.width, sh.height].filter((v) => v !== '' && v != null);
                       if (dims.length) rows.push(`<div><strong>Dimensions:</strong> ${escapeHtml(dims.join(' × '))} ${escapeHtml(dUnit)}</div>`);
