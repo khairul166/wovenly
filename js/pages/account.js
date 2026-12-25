@@ -5,6 +5,7 @@
 
 import { initBangladeshAddressSelector } from '../data/bd-locations.js';
 import { bindFormValidation, fakeSubmit, initPasswordToggles } from '../forms.js';
+import { getPhoneValue, initPhoneInput } from '../phone-input.js';
 import { addToCart, getOrders, getUser, logout, updateUser, wishlistCount } from '../store.js';
 import { closeOverlay, escapeHtml, formatPrice, iconSvg, openOverlay, qs, qsa, showToast } from '../ui.js';
 
@@ -188,13 +189,15 @@ function renderTabContent() {
       </form>
     `;
     const form = qs('[data-js="profile-form"]', panel);
+    const phoneInput = qs('#prof-phone', form);
+    initPhoneInput(phoneInput);
     bindFormValidation(form, async () => {
       const btn = qs('button[type="submit"]', form);
       const fd = new FormData(form);
       const payload = {
         name: String(fd.get('name') || '').trim(),
         email: String(fd.get('email') || '').trim(),
-        phone: String(fd.get('phone') || '').trim(),
+        phone: getPhoneValue(phoneInput) || String(fd.get('phone') || '').trim(),
         birthday: String(fd.get('birthday') || ''),
       };
       const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');

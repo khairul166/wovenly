@@ -6,6 +6,7 @@
 import { buildMessengerOrderUrl, buildWhatsAppOrderUrl, getSocialChannels } from '../channels.js';
 import { ADMIN_KEYS, SHIPPING_METHODS } from '../config.js';
 import { initBangladeshAddressSelector } from '../data/bd-locations.js';
+import { getPhoneValue, initPhoneInput } from '../phone-input.js';
 import { getProduct } from '../data/products.js';
 import { drawCheck } from '../animations.js';
 import {
@@ -623,6 +624,7 @@ function initCheckout() {
   renderSummaryRows();
 
   // Initialize official Bangladesh cascading dropdowns (Country -> Division -> District -> City/Thana -> Postal code)
+  initPhoneInput(qs('#chk-phone', form));
   initBangladeshAddressSelector({
     countryEl: qs('#chk-country', root),
     divisionWrap: qs('[data-js="chk-division-wrap"]', root),
@@ -787,7 +789,7 @@ function initCheckout() {
     const shippingInfo = {
       name: String(data.get('name') || ''),
       email: String(data.get('email') || ''),
-      phone: String(data.get('phone') || ''),
+      phone: getPhoneValue(qs('#chk-phone', form)) || String(data.get('phone') || ''),
       street: String(data.get('street') || ''),
       division: String(data.get('division') || ''),
       city: String(data.get('city') || ''),

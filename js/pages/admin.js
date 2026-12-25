@@ -4,6 +4,7 @@
  * promo codes, and store settings persisted in localStorage (wv:admin:*).
  */
 
+import { initPhoneInputs } from '../phone-input.js';
 import {
   ADMIN_KEYS,
   DEFAULT_PROMOS,
@@ -15776,4 +15777,24 @@ if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', initAdmin);
 } else {
   initAdmin();
+}
+
+// Auto-enhance all phone inputs in Admin with intl-tel-input country code selector
+if (typeof document !== 'undefined') {
+  const wvEnhancePhones = () => {
+    try { initPhoneInputs(document.body); } catch {}
+  };
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', wvEnhancePhones, { once: true });
+  } else {
+    wvEnhancePhones();
+  }
+  const wvPhoneObs = new MutationObserver(() => {
+    if (document.querySelector('input[type="tel"]:not([data-iti-bound="1"]), input#set-phone:not([data-iti-bound="1"])')) {
+      wvEnhancePhones();
+    }
+  });
+  const startPhoneObs = () => wvPhoneObs.observe(document.body, { childList: true, subtree: true });
+  if (document.body) startPhoneObs();
+  else document.addEventListener('DOMContentLoaded', startPhoneObs, { once: true });
 }
