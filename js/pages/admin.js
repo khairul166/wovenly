@@ -406,6 +406,10 @@ function saveProductsList(list) {
 
 function getAllOrders() {
   const realOrders = getOrders();
+  // In Laravel mode (real DB), NEVER inject fake SEEDED_DEMO_ORDERS / demo users
+  if (document.querySelector('meta[name="csrf-token"]')) {
+    return realOrders.slice().sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  }
   const demoOrders = readJson(ADMIN_KEYS.DEMO_ORDERS, null);
   const seeded = Array.isArray(demoOrders) ? demoOrders : SEEDED_DEMO_ORDERS;
   const byId = new Map();
