@@ -5917,3 +5917,19 @@ button.analytics-range-pill[aria-expanded="true"] {
   background-color: var(--color-fern);
   margin-inline-end: 6px;
 }
+
+/* Inline Save Button Loading Spinner */
+@keyframes wv-btn-spin {
+  to { transform: rotate(360deg); }
+}
+
+.btn-spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: wv-btn-spin 0.65s linear infinite;
+  flex-shrink: 0;
+}

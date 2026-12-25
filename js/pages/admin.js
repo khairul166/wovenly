@@ -9252,11 +9252,35 @@ function renderProductFormView(root, { isEdit = false } = {}) {
       nextList.unshift(record);
     }
 
+    const submitBtn = e.target.querySelector('button[type="submit"]');
+    const origBtnHtml = submitBtn ? submitBtn.innerHTML : '';
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<span class="btn-spinner" aria-hidden="true"></span><span>Saving...</span>';
+    }
+
     saveProductsList(nextList);
-    showToast(isEdit ? `Saved "${record.name}".` : `Created "${record.name}".`);
+
+    // Update page heading/title in place without navigating away
+    const headingEl = qs('[data-js="admin-page-title"]');
+    if (headingEl) headingEl.textContent = isEdit ? `Edit ${record.name}` : `Edit ${record.name}`;
+    document.title = `Edit ${record.name} – Wovenly Admin`;
+
     setTimeout(() => {
-      window.location.href = 'products.html';
-    }, 320);
+      if (submitBtn) {
+        submitBtn.innerHTML = '<span>Saved &#10003;</span>';
+      }
+      showToast(isEdit ? `Saved "${record.name}".` : `Created "${record.name}".`);
+      setTimeout(() => {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = origBtnHtml || (isEdit ? 'Save changes' : 'Create product');
+        }
+        if (!isEdit) {
+          window.history.replaceState(null, '', `edit-product.html?id=${encodeURIComponent(record.id)}`);
+        }
+      }, 650);
+    }, 550);
   });
 }
 
