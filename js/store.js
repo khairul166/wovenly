@@ -294,6 +294,21 @@ export function placeOrder(orderPayload) {
 
   clearCart();
   setOrderNote('');
+
+  // Persist order straight to Laravel DB & deduct stock server-side
+  try {
+    fetch('/api/v1/orders', {
+      method: 'POST',
+      credentials: 'same-origin',
+      keepalive: true,
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      body: JSON.stringify(order),
+    }).catch((err) => console.warn('[Wovenly] Laravel order API skipped:', err));
+  } catch {}
+
   return order;
 }
 
