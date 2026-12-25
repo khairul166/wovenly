@@ -4950,11 +4950,23 @@ function renderSettingsView(root, section = 'general') {
       btn.innerHTML = '<span class="btn-spinner" aria-hidden="true"></span><span>Sending...</span>';
       try {
         const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+        const f = qs('[data-js="settings-emails-smtp-form"]', root);
+        const fd = f ? new FormData(f) : null;
+        const smtp = fd ? {
+          fromName: String(fd.get('fromName') || 'Wovenly').trim(),
+          fromEmail: String(fd.get('fromEmail') || '').trim(),
+          smtpDriver: String(fd.get('smtpDriver') || 'smtp'),
+          smtpHost: String(fd.get('smtpHost') || '').trim(),
+          smtpPort: Number(fd.get('smtpPort') || 587),
+          smtpEncryption: String(fd.get('smtpEncryption') || 'tls'),
+          smtpUsername: String(fd.get('smtpUsername') || '').trim(),
+          smtpPassword: String(fd.get('smtpPassword') || ''),
+        } : undefined;
         const res = await fetch('/api/v1/emails/test', {
           method: 'POST',
           credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf },
-          body: JSON.stringify({ to }),
+          body: JSON.stringify({ to, smtp }),
         });
         const data = await res.json().catch(() => ({}));
         if (res.ok) showToast(data.message || `Test email sent to ${to}.`);
