@@ -8100,7 +8100,7 @@ function renderProductFormView(root, { isEdit = false } = {}) {
                 <div class="editor-grid-2">
                   <div class="field">
                     <label class="field__label" for="pf-price">Regular price ($)</label>
-                    <input id="pf-price" class="field__input" type="number" step="0.01" min="0" name="price" value="${escapeHtml(existing ? (existing.price / 100).toFixed(2) : '')}" placeholder="68.00">
+                    <input id="pf-price" class="field__input" type="number" step="0.01" min="0" name="price" value="${escapeHtml(existing ? ((existing.comparePrice && existing.comparePrice > existing.price ? existing.comparePrice : existing.price) / 100).toFixed(2) : '')}" placeholder="68.00">
                   </div>
                   <div class="field">
                     <div class="pi-label-row">
