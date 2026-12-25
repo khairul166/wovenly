@@ -497,7 +497,7 @@ function initProductPage() {
             <h2>Designed for calm, daily wear</h2>
             <div>${safeRichHtml(product.description)}</div>
             <ul class="pdp-details-list">
-              ${product.details.map((d) => `<li>${escapeHtml(d)}</li>`).join('')}
+              ${(Array.isArray(product.details) ? product.details : []).map((d) => `<li>${escapeHtml(d)}</li>`).join('')}
             </ul>
           </div>
         </div>
