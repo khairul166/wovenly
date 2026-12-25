@@ -77,13 +77,42 @@ function initRegister() {
   bindFormValidation(form, async () => {
     const name = (qs('#reg-name', form)?.value || '').trim();
     const email = (qs('#reg-email', form)?.value || '').trim();
+    const password = (qs('#reg-password', form)?.value || '').trim();
     const submitBtn = qs('button[type="submit"]', form);
-    await fakeSubmit(submitBtn, 700);
+    const origHtml = submitBtn ? submitBtn.innerHTML : '';
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = 'Creating account...';
+    }
 
-    // DEMO ONLY – never store passwords
-    login({ name, email });
-    showToast(`Account created for ${name}.`);
-    window.location.href = getNextUrl();
+    try {
+      const res = await fetch('/api/v1/auth/register', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ name, email, password }),
+      });
+      if (res.status === 404) {
+        // Static preview fallback (no Laravel backend)
+        await fakeSubmit(submitBtn, 400);
+        login({ name, email });
+        showToast(`Account created for ${name}.`);
+        window.location.href = getNextUrl();
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data.error || data.message || 'Could not create account.');
+        if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = origHtml; }
+        return;
+      }
+      login({ name, email });
+      showToast('Account created! Please verify your email.');
+      window.location.href = data.redirect || '/email/verify';
+    } catch {
+      showToast('Network error while creating account.');
+      if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = origHtml; }
+    }
   });
 }
 

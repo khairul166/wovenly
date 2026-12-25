@@ -4811,41 +4811,154 @@ function renderSettingsView(root, section = 'general') {
 
   if (section === 'emails') {
     const em = s.emails || {};
+    const driver = em.smtpDriver || 'smtp';
+    const enc = em.smtpEncryption || 'tls';
     root.innerHTML = `
-      <form class="admin-card settings-card-max" data-js="settings-section-form" data-section="emails">
-        <div class="admin-card__head">
-          <div>
-            <h2 class="admin-card__title">Email sender &amp; notifications</h2>
-            <p class="admin-card__sub">Configure transactional email sender details and automated alerts.</p>
+      <form class="settings-card-max" style="display:flex;flex-direction:column;gap:var(--space-5);" data-js="settings-emails-smtp-form">
+        <!-- 1. Sender & Notifications -->
+        <section class="admin-card">
+          <div class="admin-card__head">
+            <div>
+              <h2 class="admin-card__title">Email sender &amp; notifications</h2>
+              <p class="admin-card__sub">Configure transactional email sender identity and automated alerts.</p>
+            </div>
           </div>
-        </div>
-        <div class="editor-grid-2">
+          <div class="editor-grid-2">
+            <div class="field">
+              <label class="field__label" for="se-name">From name</label>
+              <input id="se-name" class="field__input" type="text" name="fromName" value="${escapeHtml(em.fromName || 'Wovenly')}">
+            </div>
+            <div class="field">
+              <label class="field__label" for="se-addr">From email</label>
+              <input id="se-addr" class="field__input" type="email" name="fromEmail" value="${escapeHtml(em.fromEmail || s.email || 'hello@wovenly.test')}">
+            </div>
+          </div>
           <div class="field">
-            <label class="field__label" for="se-name">From name</label>
-            <input id="se-name" class="field__input" type="text" name="fromName" value="${escapeHtml(em.fromName || 'Wovenly')}">
+            <label class="field__label" for="se-footer">Email footer text</label>
+            <textarea id="se-footer" class="field__input field__input--textarea" style="min-height:80px;" name="footerText">${escapeHtml(em.footerText || 'Wovenly — Everyday pieces, made to last.')}</textarea>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:var(--space-2);">
+            <label class="checkbox">
+              <input class="checkbox__input" type="checkbox" name="requireEmailVerify" ${em.requireEmailVerify !== false ? 'checked' : ''}>
+              <span>Require email verification before customers can access their account</span>
+            </label>
+            <label class="checkbox">
+              <input class="checkbox__input" type="checkbox" name="orderConfirmEmail" ${em.orderConfirmEmail !== false ? 'checked' : ''}>
+              <span>Send order confirmation email to customer</span>
+            </label>
+            <label class="checkbox">
+              <input class="checkbox__input" type="checkbox" name="adminAlertEmail" ${em.adminAlertEmail !== false ? 'checked' : ''}>
+              <span>Notify store admin on new orders</span>
+            </label>
+          </div>
+        </section>
+
+        <!-- 2. SMTP Server Configuration -->
+        <section class="admin-card">
+          <div class="admin-card__head">
+            <div>
+              <h2 class="admin-card__title">SMTP mail server</h2>
+              <p class="admin-card__sub">Used live by Laravel to send email verification links, order confirmations, and alerts.</p>
+            </div>
+          </div>
+          <div class="editor-grid-3">
+            <div class="field">
+              <label class="field__label" for="se-driver">Mail driver</label>
+              <select id="se-driver" class="field__input field__select" name="smtpDriver">
+                <option value="smtp" ${driver === 'smtp' ? 'selected' : ''}>SMTP (live mail)</option>
+                <option value="log" ${driver === 'log' ? 'selected' : ''}>Log (local testing)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="field__label" for="se-port">SMTP port</label>
+              <input id="se-port" class="field__input" type="number" name="smtpPort" value="${escapeHtml(String(em.smtpPort ?? 587))}" placeholder="587">
+            </div>
+            <div class="field">
+              <label class="field__label" for="se-enc">Encryption</label>
+              <select id="se-enc" class="field__input field__select" name="smtpEncryption">
+                <option value="tls" ${enc === 'tls' ? 'selected' : ''}>TLS</option>
+                <option value="ssl" ${enc === 'ssl' ? 'selected' : ''}>SSL</option>
+                <option value="none" ${enc === 'none' ? 'selected' : ''}>None</option>
+              </select>
+            </div>
           </div>
           <div class="field">
-            <label class="field__label" for="se-addr">From email</label>
-            <input id="se-addr" class="field__input" type="email" name="fromEmail" value="${escapeHtml(em.fromEmail || s.email || 'hello@wovenly.example')}">
+            <label class="field__label" for="se-host">SMTP host</label>
+            <input id="se-host" class="field__input" type="text" name="smtpHost" value="${escapeHtml(em.smtpHost || '')}" placeholder="e.g. smtp.gmail.com or sandbox.smtp.mailtrap.io">
           </div>
-        </div>
-        <div class="field">
-          <label class="field__label" for="se-footer">Email footer text</label>
-          <textarea id="se-footer" class="field__input field__input--textarea" style="min-height:80px;" name="footerText">${escapeHtml(em.footerText || 'Wovenly — Everyday pieces, made to last.')}</textarea>
-        </div>
-        <div style="display:flex;flex-direction:column;gap:var(--space-2);">
-          <strong style="font-size:var(--text-sm);">Automated notifications</strong>
-          <label class="checkbox"><input class="checkbox__input" type="checkbox" name="notifyNewOrder" ${em.notifyNewOrder !== false ? 'checked' : ''}><span>New order placed (Admin &amp; Customer)</span></label>
-          <label class="checkbox"><input class="checkbox__input" type="checkbox" name="notifyProcessing" ${em.notifyProcessing !== false ? 'checked' : ''}><span>Order processing confirmation</span></label>
-          <label class="checkbox"><input class="checkbox__input" type="checkbox" name="notifyShipped" ${em.notifyShipped !== false ? 'checked' : ''}><span>Order shipped with tracking link</span></label>
-          <label class="checkbox"><input class="checkbox__input" type="checkbox" name="notifyDelivered" ${em.notifyDelivered !== false ? 'checked' : ''}><span>Order delivered follow-up</span></label>
-          <label class="checkbox"><input class="checkbox__input" type="checkbox" name="notifyLowStock" ${em.notifyLowStock !== false ? 'checked' : ''}><span>Low stock alert (Admin)</span></label>
-        </div>
-        <div class="drawer-sticky-actions">
-          <button type="submit" class="btn btn--primary">Save email settings</button>
-        </div>
+          <div class="editor-grid-2">
+            <div class="field">
+              <label class="field__label" for="se-user">SMTP username</label>
+              <input id="se-user" class="field__input" type="text" name="smtpUsername" value="${escapeHtml(em.smtpUsername || '')}" placeholder="your@email.com or Mailtrap user" autocomplete="off">
+            </div>
+            <div class="field">
+              <label class="field__label" for="se-pass">SMTP password / App password</label>
+              <input id="se-pass" class="field__input" type="password" name="smtpPassword" value="${escapeHtml(em.smtpPassword || '')}" placeholder="Enter SMTP or App Password" autocomplete="new-password">
+            </div>
+          </div>
+
+          <div style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--space-2);padding-block-start:var(--space-3);border-block-start:1px solid var(--color-stone);">
+            <div class="field" style="flex:1;min-width:220px;margin:0;">
+              <label class="field__label" for="se-test-to">Send test email to</label>
+              <input id="se-test-to" class="field__input" type="email" placeholder="you@example.com" value="${escapeHtml(s.email || '')}">
+            </div>
+            <button type="button" class="btn btn--secondary" data-js="se-send-test" style="height:40px;">Send test email</button>
+          </div>
+
+          <div class="drawer-sticky-actions">
+            <button type="submit" class="btn btn--primary">Save email &amp; SMTP settings</button>
+          </div>
+        </section>
       </form>
     `;
+
+    qs('[data-js="settings-emails-smtp-form"]', root)?.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(ev.target);
+      patchSettings({
+        emails: {
+          fromName: String(fd.get('fromName') || 'Wovenly').trim(),
+          fromEmail: String(fd.get('fromEmail') || '').trim(),
+          footerText: String(fd.get('footerText') || '').trim(),
+          requireEmailVerify: Boolean(fd.get('requireEmailVerify')),
+          orderConfirmEmail: Boolean(fd.get('orderConfirmEmail')),
+          adminAlertEmail: Boolean(fd.get('adminAlertEmail')),
+          smtpDriver: String(fd.get('smtpDriver') || 'smtp'),
+          smtpHost: String(fd.get('smtpHost') || '').trim(),
+          smtpPort: Number(fd.get('smtpPort') || 587),
+          smtpEncryption: String(fd.get('smtpEncryption') || 'tls'),
+          smtpUsername: String(fd.get('smtpUsername') || '').trim(),
+          smtpPassword: String(fd.get('smtpPassword') || ''),
+        },
+      });
+      showToast('Email & SMTP settings saved.');
+    });
+
+    qs('[data-js="se-send-test"]', root)?.addEventListener('click', async () => {
+      const btn = qs('[data-js="se-send-test"]', root);
+      const to = qs('#se-test-to', root)?.value?.trim();
+      if (!to) { showToast('Enter a recipient email address first.'); return; }
+      const orig = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = '<span class="btn-spinner" aria-hidden="true"></span><span>Sending...</span>';
+      try {
+        const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+        const res = await fetch('/api/v1/emails/test', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf },
+          body: JSON.stringify({ to }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) showToast(data.message || `Test email sent to ${to}.`);
+        else showToast(data.error || 'Could not send test email. Check SMTP credentials.');
+      } catch (err) {
+        showToast('Network error while sending test email.');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = orig;
+      }
+    });
     return;
   }
 
