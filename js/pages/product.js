@@ -21,6 +21,7 @@ import {
   qsa,
   renderProductCard,
   renderRating,
+  resolveSalePrice,
   showToast,
 } from '../ui.js';
 
@@ -242,7 +243,8 @@ function initProductPage() {
     return `${imgSlides}${vidSlides}`;
   };
 
-  const savings = product.comparePrice ? product.comparePrice - product.price : 0;
+  const pricing = resolveSalePrice(product);
+  const savings = pricing.savings;
   const stockForSize = (size) => product.stock?.[size] ?? 10;
 
   const root = qs('[data-js="pdp-root"]');
@@ -294,8 +296,8 @@ function initProductPage() {
 
           <div class="pdp-panel__price-row">
             <div class="price pdp-panel__price">
-              <span class="price__current">${escapeHtml(formatPrice(product.price))}</span>
-              ${product.comparePrice ? `<span class="price__old">${escapeHtml(formatPrice(product.comparePrice))}</span>` : ''}
+              <span class="price__current">${escapeHtml(formatPrice(pricing.price))}</span>
+              ${pricing.comparePrice ? `<span class="price__old">${escapeHtml(formatPrice(pricing.comparePrice))}</span>` : ''}
             </div>
             ${savings > 0 ? `<span class="badge badge--sale">Save ${escapeHtml(formatPrice(savings))}</span>` : ''}
           </div>

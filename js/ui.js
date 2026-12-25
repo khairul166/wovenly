@@ -74,6 +74,34 @@ export function formatPrice(cents) {
   return formatMoneyCustom((cents || 0) / 100, getActiveCurrency());
 }
 
+/**
+ * Respects product.saleSchedule ({ from, to }) / saleFrom / saleTo date+time.
+ * Returns { price, comparePrice, savings, onSale } for the current moment.
+ */
+export function resolveSalePrice(product) {
+  const rawPrice = Number(product?.price || 0);
+  const rawCompare = product?.comparePrice ? Number(product.comparePrice) : 0;
+  if (!(rawCompare > rawPrice)) {
+    return { price: rawPrice, comparePrice: null, savings: 0, onSale: false };
+  }
+  const fromStr = String(product?.saleSchedule?.from || product?.saleFrom || '').trim();
+  const toStr = String(product?.saleSchedule?.to || product?.saleTo || '').trim();
+  const now = Date.now();
+  if (fromStr) {
+    const start = new Date(fromStr.length === 10 ? `${fromStr}T00:00:00` : fromStr).getTime();
+    if (!Number.isNaN(start) && now < start) {
+      return { price: rawCompare, comparePrice: null, savings: 0, onSale: false };
+    }
+  }
+  if (toStr) {
+    const end = new Date(toStr.length === 10 ? `${toStr}T23:59:59` : toStr).getTime();
+    if (!Number.isNaN(end) && now > end) {
+      return { price: rawCompare, comparePrice: null, savings: 0, onSale: false };
+    }
+  }
+  return { price: rawPrice, comparePrice: rawCompare, savings: rawCompare - rawPrice, onSale: true };
+}
+
 export function escapeHtml(str) {
   return String(str ?? '')
     .replaceAll('&', '&amp;')
@@ -357,8 +385,9 @@ function getLowestStock(stock = {}) {
 
 export function renderProductCard(product, { wishlisted = false } = {}) {
   const [front, alt] = product.images;
-  const discountPct = product.comparePrice
-    ? Math.round(((product.comparePrice - product.price) / product.comparePrice) * 100)
+  const _pricing = resolveSalePrice(product);
+  const discountPct = _pricing.comparePrice
+    ? Math.round(((_pricing.comparePrice - _pricing.price) / _pricing.comparePrice) * 100)
     : 0;
   const lowStock = getLowestStock(product.stock) <= 3;
 
@@ -474,8 +503,8 @@ export function renderProductCard(product, { wishlisted = false } = {}) {
           <a class="product-card__link" href="product.html?id=${encodeURIComponent(product.id)}">${escapeHtml(product.name)}</a>
         </h3>
         <div class="price">
-          <span class="price__current">${escapeHtml(formatPrice(product.price))}</span>
-          ${product.comparePrice ? `<span class="price__old">${escapeHtml(formatPrice(product.comparePrice))}</span>` : ''}
+          <span class="price__current">${escapeHtml(formatPrice(_pricing.price))}</span>
+          ${_pricing.comparePrice ? `<span class="price__old">${escapeHtml(formatPrice(_pricing.comparePrice))}</span>` : ''}
         </div>
         <div class="product-card__swatches" role="group" aria-label="Colors for ${escapeHtml(product.name)}">
           ${swatchesHtml}
