@@ -8113,15 +8113,15 @@ function renderProductFormView(root, { isEdit = false } = {}) {
                 <div class="pi-sale-schedule" data-js="pf-sale-schedule" ${hasSaleSchedule ? '' : 'hidden'}>
                   <div class="editor-grid-2">
                     <div class="field">
-                      <label class="field__label" for="pf-sale-from">Sale start date</label>
-                      <input id="pf-sale-from" class="field__input" type="date" name="saleFrom" value="${escapeHtml(initialSaleSchedule.from || '')}">
+                      <label class="field__label" for="pf-sale-from">Sale start date &amp; time</label>
+                      <input id="pf-sale-from" class="field__input" type="datetime-local" name="saleFrom" value="${escapeHtml(initialSaleSchedule.from ? (initialSaleSchedule.from.length === 10 ? initialSaleSchedule.from + 'T00:00' : initialSaleSchedule.from.slice(0, 16)) : '')}">
                     </div>
                     <div class="field">
-                      <label class="field__label" for="pf-sale-to">Sale end date</label>
-                      <input id="pf-sale-to" class="field__input" type="date" name="saleTo" value="${escapeHtml(initialSaleSchedule.to || '')}">
+                      <label class="field__label" for="pf-sale-to">Sale end date &amp; time</label>
+                      <input id="pf-sale-to" class="field__input" type="datetime-local" name="saleTo" value="${escapeHtml(initialSaleSchedule.to ? (initialSaleSchedule.to.length === 10 ? initialSaleSchedule.to + 'T23:59' : initialSaleSchedule.to.slice(0, 16)) : '')}">
                     </div>
                   </div>
-                  <p class="admin-card__sub">The sale price applies from 00:00 on the start date through 23:59 on the end date. Leave blank for no limit.</p>
+                  <p class="admin-card__sub">Choose the exact date and time for flash sales. Leave blank for no limit.</p>
                 </div>
                 <p class="admin-card__sub">If a sale price is entered, regular price displays crossed out on the storefront.</p>
               </div>
