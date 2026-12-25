@@ -304,6 +304,18 @@ function initProductPage() {
 
           <div class="pdp-panel__desc">${safeRichHtml(product.shortDescription || product.description)}</div>
 
+          ${(() => {
+            const pType = String(product.productType || product.type || 'simple').toLowerCase();
+            const isVariable = pType === 'variable' || (Array.isArray(product.variations) && product.variations.length > 0);
+            if (!isVariable) {
+              const totalStock = Object.values(product.stock || {}).reduce((a, b) => a + (Number(b) || 0), 0) || Number(product.inventory?.quantity || 0);
+              return `
+                <p class="pdp-stock-note ${totalStock > 5 ? 'pdp-stock-note--ok' : ''}" data-js="pdp-stock-note">
+                  ${totalStock <= 0 ? 'Out of stock' : totalStock <= 5 ? `Only ${totalStock} left in stock` : 'In stock · Ships within 24 hours'}
+                </p>
+              `;
+            }
+            return `
           <div class="pdp-option">
             <div class="pdp-option__head">
               <span>Color: <strong data-js="pdp-color-label">${escapeHtml(product.colors[0]?.name || '')}</strong></span>
@@ -338,7 +350,8 @@ function initProductPage() {
             <p class="pdp-stock-note ${stockForSize(selectedSize) > 5 ? 'pdp-stock-note--ok' : ''}" data-js="pdp-stock-note">
               ${stockForSize(selectedSize) <= 5 ? `Only ${stockForSize(selectedSize)} left in size ${selectedSize}` : 'In stock · Ships within 24 hours'}
             </p>
-          </div>
+          </div>`;
+          })()}
 
           <div class="pdp-cta-row" data-js="pdp-main-cta">
             <div class="qty-stepper" aria-label="Quantity">
