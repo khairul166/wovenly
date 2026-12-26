@@ -566,7 +566,6 @@ function initProductPage() {
 
         <div class="pdp-tabs-content" data-js="pdp-tab-panel-description">
           <div class="prose stack">
-            <h2>Designed for calm, daily wear</h2>
             <div>${safeRichHtml(product.description)}</div>
           </div>
         </div>
