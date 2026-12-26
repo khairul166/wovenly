@@ -9356,6 +9356,16 @@ function renderProductFormView(root, { isEdit = false } = {}) {
 
     const selectedBrands = Array.from(formEl.querySelectorAll('input[name="brands"]:checked')).map((el) => el.value);
     const nextList = getProductsList();
+    if (inventory.sku) {
+      const targetSku = inventory.sku.toLowerCase();
+      const dup = nextList.find((p) => p.id !== id && String(p.sku || p.inventory?.sku || '').trim().toLowerCase() === targetSku);
+      if (dup) {
+        setActivePiTab('inventory');
+        showToast(`SKU "${inventory.sku}" is already used by "${dup.name}". Product SKU must be unique.`, 'error');
+        qs('#pf-sku', root)?.focus();
+        return;
+      }
+    }
     const record = {
       ...(existing || {
         rating: 5.0,
