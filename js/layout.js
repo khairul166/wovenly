@@ -1251,11 +1251,45 @@ export function initNewsletterForms(root = document) {
   qsa('[data-js="newsletter-form"]', root).forEach((form) => {
     bindFormValidation(form, async () => {
       const submitBtn = qs('button[type="submit"]', form);
-      await fakeSubmit(submitBtn, 650);
+      const emailInput = qs('input[type="email"]', form);
+      const email = String(emailInput?.value || '').trim();
+      const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+
+      let message = "You're in. Welcome to Wovenly.";
+      if (csrf && email) {
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.classList.add('is-loading');
+        }
+        try {
+          const res = await fetch('/api/v1/newsletter', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+              'X-CSRF-TOKEN': csrf,
+            },
+            body: JSON.stringify({ email, source: 'footer' }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.ok) {
+            if (submitBtn) { submitBtn.disabled = false; submitBtn.classList.remove('is-loading'); }
+            return;
+          }
+          if (data.message) message = data.message;
+        } catch {
+          if (submitBtn) { submitBtn.disabled = false; submitBtn.classList.remove('is-loading'); }
+          return;
+        }
+      } else {
+        await fakeSubmit(submitBtn, 650);
+      }
+
       form.innerHTML = `
         <div class="newsletter-form__success" role="status">
           ${iconSvg('check', 'icon--sm')}
-          <span>You're in. Check your inbox to confirm.</span>
+          <span>${message}</span>
         </div>
       `;
     });

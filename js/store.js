@@ -247,12 +247,13 @@ export function setOrderNote(note) {
 }
 
 export function placeOrder(orderPayload) {
+  const { createAccount, ...safePayload } = orderPayload || {};
   const orders = getOrders();
   const order = {
     id: `WV-${Math.floor(100000 + Math.random() * 900000)}`,
     createdAt: new Date().toISOString(),
     status: 'processing',
-    ...orderPayload,
+    ...safePayload,
   };
   writeStorage(STORAGE_KEYS.ORDERS, [order, ...orders]);
 
@@ -305,7 +306,7 @@ export function placeOrder(orderPayload) {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
       },
-      body: JSON.stringify(order),
+      body: JSON.stringify(createAccount ? { ...order, createAccount } : order),
     }).catch((err) => console.warn('[Wovenly] Laravel order API skipped:', err));
   } catch {}
 

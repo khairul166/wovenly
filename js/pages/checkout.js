@@ -799,8 +799,9 @@ function initCheckout() {
       method: methodObj.label,
     };
 
-    // DEMO ONLY – create guest account (never stores passwords in localStorage)
-    if (!user && qs('[data-js="create-account-toggle"]', form)?.checked) {
+    const wantsAccount = !user && Boolean(qs('[data-js="create-account-toggle"]', form)?.checked);
+    const accountPassword = wantsAccount ? String(data.get('accountPassword') || '') : '';
+    if (wantsAccount) {
       login({
         name: shippingInfo.name,
         email: shippingInfo.email,
@@ -880,6 +881,7 @@ function initCheckout() {
       billing: billingInfo,
       paymentMethod: payObj?.label || payObj?.name || 'Cash on delivery',
       note: orderNote,
+      ...(accountPassword ? { createAccount: { password: accountPassword } } : {}),
     });
 
     window.location.href = 'order-confirmation.html';
