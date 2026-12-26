@@ -7647,7 +7647,24 @@ function openProductMediaPicker({ mode = 'single', allowVideo = false, title = '
             const isVid = file.type.startsWith('video/') || /\.(mp4|webm|mov|m4v|ogg)$/i.test(file.name);
             const mediaType = isVid ? 'video' : 'photo';
             let mediaSrc = '';
-            if (isVid && file.size > 4 * 1024 * 1024) {
+            let serverUrl = '';
+            const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            if (csrf) {
+              const fd = new FormData();
+              fd.append('file', file);
+              const upRes = await fetch('/api/v1/media/upload', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrf },
+                body: fd,
+              });
+              const upData = await upRes.json().catch(() => ({}));
+              if (!upRes.ok || !upData.ok || !upData.media?.url) {
+                throw new Error(upData.message || upData.error || 'Upload failed');
+              }
+              mediaSrc = upData.media.url;
+              serverUrl = upData.media.url;
+            } else if (isVid && file.size > 4 * 1024 * 1024) {
               mediaSrc = URL.createObjectURL(file);
               usedSessionVideo = true;
             } else {
