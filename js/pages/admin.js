@@ -9838,6 +9838,58 @@ function openAddMediaModal() {
     `;
 
     let persistedSrc = '';
+    let realGeneratedUrl = generatedUrl;
+    let realMediaId = mediaId;
+    const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+    activeObjectUrl = URL.createObjectURL(file);
+
+    if (csrf) {
+      const fill = qs('[data-js="gm-progress-fill"]', body);
+      const txt = qs('[data-js="gm-progress-text"]', body);
+      if (fill) fill.style.width = '45%';
+      if (txt) txt.textContent = `Uploading to server · ${formatBytes(file.size)}`;
+
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('title', baseName);
+
+      fetch('/api/v1/media/upload', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrf },
+        body: fd,
+      })
+        .then(async (res) => {
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.ok || !data.media?.url) {
+            throw new Error(data.message || data.error || 'Upload failed');
+          }
+          persistedSrc = data.media.url;
+          realGeneratedUrl = data.media.url;
+          realMediaId = `MED-${data.media.id}`;
+          if (fill) fill.style.width = '100%';
+          if (txt) txt.textContent = `100% · Saved to database`;
+          setTimeout(() => {
+            renderDetailsStep({
+              file,
+              mediaType,
+              mediaId: realMediaId,
+              baseName,
+              generatedUrl: realGeneratedUrl,
+              previewUrl: persistedSrc,
+              getPersistedSrc: () => persistedSrc,
+              isSessionOnly: false,
+            });
+          }, 150);
+        })
+        .catch((err) => {
+          if (fill) fill.style.width = '100%';
+          if (txt) txt.textContent = `Upload error: ${err.message}`;
+          showToast(`Upload failed: ${err.message}`, 'error');
+        });
+      return;
+    }
+
     const canPersistDataUrl = mediaType === 'photo' && file.size <= 1.5 * 1024 * 1024;
     if (canPersistDataUrl) {
       const reader = new FileReader();
@@ -9846,8 +9898,6 @@ function openAddMediaModal() {
       };
       reader.readAsDataURL(file);
     }
-
-    activeObjectUrl = URL.createObjectURL(file);
 
     let pct = 12;
     clearInterval(uploadInterval);
