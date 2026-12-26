@@ -2009,7 +2009,7 @@ function renderOrdersView(root) {
 function renderCustomersView(root) {
   const allUsers = getCustomersList();
   const roleCounts = { all: allUsers.length };
-  USER_ROLES.forEach((r) => {
+  getRolesList().forEach((r) => {
     roleCounts[r.id] = allUsers.filter((u) => (u.role || 'customer') === r.id).length;
   });
 
@@ -2020,7 +2020,7 @@ function renderCustomersView(root) {
   const term = state.search.trim().toLowerCase();
   if (term) {
     list = list.filter((c) => {
-      const roleLabel = USER_ROLES.find((r) => r.id === (c.role || 'customer'))?.label || c.role || '';
+      const roleLabel = getRolesList().find((r) => r.id === (c.role || 'customer'))?.label || c.role || '';
       return (
         c.name.toLowerCase().includes(term) ||
         c.email.toLowerCase().includes(term) ||
@@ -2059,7 +2059,7 @@ function renderCustomersView(root) {
             <span>All</span>
             <span class="segmented__count">${roleCounts.all}</span>
           </button>
-          ${USER_ROLES.map(
+          ${getRolesList().map(
             (r) => `
               <button type="button" class="segmented__btn ${state.customerRoleFilter === r.id ? 'is-active' : ''}" data-js="user-role-filter" data-role="${r.id}">
                 <span>${escapeHtml(r.label)}</span>
@@ -2081,7 +2081,7 @@ function renderCustomersView(root) {
               <span class="gallery-bulk-bar__count">${selectedCount} selected</span>
               <select class="admin-select" data-js="user-bulk-role-select" aria-label="Change role for selected users" style="height:36px;">
                 <option value="">Change role...</option>
-                ${USER_ROLES.map((r) => `<option value="${r.id}">${escapeHtml(r.label)}</option>`).join('')}
+                ${getRolesList().map((r) => `<option value="${r.id}">${escapeHtml(r.label)}</option>`).join('')}
               </select>
               <button type="button" class="btn btn--secondary btn--sm" data-js="user-bulk-role-apply">Apply</button>
               <button type="button" class="btn btn--secondary btn--sm" data-js="user-bulk-status" data-status="active">Set Active</button>
@@ -2121,7 +2121,7 @@ function renderCustomersView(root) {
                   .map((c) => {
                     const key = userKey(c);
                     const isChecked = state.userSelected.has(key);
-                    const roleDef = USER_ROLES.find((r) => r.id === (c.role || 'customer')) || USER_ROLES[0];
+                    const roleDef = getRolesList().find((r) => r.id === (c.role || 'customer')) || getRolesList()[0];
                     const viewHref = `view-user.html?email=${encodeURIComponent(c.email)}`;
                     return `
                       <tr class="${isChecked ? 'cat-row--selected' : ''}">
@@ -2223,7 +2223,7 @@ function renderCustomersView(root) {
     }
     const keys = Array.from(state.userSelected);
     applyBulkOverride(keys, { role: nextRole });
-    const roleLabel = USER_ROLES.find((r) => r.id === nextRole)?.label || nextRole;
+    const roleLabel = getRolesList().find((r) => r.id === nextRole)?.label || nextRole;
     state.userSelected.clear();
     showToast(`Updated ${keys.length} ${keys.length === 1 ? 'user' : 'users'} to ${roleLabel}.`);
     renderActiveTab();
@@ -2275,7 +2275,7 @@ function renderViewUserView(root) {
     return;
   }
 
-  const roleDef = USER_ROLES.find((r) => r.id === (user.role || 'customer')) || USER_ROLES[0];
+  const roleDef = getRolesList().find((r) => r.id === (user.role || 'customer')) || getRolesList()[0];
   const titleEl = qs('[data-js="admin-page-title"]');
   const subEl = qs('[data-js="admin-page-subtitle"]');
   if (titleEl) titleEl.textContent = user.name;
@@ -2327,7 +2327,7 @@ function renderViewUserView(root) {
             <div class="field">
               <label class="field__label" for="vu-role">Assigned role</label>
               <select id="vu-role" class="field__input field__select" name="role">
-                ${USER_ROLES.map((r) => `<option value="${r.id}" ${(user.role || 'customer') === r.id ? 'selected' : ''}>${escapeHtml(r.label)}</option>`).join('')}
+                ${getRolesList().map((r) => `<option value="${r.id}" ${(user.role || 'customer') === r.id ? 'selected' : ''}>${escapeHtml(r.label)}</option>`).join('')}
               </select>
             </div>
             <div class="field">
@@ -2436,7 +2436,7 @@ function renderViewUserView(root) {
       });
     }
     saveStoredUsers(stored);
-    const nextDef = USER_ROLES.find((r) => r.id === nextRole) || USER_ROLES[0];
+    const nextDef = getRolesList().find((r) => r.id === nextRole) || getRolesList()[0];
     const pill = qs('[data-js="vu-role-pill"]', root);
     if (pill) {
       pill.textContent = nextDef.label;
@@ -2497,7 +2497,7 @@ function renderAddUserView(root) {
             <div class="field">
               <label class="field__label" for="au-role">Role</label>
               <select id="au-role" class="field__input field__select" name="role">
-                ${USER_ROLES.map((r) => `<option value="${r.id}">${escapeHtml(r.label)}</option>`).join('')}
+                ${getRolesList().map((r) => `<option value="${r.id}">${escapeHtml(r.label)}</option>`).join('')}
               </select>
             </div>
             <div class="field">
