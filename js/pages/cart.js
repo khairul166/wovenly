@@ -148,6 +148,40 @@ function updateOrderSummary({ animate = false } = {}) {
   }, 420);
 }
 
+function renderCrossSellsSection(cartItems) {
+  const inBag = new Set(cartItems.map((it) => it.productId));
+  const crossIds = [];
+  for (const it of cartItems) {
+    const p = getProduct(it.productId);
+    const list = Array.isArray(p?.linkedProducts?.crossSells) ? p.linkedProducts.crossSells : [];
+    for (const cid of list) {
+      if (cid && !inBag.has(cid) && !crossIds.includes(cid)) {
+        crossIds.push(cid);
+      }
+    }
+  }
+  const products = crossIds
+    .map((cid) => PRODUCTS.find((p) => p.id === cid || p.slug === cid))
+    .filter(Boolean)
+    .slice(0, 4);
+
+  if (!products.length) return '<div data-js="cart-cross-sells"></div>';
+
+  return `
+    <section class="section" data-js="cart-cross-sells" style="padding-bottom:0;">
+      <div class="section-header">
+        <div class="section-header__copy">
+          <h2>You may also need</h2>
+          <p class="text-muted">Hand-picked pairings for the pieces in your bag.</p>
+        </div>
+      </div>
+      <div class="product-grid">
+        ${products.map((p) => renderProductCard(p, { wishlisted: isWished(p.id) })).join('')}
+      </div>
+    </section>
+  `;
+}
+
 function renderCartPage({ animateSummary = false } = {}) {
   const root = qs('[data-js="cart-root"]');
   const titleEl = qs('[data-js="cart-title"]');
@@ -194,6 +228,8 @@ function renderCartPage({ animateSummary = false } = {}) {
     if (shipText) shipText.textContent = renderShippingText(totals);
     if (shipFill) shipFill.style.transform = `scaleX(${totals.freeShippingProgress})`;
     updateOrderSummary({ animate: animateSummary });
+    const crossEl = qs('[data-js="cart-cross-sells"]', root);
+    if (crossEl) crossEl.outerHTML = renderCrossSellsSection(items);
     return;
   }
 
@@ -258,6 +294,7 @@ function renderCartPage({ animateSummary = false } = {}) {
         </div>
       </aside>
     </div>
+    ${renderCrossSellsSection(items)}
   `;
 }
 
