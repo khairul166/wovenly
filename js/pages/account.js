@@ -15,13 +15,42 @@ if (!user) {
 }
 
 let activeTab = 'overview';
+let dbOrders = null;
+const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+
+function getAccountOrders() {
+  return Array.isArray(dbOrders) ? dbOrders : getOrders();
+}
+
+async function hydrateAccountFromDb() {
+  if (!csrfToken) return;
+  try {
+    const [ordRes, addrRes] = await Promise.all([
+      fetch('/api/v1/my-orders', { credentials: 'same-origin', headers: { Accept: 'application/json' } }),
+      fetch('/api/v1/my-addresses', { credentials: 'same-origin', headers: { Accept: 'application/json' } }),
+    ]);
+    if (ordRes.ok) {
+      const ordData = await ordRes.json();
+      if (Array.isArray(ordData.orders)) dbOrders = ordData.orders;
+    }
+    if (addrRes.ok) {
+      const addrData = await addrRes.json();
+      if (Array.isArray(addrData.addresses)) {
+        updateUser({ addresses: addrData.addresses });
+      }
+    }
+    renderTabContent();
+  } catch {
+    // Keep existing cached state if offline
+  }
+}
 
 function renderTabContent() {
   const currentUser = getUser();
   const panel = qs('[data-js="account-panel"]');
   if (!panel || !currentUser) return;
 
-  const orders = getOrders();
+  const orders = getAccountOrders();
   const saved = wishlistCount();
 
   qsa('[data-js="account-tab"]').forEach((btn) => {
@@ -273,7 +302,42 @@ function renderTabContent() {
     initPasswordToggles(panel);
     const form = qs('[data-js="security-form"]', panel);
     bindFormValidation(form, async () => {
-      await fakeSubmit(qs('button[type="submit"]', form), 600);
+      const btn = qs('button[type="submit"]', form);
+      const currentPassword = qs('#sec-current', form)?.value || '';
+      const newPassword = qs('#sec-new', form)?.value || '';
+
+      if (csrfToken) {
+        btn.disabled = true;
+        btn.classList.add('is-loading');
+        try {
+          const res = await fetch('/api/v1/auth/password', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+              'X-CSRF-TOKEN': csrfToken,
+            },
+            body: JSON.stringify({ current_password: currentPassword, password: newPassword }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.ok) {
+            const firstErr = data.errors ? Object.values(data.errors).flat()[0] : null;
+            showToast(firstErr || data.error || data.message || 'Could not update password.', 'error');
+            return;
+          }
+          form.reset();
+          showToast(data.message || 'Password updated.');
+        } catch {
+          showToast('Network error while updating password.', 'error');
+        } finally {
+          btn.disabled = false;
+          btn.classList.remove('is-loading');
+        }
+        return;
+      }
+
+      await fakeSubmit(btn, 600);
       form.reset();
       showToast('Password updated (demo).');
     });
@@ -298,7 +362,7 @@ function bindEvents() {
 
     const buyAgain = e.target.closest('[data-js="buy-again"]');
     if (buyAgain) {
-      const order = getOrders().find((o) => o.id === buyAgain.dataset.orderId);
+      const order = getAccountOrders().find((o) => o.id === buyAgain.dataset.orderId);
       if (order) {
         (order.items || []).forEach((it) =>
           addToCart({ productId: it.productId, size: it.size, color: it.color, qty: it.qty })
@@ -316,8 +380,24 @@ function bindEvents() {
 
     const delAddr = e.target.closest('[data-js="delete-addr"]');
     if (delAddr) {
+      const id = delAddr.dataset.id;
+      if (csrfToken) {
+        fetch(`/api/v1/my-addresses/${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+          credentials: 'same-origin',
+          headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken },
+        })
+          .then((r) => r.json())
+          .then((d) => {
+            if (Array.isArray(d.addresses)) updateUser({ addresses: d.addresses });
+            renderTabContent();
+            showToast('Address removed.');
+          })
+          .catch(() => showToast('Could not remove address.', 'error'));
+        return;
+      }
       const cur = getUser();
-      updateUser({ addresses: (cur.addresses || []).filter((a) => a.id !== delAddr.dataset.id) });
+      updateUser({ addresses: (cur.addresses || []).filter((a) => a.id !== id) });
       renderTabContent();
       showToast('Address removed.');
       return;
@@ -325,9 +405,25 @@ function bindEvents() {
 
     const defAddr = e.target.closest('[data-js="set-default-addr"]');
     if (defAddr) {
+      const id = defAddr.dataset.id;
+      if (csrfToken) {
+        fetch(`/api/v1/my-addresses/${encodeURIComponent(id)}/default`, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken },
+        })
+          .then((r) => r.json())
+          .then((d) => {
+            if (Array.isArray(d.addresses)) updateUser({ addresses: d.addresses });
+            renderTabContent();
+            showToast('Default address updated.');
+          })
+          .catch(() => showToast('Could not update default address.', 'error'));
+        return;
+      }
       const cur = getUser();
       updateUser({
-        addresses: (cur.addresses || []).map((a) => ({ ...a, isDefault: a.id === defAddr.dataset.id })),
+        addresses: (cur.addresses || []).map((a) => ({ ...a, isDefault: a.id === id })),
       });
       renderTabContent();
       showToast('Default address updated.');
@@ -335,6 +431,16 @@ function bindEvents() {
     }
 
     if (e.target.closest('[data-js="signout-all"]')) {
+      if (csrfToken) {
+        fetch('/api/v1/auth/logout-all', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken },
+        })
+          .then(() => showToast('Signed out of all other devices.'))
+          .catch(() => showToast('Could not sign out other devices.', 'error'));
+        return;
+      }
       logout();
       window.location.href = 'login.html';
     }
@@ -363,7 +469,6 @@ function bindEvents() {
       const fd = new FormData(addrForm);
       const cur = getUser();
       const nextAddr = {
-        id: `addr_${Date.now()}`,
         label: String(fd.get('label') || 'Home'),
         name: String(fd.get('name') || cur.name),
         line1: String(fd.get('line1') || ''),
@@ -374,7 +479,34 @@ function bindEvents() {
         country: String(fd.get('country') || 'Bangladesh'),
         isDefault: (cur.addresses || []).length === 0,
       };
-      updateUser({ addresses: [...(cur.addresses || []), nextAddr] });
+
+      if (csrfToken) {
+        try {
+          const res = await fetch('/api/v1/my-addresses', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+              'X-CSRF-TOKEN': csrfToken,
+            },
+            body: JSON.stringify(nextAddr),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.ok) {
+            const firstErr = data.errors ? Object.values(data.errors).flat()[0] : null;
+            showToast(firstErr || data.error || 'Could not save address.', 'error');
+            return;
+          }
+          if (Array.isArray(data.addresses)) updateUser({ addresses: data.addresses });
+        } catch {
+          showToast('Network error while saving address.', 'error');
+          return;
+        }
+      } else {
+        updateUser({ addresses: [...(cur.addresses || []), { id: `addr_${Date.now()}`, ...nextAddr }] });
+      }
+
       addrForm.reset();
       addrCountry.value = 'Bangladesh';
       addrCountry.dispatchEvent(new Event('change'));
@@ -388,4 +520,5 @@ function bindEvents() {
 if (user) {
   bindEvents();
   renderTabContent();
+  hydrateAccountFromDb();
 }

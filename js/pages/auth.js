@@ -154,7 +154,39 @@ function initForgot() {
   bindFormValidation(form, async () => {
     const email = (qs('#forgot-email', form)?.value || '').trim();
     const submitBtn = qs('button[type="submit"]', form);
-    await fakeSubmit(submitBtn, 650);
+    const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+
+    if (csrf) {
+      const origHtml = submitBtn ? submitBtn.innerHTML : '';
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Sending...';
+      }
+      try {
+        const res = await fetch('/api/v1/auth/forgot-password', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            'X-CSRF-TOKEN': csrf,
+          },
+          body: JSON.stringify({ email }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          showToast(data.error || data.message || 'Could not send reset link.', 'error');
+          if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = origHtml; }
+          return;
+        }
+      } catch {
+        showToast('Network error while sending reset link.', 'error');
+        if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = origHtml; }
+        return;
+      }
+    } else {
+      await fakeSubmit(submitBtn, 650);
+    }
 
     const card = form.closest('.auth-card');
     if (card) {
