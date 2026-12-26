@@ -444,6 +444,34 @@ function initProductPage() {
             </div>
           </div>
 
+          ${(() => {
+            const gIds = Array.isArray(product.linkedProducts?.grouped) ? product.linkedProducts.grouped : [];
+            const gItems = gIds.map((gid) => PRODUCTS.find((p) => p.id === gid)).filter(Boolean);
+            if (!gItems.length) return '';
+            return `
+              <div class="pdp-delivery-box" style="margin-top:var(--space-3);" data-js="pdp-grouped-box">
+                <p style="font-size:var(--text-xs);font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--color-muted);margin:0 0 var(--space-2);">Grouped products</p>
+                <div style="display:flex;flex-direction:column;gap:var(--space-2);">
+                  ${gItems.map((gp) => {
+                    const thumb = gp.images?.[0] || '';
+                    const gpColor = gp.colors?.[0]?.key || 'default';
+                    const gpSize = gp.sizes?.[0] || 'One size';
+                    return `
+                      <div style="display:flex;align-items:center;gap:12px;padding:8px 10px;border:1px solid var(--color-stone);border-radius:12px;background:var(--color-surface);">
+                        ${thumb ? `<a href="product.html?id=${encodeURIComponent(gp.id)}" style="flex:0 0 46px;width:46px;height:56px;border-radius:8px;overflow:hidden;display:block;background:var(--color-paper);"><img src="${escapeHtml(thumb)}" alt="${escapeHtml(gp.name)}" style="width:100%;height:100%;object-fit:cover;"></a>` : ''}
+                        <div style="min-width:0;flex:1;">
+                          <a href="product.html?id=${encodeURIComponent(gp.id)}" style="font-size:var(--text-sm);font-weight:600;color:var(--color-ink);text-decoration:none;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(gp.name)}</a>
+                          <span style="font-size:var(--text-xs);color:var(--color-muted);">${escapeHtml(formatPrice(gp.price))}</span>
+                        </div>
+                        <button type="button" class="btn btn--secondary btn--sm" data-js="pdp-add-grouped" data-pid="${escapeHtml(gp.id)}" data-size="${escapeHtml(gpSize)}" data-color="${escapeHtml(gpColor)}">Add</button>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+            `;
+          })()}
+
           <div class="pdp-delivery-box">
             <div class="pdp-delivery-row">
               ${iconSvg('truck', 'icon--sm')}
@@ -675,8 +703,23 @@ function initProductPage() {
     qs('[data-js="pdp-tab-panel-reviews"]', root).hidden = val !== 'reviews';
   });
 
-  // Complete the look (other categories) & Related (same category)
-  const complementary = PRODUCTS.filter((p) => p.category !== product.category).slice(0, 4);
+  // Grouped products quick-add buttons
+  qsa('[data-js="pdp-add-grouped"]', root).forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const pid = btn.dataset.pid;
+      const gp = PRODUCTS.find((p) => p.id === pid);
+      if (!gp) return;
+      addToCart({ productId: gp.id, size: btn.dataset.size || gp.sizes?.[0] || 'One size', color: btn.dataset.color || gp.colors?.[0]?.key || 'default', qty: 1 });
+      showToast(`Added ${gp.name} to your bag.`);
+    });
+  });
+
+  // Complete the look (admin upsells first, then other categories) & Related (same category)
+  const upsellIds = Array.isArray(product.linkedProducts?.upsells) ? product.linkedProducts.upsells : [];
+  const upsellItems = upsellIds.map((uid) => PRODUCTS.find((p) => p.id === uid && p.id !== product.id)).filter(Boolean);
+  const complementary = upsellItems.length
+    ? upsellItems.slice(0, 4)
+    : PRODUCTS.filter((p) => p.category !== product.category).slice(0, 4);
   const completeGrid = qs('[data-js="complete-look"]', root);
   completeGrid.innerHTML = complementary
     .map((p) => renderProductCard(p, { wishlisted: isWished(p.id) }))
