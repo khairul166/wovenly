@@ -827,6 +827,10 @@ function getAllMediaItems() {
     );
   });
 
+  if (document.querySelector('meta[name="csrf-token"]')) {
+    return custom;
+  }
+
   const prodVideos = [];
   const seenVideoSrc = new Set(custom.filter((m) => m.type === 'video').map((m) => m.src));
   products.forEach((p) => {
