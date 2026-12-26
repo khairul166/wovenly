@@ -543,6 +543,30 @@ function initProductPage() {
                       if (!rows.length) return '';
                       return `<div style="display:flex;flex-direction:column;gap:4px;margin-block-start:var(--space-3);padding-block-start:var(--space-3);border-block-start:1px solid var(--color-stone);font-size:var(--text-sm);color:var(--color-ink);">${rows.join('')}</div>`;
                     })()}
+                    ${(() => {
+                      const tags = Array.isArray(product.tags) ? product.tags.filter(Boolean) : [];
+                      if (!tags.length) return '';
+                      let liveTags = [];
+                      try {
+                        const raw = window.localStorage.getItem('wv:admin:tags');
+                        if (raw) {
+                          const parsed = JSON.parse(raw);
+                          if (Array.isArray(parsed)) liveTags = parsed;
+                        }
+                      } catch {}
+                      const labelFor = (slug) => {
+                        const hit = liveTags.find((t) => t.slug === slug || t.id === slug);
+                        return hit?.name || String(slug).replace(/-/g, ' ');
+                      };
+                      return `<div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-block-start:var(--space-3);padding-block-start:var(--space-3);border-block-start:1px solid var(--color-stone);font-size:var(--text-xs);">
+                        <strong style="font-size:var(--text-sm);color:var(--color-ink);margin-inline-end:2px;">Tags:</strong>
+                        ${tags
+                          .map(
+                            (slug) => `<a href="shop.html?tag=${encodeURIComponent(slug)}" style="display:inline-flex;align-items:center;padding:3px 10px;border-radius:var(--radius-pill);background:var(--color-paper);border:1px solid var(--color-stone);color:var(--color-ink);text-decoration:none;font-weight:500;">#${escapeHtml(labelFor(slug))}</a>`
+                          )
+                          .join('')}
+                      </div>`;
+                    })()}
                   </div>
                 </div>
               </div>
