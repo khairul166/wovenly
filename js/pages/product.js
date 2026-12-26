@@ -748,37 +748,91 @@ function initProductPage() {
         </div>
       `;
     } else {
+      const displayName = String(currentUser.name || currentUser.email || 'You');
+      const initials = displayName
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((w) => w[0].toUpperCase())
+        .join('') || 'U';
+      const ratingLabels = { 1: 'Poor', 2: 'Fair', 3: 'Good', 4: 'Very good', 5: 'Excellent' };
+      const starSvg = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.4l2.92 5.91 6.53.95-4.72 4.6 1.11 6.5L12 17.29l-5.84 3.07 1.11-6.5-4.72-4.6 6.53-.95L12 2.4z"/></svg>';
+
       formWrap.innerHTML = `
-        <form class="review-card stack" data-js="pdp-review-form" style="gap:var(--space-3);">
-          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--space-2);">
-            <strong style="font-size:var(--text-sm);">Write a review</strong>
-            <span class="text-muted" style="font-size:var(--text-xs);">Posting as ${escapeHtml(currentUser.name || currentUser.email)}</span>
+        <form class="review-composer" data-js="pdp-review-form">
+          <div class="review-composer__head">
+            <div class="review-composer__author">
+              <span class="review-composer__avatar" aria-hidden="true">${escapeHtml(initials)}</span>
+              <div>
+                <h3 class="review-composer__title">Write a review</h3>
+                <p class="review-composer__meta">Posting publicly as ${escapeHtml(displayName)}</p>
+              </div>
+            </div>
+            <span class="review-rating-pill" data-js="rev-rating-label">5 / 5 · Excellent</span>
           </div>
+
+          <div class="review-composer__rating-row">
+            <span class="field__label" style="margin:0;">Your rating</span>
+            <input type="hidden" name="rating" value="5" data-js="rev-rating-input">
+            <div class="review-stars-picker" role="radiogroup" aria-label="Select star rating" data-js="rev-stars-picker">
+              ${[1, 2, 3, 4, 5]
+                .map(
+                  (n) => `
+                <button type="button" class="review-star-btn is-active" data-star="${n}" role="radio" aria-checked="${n === 5}" aria-label="${n} ${n === 1 ? 'star' : 'stars'} — ${ratingLabels[n]}">${starSvg}</button>`
+                )
+                .join('')}
+            </div>
+          </div>
+
           <div class="field">
-            <label class="field__label" for="rev-rating">Rating</label>
-            <select id="rev-rating" class="field__input" name="rating" style="max-width:180px;">
-              <option value="5">5 stars — Excellent</option>
-              <option value="4">4 stars — Good</option>
-              <option value="3">3 stars — Average</option>
-              <option value="2">2 stars — Poor</option>
-              <option value="1">1 star — Terrible</option>
-            </select>
+            <label class="field__label" for="rev-title">Headline <span class="text-muted" style="font-weight:400;">(optional)</span></label>
+            <input id="rev-title" class="field__input" type="text" name="title" maxlength="120" placeholder="e.g. Effortless drape and great stitching">
           </div>
-          <div class="field">
-            <label class="field__label" for="rev-title">Title (optional)</label>
-            <input id="rev-title" class="field__input" type="text" name="title" maxlength="120" placeholder="Short summary of your experience">
-          </div>
+
           <div class="field">
             <label class="field__label" for="rev-comment">Your review</label>
-            <textarea id="rev-comment" class="field__input field__input--textarea" name="comment" rows="3" required minlength="3" placeholder="Share what you liked or how it fits..."></textarea>
+            <textarea id="rev-comment" class="field__input field__input--textarea" name="comment" rows="3" required minlength="3" maxlength="2000" placeholder="Share how it fits, feels, and wears in real life..."></textarea>
           </div>
-          <div>
-            <button type="submit" class="btn btn--primary btn--sm"><span class="btn__label">Submit review</span></button>
+
+          <div class="review-composer__foot">
+            <span class="review-composer__hint" data-js="rev-char-count">0 / 2000 characters</span>
+            <button type="submit" class="btn btn--primary" style="min-width:160px;"><span class="btn__label">Submit review</span></button>
           </div>
         </form>
       `;
 
       const revForm = qs('[data-js="pdp-review-form"]', formWrap);
+      const ratingInput = qs('[data-js="rev-rating-input"]', revForm);
+      const ratingLabel = qs('[data-js="rev-rating-label"]', revForm);
+      const starBtns = qsa('[data-star]', revForm);
+      const commentEl = qs('#rev-comment', revForm);
+      const charEl = qs('[data-js="rev-char-count"]', revForm);
+
+      const paintStars = (val, hovered = 0) => {
+        const display = hovered || val;
+        starBtns.forEach((b) => {
+          const n = Number(b.dataset.star);
+          b.classList.toggle('is-active', !hovered && n <= val);
+          b.classList.toggle('is-hovered', Boolean(hovered) && n <= hovered);
+          b.setAttribute('aria-checked', String(n === val));
+        });
+        if (ratingLabel) ratingLabel.textContent = `${display} / 5 · ${ratingLabels[display] || ''}`;
+      };
+
+      starBtns.forEach((b) => {
+        b.addEventListener('mouseenter', () => paintStars(Number(ratingInput.value || 5), Number(b.dataset.star)));
+        b.addEventListener('click', () => {
+          ratingInput.value = b.dataset.star;
+          paintStars(Number(b.dataset.star), 0);
+        });
+      });
+      qs('[data-js="rev-stars-picker"]', revForm)?.addEventListener('mouseleave', () => {
+        paintStars(Number(ratingInput.value || 5), 0);
+      });
+      commentEl?.addEventListener('input', () => {
+        if (charEl) charEl.textContent = `${commentEl.value.length} / 2000 characters`;
+      });
+
       revForm?.addEventListener('submit', async (ev) => {
         ev.preventDefault();
         if (!csrfToken) {
@@ -810,6 +864,9 @@ function initProductPage() {
             return;
           }
           revForm.reset();
+          ratingInput.value = '5';
+          paintStars(5, 0);
+          if (charEl) charEl.textContent = '0 / 2000 characters';
           renderReviewsState(data);
           showToast('Thank you! Your review has been posted.');
         } catch {
