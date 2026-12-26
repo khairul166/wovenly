@@ -290,7 +290,31 @@ function initProductPage() {
         <!-- Sticky Purchase Panel -->
         <div class="pdp-panel">
           <div class="pdp-panel__header">
-            ${product.category ? `<a href="shop.html?category=${encodeURIComponent(product.category)}" style="display:inline-flex;align-items:center;align-self:flex-start;padding:4px 12px;border-radius:var(--radius-pill);background:var(--color-fern-tint);color:var(--color-fern-dark);font-size:var(--text-xs);font-weight:600;text-decoration:none;letter-spacing:0.02em;margin-bottom:4px;">${escapeHtml(catObj ? catObj.name : product.category)}</a>` : ''}
+            ${(() => {
+              let liveCats = [];
+              try {
+                const raw = window.localStorage.getItem('wv:admin:categories');
+                if (raw) {
+                  const parsed = JSON.parse(raw);
+                  if (Array.isArray(parsed)) liveCats = parsed;
+                }
+              } catch {}
+              const lookupName = (slug) => {
+                const live = liveCats.find((c) => c.slug === slug || c.id === slug);
+                if (live?.name) return live.name;
+                const seeded = CATEGORIES.find((c) => c.id === slug || c.slug === slug);
+                return seeded?.name || slug;
+              };
+              const slugs = Array.isArray(product.categories) && product.categories.length
+                ? product.categories
+                : (product.category ? [product.category] : []);
+              if (!slugs.length) return '';
+              return `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px;">${slugs
+                .map(
+                  (slug) => `<a href="shop.html?category=${encodeURIComponent(slug)}" style="display:inline-flex;align-items:center;padding:4px 12px;border-radius:var(--radius-pill);background:var(--color-fern-tint);color:var(--color-fern-dark);font-size:var(--text-xs);font-weight:600;text-decoration:none;letter-spacing:0.02em;">${escapeHtml(lookupName(slug))}</a>`
+                )
+                .join('')}</div>`;
+            })()}
             <h1 class="pdp-panel__title">${escapeHtml(product.name)}</h1>
             <a href="#reviews-section">${renderRating(product.rating, product.reviewCount)}</a>
           </div>
