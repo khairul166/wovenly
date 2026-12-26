@@ -8,7 +8,7 @@ import { CATEGORIES, PRODUCTS, TESTIMONIALS, getProduct } from '../data/products
 import { flyToBag, staggerCards } from '../animations.js';
 import { openPhotoZoom } from '../layout.js';
 import { buildMessengerOrderUrl, buildWhatsAppOrderUrl, getSocialChannels } from '../channels.js';
-import { addRecentProduct, addToCart, cartCount, isWished } from '../store.js';
+import { addRecentProduct, addToCart, cartCount, getUser, isWished } from '../store.js';
 import {
   announce,
   escapeHtml,
@@ -572,33 +572,24 @@ function initProductPage() {
 
         <div class="pdp-tabs-content" data-js="pdp-tab-panel-reviews" hidden>
           <div class="reviews-layout">
-            <div class="reviews-summary">
-              <span class="reviews-summary__score">${product.rating.toFixed(1)}</span>
-              ${renderRating(product.rating, product.reviewCount)}
-              <div class="stack" style="gap:var(--space-2);">
-                <div class="rating-bar"><span>5 star</span><div class="rating-bar__track"><div class="rating-bar__fill" style="width:82%"></div></div><span>82%</span></div>
-                <div class="rating-bar"><span>4 star</span><div class="rating-bar__track"><div class="rating-bar__fill" style="width:14%"></div></div><span>14%</span></div>
-                <div class="rating-bar"><span>3 star</span><div class="rating-bar__track"><div class="rating-bar__fill" style="width:3%"></div></div><span>3%</span></div>
-                <div class="rating-bar"><span>2 star</span><div class="rating-bar__track"><div class="rating-bar__fill" style="width:1%"></div></div><span>1%</span></div>
-                <div class="rating-bar"><span>1 star</span><div class="rating-bar__track"><div class="rating-bar__fill" style="width:0%"></div></div><span>0%</span></div>
+            <div class="reviews-summary" data-js="pdp-reviews-summary">
+              <span class="reviews-summary__score" data-js="pdp-reviews-avg">0.0</span>
+              <div data-js="pdp-reviews-stars">${renderRating(0, 0)}</div>
+              <div class="stack" style="gap:var(--space-2);" data-js="pdp-reviews-bars">
+                ${[5, 4, 3, 2, 1]
+                  .map(
+                    (star) => `
+                  <div class="rating-bar"><span>${star} star</span><div class="rating-bar__track"><div class="rating-bar__fill" style="width:0%"></div></div><span>0%</span></div>`
+                  )
+                  .join('')}
               </div>
             </div>
 
-            <div class="reviews-list">
-              ${TESTIMONIALS.slice(0, 3)
-                .map(
-                  (r) => `
-                <article class="review-card">
-                  <div class="review-card__top">
-                    <strong>${escapeHtml(r.author)}</strong>
-                    <span class="text-muted" style="font-size:var(--text-xs);">Verified buyer &middot; ${escapeHtml(r.location)}</span>
-                  </div>
-                  ${renderRating(5, 1).replace('(1)', '')}
-                  <p class="text-muted">${escapeHtml(r.quote)}</p>
-                </article>
-              `
-                )
-                .join('')}
+            <div class="stack" style="gap:var(--space-5);">
+              <div data-js="pdp-review-form-wrap"></div>
+              <div class="reviews-list" data-js="pdp-reviews-list">
+                <p class="text-muted">Loading reviews…</p>
+              </div>
             </div>
           </div>
         </div>
@@ -698,6 +689,152 @@ function initProductPage() {
     qs('[data-js="pdp-tab-panel-description"]', root).hidden = val !== 'description';
     qs('[data-js="pdp-tab-panel-reviews"]', root).hidden = val !== 'reviews';
   });
+
+  // Real DB Reviews + Write-a-Review form (logged-in users) / Sign in prompt (guests)
+  const renderReviewsState = (data) => {
+    const count = Number(data?.count || 0);
+    const avg = Number(data?.average || 0);
+    const breakdown = data?.breakdown || {};
+    const list = Array.isArray(data?.reviews) ? data.reviews : [];
+
+    const tabBtn = qsa('[data-js="pdp-tabs"] [role="tab"]', root).find((b) => b.dataset.value === 'reviews' || b.textContent.trim().startsWith('Reviews'));
+    if (tabBtn) tabBtn.textContent = `Reviews (${count})`;
+
+    const avgEl = qs('[data-js="pdp-reviews-avg"]', root);
+    if (avgEl) avgEl.textContent = avg.toFixed(1);
+    const starsEl = qs('[data-js="pdp-reviews-stars"]', root);
+    if (starsEl) starsEl.innerHTML = renderRating(avg, count);
+    const barsEl = qs('[data-js="pdp-reviews-bars"]', root);
+    if (barsEl) {
+      barsEl.innerHTML = [5, 4, 3, 2, 1]
+        .map((star) => {
+          const pct = Number(breakdown[String(star)] || 0);
+          return `<div class="rating-bar"><span>${star} star</span><div class="rating-bar__track"><div class="rating-bar__fill" style="width:${pct}%"></div></div><span>${pct}%</span></div>`;
+        })
+        .join('');
+    }
+    const listEl = qs('[data-js="pdp-reviews-list"]', root);
+    if (listEl) {
+      listEl.innerHTML = list.length
+        ? list
+            .map(
+              (r) => `
+            <article class="review-card">
+              <div class="review-card__top">
+                <strong>${escapeHtml(r.author)}</strong>
+                <span class="text-muted" style="font-size:var(--text-xs);">${r.verified ? 'Verified customer' : 'Customer'}${r.createdAt ? ` &middot; ${escapeHtml(new Date(r.createdAt).toLocaleDateString())}` : ''}</span>
+              </div>
+              ${renderRating(Number(r.rating || 5), 1).replace('(1)', '')}
+              ${r.title ? `<p style="font-weight:600;font-size:var(--text-sm);margin:0;">${escapeHtml(r.title)}</p>` : ''}
+              <p class="text-muted" style="margin:0;">${escapeHtml(r.comment || '')}</p>
+            </article>
+          `
+            )
+            .join('')
+        : `<div class="review-card" style="text-align:center;"><p class="text-muted" style="margin:0;">No reviews yet. Be the first to review ${escapeHtml(product.name)}.</p></div>`;
+    }
+  };
+
+  const formWrap = qs('[data-js="pdp-review-form-wrap"]', root);
+  const currentUser = getUser();
+  const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+  if (formWrap) {
+    if (!currentUser) {
+      const nextUrl = encodeURIComponent(`product.html?id=${product.id}`);
+      formWrap.innerHTML = `
+        <div class="review-card" style="display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);flex-wrap:wrap;">
+          <p class="text-muted" style="margin:0;font-size:var(--text-sm);">Sign in to add a review for this product.</p>
+          <a class="btn btn--secondary btn--sm" href="login.html?next=${nextUrl}">Sign in</a>
+        </div>
+      `;
+    } else {
+      formWrap.innerHTML = `
+        <form class="review-card stack" data-js="pdp-review-form" style="gap:var(--space-3);">
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--space-2);">
+            <strong style="font-size:var(--text-sm);">Write a review</strong>
+            <span class="text-muted" style="font-size:var(--text-xs);">Posting as ${escapeHtml(currentUser.name || currentUser.email)}</span>
+          </div>
+          <div class="field">
+            <label class="field__label" for="rev-rating">Rating</label>
+            <select id="rev-rating" class="field__input" name="rating" style="max-width:180px;">
+              <option value="5">5 stars — Excellent</option>
+              <option value="4">4 stars — Good</option>
+              <option value="3">3 stars — Average</option>
+              <option value="2">2 stars — Poor</option>
+              <option value="1">1 star — Terrible</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field__label" for="rev-title">Title (optional)</label>
+            <input id="rev-title" class="field__input" type="text" name="title" maxlength="120" placeholder="Short summary of your experience">
+          </div>
+          <div class="field">
+            <label class="field__label" for="rev-comment">Your review</label>
+            <textarea id="rev-comment" class="field__input field__input--textarea" name="comment" rows="3" required minlength="3" placeholder="Share what you liked or how it fits..."></textarea>
+          </div>
+          <div>
+            <button type="submit" class="btn btn--primary btn--sm"><span class="btn__label">Submit review</span></button>
+          </div>
+        </form>
+      `;
+
+      const revForm = qs('[data-js="pdp-review-form"]', formWrap);
+      revForm?.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        if (!csrfToken) {
+          showToast('Submitting reviews requires the Laravel backend.', 'error');
+          return;
+        }
+        const fd = new FormData(revForm);
+        const btn = qs('button[type="submit"]', revForm);
+        if (btn) { btn.disabled = true; btn.classList.add('is-loading'); }
+        try {
+          const res = await fetch(`/api/v1/products/${encodeURIComponent(product.id)}/reviews`, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+              'X-CSRF-TOKEN': csrfToken,
+            },
+            body: JSON.stringify({
+              rating: Number(fd.get('rating') || 5),
+              title: String(fd.get('title') || '').trim(),
+              comment: String(fd.get('comment') || '').trim(),
+            }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.ok) {
+            const firstErr = data.errors ? Object.values(data.errors).flat()[0] : null;
+            showToast(firstErr || data.error || 'Could not submit review.', 'error');
+            return;
+          }
+          revForm.reset();
+          renderReviewsState(data);
+          showToast('Thank you! Your review has been posted.');
+        } catch {
+          showToast('Network error while submitting review.', 'error');
+        } finally {
+          if (btn) { btn.disabled = false; btn.classList.remove('is-loading'); }
+        }
+      });
+    }
+  }
+
+  if (csrfToken) {
+    fetch(`/api/v1/products/${encodeURIComponent(product.id)}/reviews`, {
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data && data.ok) renderReviewsState(data);
+        else renderReviewsState({ count: 0, average: 0, breakdown: {}, reviews: [] });
+      })
+      .catch(() => renderReviewsState({ count: 0, average: 0, breakdown: {}, reviews: [] }));
+  } else {
+    renderReviewsState({ count: 0, average: 0, breakdown: {}, reviews: [] });
+  }
 
   // Grouped products quick-add buttons
   qsa('[data-js="pdp-add-grouped"]', root).forEach((btn) => {
