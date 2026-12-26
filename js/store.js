@@ -42,8 +42,20 @@ export function cartLineKey(item) {
 }
 
 function getMaxQty(product, size) {
+  const inv = product?.inventory;
+  if (inv && typeof inv === 'object') {
+    if (!inv.manageStock) {
+      return inv.status === 'outofstock' ? 0 : 10;
+    }
+    if (inv.backorders === 'yes' || inv.backorders === 'notify') {
+      return 99;
+    }
+    if (typeof inv.quantity === 'number') {
+      return Math.max(0, Math.min(inv.quantity, 99));
+    }
+  }
   const stockQty = product?.stock?.[size];
-  return typeof stockQty === 'number' ? Math.min(stockQty, 10) : 10;
+  return typeof stockQty === 'number' ? Math.max(0, Math.min(stockQty, 99)) : 10;
 }
 
 export function getCart() {
