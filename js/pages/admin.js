@@ -1416,7 +1416,7 @@ function renderOverview(root) {
                       <p class="product-cell__meta">${b.qty} total units across ${Object.keys(p.stock || {}).length} sizes</p>
                     </div>
                   </div>
-                  <a class="btn btn--secondary btn--sm" href="edit-product.html?id=${encodeURIComponent(p.id)}">Edit</a>
+                  <a class="btn btn--secondary btn--sm" href="edit-product.html?id=${encodeURIComponent(p.dbId ?? p.id)}">Edit</a>
                 </div>
               `;
             })
@@ -1616,7 +1616,7 @@ function renderProductsView(root) {
                         <td style="text-align:end;">
                           <div class="row-actions">
                             <a class="icon-action" href="${ROOT_BASE}product.html?id=${encodeURIComponent(p.id)}" target="_blank" rel="noopener" title="View on storefront" aria-label="View ${escapeHtml(p.name)} on storefront">${iconSvg('external-link', 'icon--sm')}</a>
-                            <a class="icon-action" href="edit-product.html?id=${encodeURIComponent(p.id)}" title="Edit product" aria-label="Edit ${escapeHtml(p.name)}">${iconSvg('edit', 'icon--sm')}</a>
+                            <a class="icon-action" href="edit-product.html?id=${encodeURIComponent(p.dbId ?? p.id)}" title="Edit product" aria-label="Edit ${escapeHtml(p.name)}">${iconSvg('edit', 'icon--sm')}</a>
                             <button type="button" class="icon-action" data-js="duplicate-product" data-product-id="${escapeHtml(p.id)}" title="Duplicate" aria-label="Duplicate ${escapeHtml(p.name)}">${iconSvg('copy', 'icon--sm')}</button>
                             <button type="button" class="icon-action icon-action--danger" data-js="delete-product" data-product-id="${escapeHtml(p.id)}" title="Delete" aria-label="Delete ${escapeHtml(p.name)}">${iconSvg('trash', 'icon--sm')}</button>
                           </div>
@@ -7902,7 +7902,7 @@ function openProductMediaPicker({ mode = 'single', allowVideo = false, title = '
 function renderProductFormView(root, { isEdit = false } = {}) {
   const products = getProductsList();
   const productId = isEdit ? new URLSearchParams(window.location.search).get('id') || '' : '';
-  const existing = isEdit ? products.find((p) => p.id === productId) : null;
+  const existing = isEdit ? products.find((p) => (p.dbId != null && String(p.dbId) === productId) || p.id === productId || p.slug === productId) : null;
   const titleEl = qs('[data-js="admin-page-title"]');
   const subEl = qs('[data-js="admin-page-subtitle"]');
 
@@ -9446,7 +9446,7 @@ function renderProductFormView(root, { isEdit = false } = {}) {
           submitBtn.innerHTML = origBtnHtml || (isEdit ? 'Save changes' : 'Create product');
         }
         if (!isEdit) {
-          window.history.replaceState(null, '', `edit-product.html?id=${encodeURIComponent(record.id)}`);
+          window.history.replaceState(null, '', `edit-product.html?id=${encodeURIComponent(record.dbId ?? record.id)}`);
         }
       }, 650);
     }, 550);
@@ -13774,7 +13774,7 @@ function renderAnalyticsView(root, section = 'overview') {
                   const share = totalProdRev > 0 ? Math.round((st.rev / totalProdRev) * 100) : 0;
                   const stCls = stockUnits <= 0 ? 'status-pill--out' : stockUnits <= 10 ? 'status-pill--low' : 'status-pill--instock';
                   return `<tr>
-                    <td><a href="edit-product.html?id=${encodeURIComponent(pid)}" style="color:var(--color-ink);font-weight:600;text-decoration:none;">${escapeHtml(p?.name || pid)}</a></td>
+                    <td><a href="edit-product.html?id=${encodeURIComponent(getProductsList().find((x) => x.id === pid)?.dbId ?? pid)}" style="color:var(--color-ink);font-weight:600;text-decoration:none;">${escapeHtml(p?.name || pid)}</a></td>
                     <td style="text-transform:capitalize;">${escapeHtml(p?.category || '—')}</td>
                     <td class="num-col">${st.orders}</td>
                     <td class="num-col">${st.qty}</td>
@@ -14007,7 +14007,7 @@ function renderAnalyticsView(root, section = 'overview') {
                   <td class="num-col">${daysCover === null ? '—' : `${daysCover}d`}</td>
                   <td class="num-col">${escapeHtml(formatPrice(value))}</td>
                   <td><span class="status-pill status-pill--${status}">${status === 'out' ? 'Out of stock' : status === 'low' ? 'Low stock' : 'In stock'}</span></td>
-                  <td style="text-align:end;"><a class="btn btn--secondary btn--sm" href="edit-product.html?id=${encodeURIComponent(p.id)}">Restock</a></td>
+                  <td style="text-align:end;"><a class="btn btn--secondary btn--sm" href="edit-product.html?id=${encodeURIComponent(p.dbId ?? p.id)}">Restock</a></td>
                 </tr>
               `).join('')}
             </tbody>
