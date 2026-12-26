@@ -290,6 +290,7 @@ function initProductPage() {
         <!-- Sticky Purchase Panel -->
         <div class="pdp-panel">
           <div class="pdp-panel__header">
+            ${product.category ? `<a href="shop.html?category=${encodeURIComponent(product.category)}" style="display:inline-flex;align-items:center;align-self:flex-start;padding:4px 12px;border-radius:var(--radius-pill);background:var(--color-fern-tint);color:var(--color-fern-dark);font-size:var(--text-xs);font-weight:600;text-decoration:none;letter-spacing:0.02em;margin-bottom:4px;">${escapeHtml(catObj ? catObj.name : product.category)}</a>` : ''}
             <h1 class="pdp-panel__title">${escapeHtml(product.name)}</h1>
             <a href="#reviews-section">${renderRating(product.rating, product.reviewCount)}</a>
           </div>
