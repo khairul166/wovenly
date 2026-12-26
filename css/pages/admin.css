@@ -2106,6 +2106,11 @@ th[aria-sort="descending"] .sort-arrow--up {
   color: var(--color-ink);
 }
 
+.status-pill--info {
+  background-color: var(--color-info-tint);
+  color: var(--color-info);
+}
+
 .status-pill--cancelled,
 .status-pill--out,
 .status-pill--paused {

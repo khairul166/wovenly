@@ -56,6 +56,8 @@
   --color-marigold-tint: #FBEFD9;
   --color-error: #C8372D;
   --color-error-tint: #FBE9E7;
+  --color-info: #2563EB;
+  --color-info-tint: #E8F0FE;
   --color-success: #2E6B58;
 
   /* Derived surface overlays (tinted with ink/paper) */
@@ -157,6 +159,8 @@
   --color-marigold-tint: rgb(240 180 84 / 0.16);
   --color-error: #F06A60;
   --color-error-tint: rgb(240 106 96 / 0.16);
+  --color-info: #60A5FA;
+  --color-info-tint: rgb(96 165 250 / 0.16);
   --color-success: #4BAA8B;
   --color-backdrop: rgb(5 8 14 / 0.68);
   color-scheme: dark;
