@@ -366,7 +366,7 @@ function initProductPage() {
 
           ${(() => {
             const pType = String(product.productType || product.type || 'simple').toLowerCase();
-            if (pType === 'affiliate' || pType === 'group') return '';
+            if (pType === 'affiliate' || pType === 'group' || pType === 'grouped') return '';
             const isVariable = pType === 'variable' || (Array.isArray(product.variations) && product.variations.length > 0);
             if (!isVariable) {
               const inv = product.inventory || {};
@@ -479,7 +479,7 @@ function initProductPage() {
                 </div>
               `;
             }
-            if (pType === 'group') {
+            if (pType === 'group' || pType === 'grouped') {
               return '';
             }
             return `

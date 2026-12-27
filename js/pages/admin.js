@@ -8699,6 +8699,10 @@ function renderProductFormView(root, { isEdit = false } = {}) {
     if (affWrap) affWrap.hidden = pType !== 'affiliate';
     if (grpWrap) grpWrap.hidden = pType !== 'grouped';
     if (manageWrap) manageWrap.hidden = pType === 'grouped';
+    if (pType !== 'variable') {
+      const varRowsWrap = qs('[data-js="pf-var-rows"]', root);
+      if (varRowsWrap) varRowsWrap.innerHTML = '';
+    }
     let firstVisible = '';
     let activeStillVisible = false;
     piTabs.forEach((btn) => {
@@ -9431,7 +9435,7 @@ function renderProductFormView(root, { isEdit = false } = {}) {
       shipping,
       linkedProducts,
       attributes,
-      variations,
+      variations: productType === 'variable' ? variations : [],
       ...(productType === 'affiliate' ? { external } : {}),
       advanced,
     };
