@@ -366,6 +366,7 @@ function initProductPage() {
 
           ${(() => {
             const pType = String(product.productType || product.type || 'simple').toLowerCase();
+            if (pType === 'affiliate' || pType === 'group') return '';
             const isVariable = pType === 'variable' || (Array.isArray(product.variations) && product.variations.length > 0);
             if (!isVariable) {
               const inv = product.inventory || {};
@@ -455,6 +456,33 @@ function initProductPage() {
           </div>`;
           })()}
 
+          ${(() => {
+            const pType = String(product.productType || product.type || 'simple').toLowerCase();
+            if (pType === 'affiliate') {
+              const extUrl = String(product.external?.url || '').trim();
+              const extLabel = String(product.external?.buttonText || '').trim() || 'Buy product';
+              return `
+                <div class="pdp-cta-row" data-js="pdp-main-cta">
+                  <a class="btn btn--primary btn--lg btn--full" href="${escapeHtml(extUrl || '#')}" ${extUrl ? 'target="_blank" rel="noopener noreferrer"' : 'aria-disabled="true"'}>
+                    <span>${escapeHtml(extLabel)}</span>
+                  </a>
+                  <button
+                    type="button"
+                    class="btn--icon pdp-wish-btn"
+                    data-js="toggle-wishlist"
+                    data-product-id="${escapeHtml(product.id)}"
+                    aria-pressed="${String(wished)}"
+                    aria-label="${wished ? 'Remove from wishlist' : 'Save to wishlist'}: ${escapeHtml(product.name)}"
+                  >
+                    ${iconSvg(wished ? 'heart-filled' : 'heart')}
+                  </button>
+                </div>
+              `;
+            }
+            if (pType === 'group') {
+              return '';
+            }
+            return `
           <div class="pdp-cta-row" data-js="pdp-main-cta">
             <div class="qty-stepper" aria-label="Quantity">
               <button type="button" class="qty-stepper__btn" data-js="pdp-dec" aria-label="Decrease quantity">${iconSvg('minus', 'icon--sm')}</button>
@@ -476,7 +504,8 @@ function initProductPage() {
             >
               ${iconSvg(wished ? 'heart-filled' : 'heart')}
             </button>
-          </div>
+          </div>`;
+          })()}
 
           ${(() => {
             const ch = getSocialChannels();
