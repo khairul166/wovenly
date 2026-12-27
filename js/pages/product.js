@@ -316,6 +316,21 @@ function initProductPage() {
                 .join('')}</div>`;
             })()}
             <h1 class="pdp-panel__title">${escapeHtml(product.name)}</h1>
+            ${(() => {
+              const brandSlug = product.brand || (Array.isArray(product.brands) ? product.brands[0] : '') || '';
+              if (!brandSlug) return '';
+              let liveBrands = [];
+              try {
+                const raw = window.localStorage.getItem('wv:admin:brands');
+                if (raw) {
+                  const parsed = JSON.parse(raw);
+                  if (Array.isArray(parsed)) liveBrands = parsed;
+                }
+              } catch {}
+              const hit = liveBrands.find((b) => b.slug === brandSlug || b.id === brandSlug);
+              const brandName = hit?.name || String(brandSlug).replace(/-/g, ' ');
+              return `<p style="margin:2px 0 6px;font-size:var(--text-sm);color:var(--color-muted);">Brand: <a href="shop.html?brand=${encodeURIComponent(brandSlug)}" style="color:var(--color-ink);font-weight:600;text-decoration:none;">${escapeHtml(brandName)}</a></p>`;
+            })()}
             <a href="#reviews-section">${renderRating(product.rating, product.reviewCount)}</a>
           </div>
 
