@@ -97,6 +97,28 @@ function injectJsonLd(product) {
 }
 
 function renderNotFound() {
+  const sizeGuideCfg = (() => {
+    try {
+      const raw = window.localStorage.getItem('wv:admin:settings');
+      if (!raw) return null;
+      const sg = JSON.parse(raw)?.products?.sizeGuide;
+      if (!sg || sg.enabled === false) return null;
+      const columns = Array.isArray(sg.columns) ? sg.columns.filter(Boolean) : [];
+      const rows = Array.isArray(sg.rows) ? sg.rows.filter((r) => Array.isArray(r) && r.some(Boolean)) : [];
+      const imageUrl = String(sg.imageUrl || '').trim();
+      if (!rows.length && !imageUrl) return null;
+      return {
+        title: String(sg.title || 'Size guide').trim() || 'Size guide',
+        note: String(sg.note || '').trim(),
+        columns,
+        rows,
+        imageUrl,
+      };
+    } catch {
+      return null;
+    }
+  })();
+
   const root = qs('[data-js="pdp-root"]');
   if (!root) return;
   document.title = 'Product not found – Wovenly';
@@ -294,6 +316,28 @@ function initProductPage() {
     return `${st} in stock · ${lbl}`;
   };
 
+  const sizeGuideCfg = (() => {
+    try {
+      const raw = window.localStorage.getItem('wv:admin:settings');
+      if (!raw) return null;
+      const sg = JSON.parse(raw)?.products?.sizeGuide;
+      if (!sg || sg.enabled === false) return null;
+      const columns = Array.isArray(sg.columns) ? sg.columns.filter(Boolean) : [];
+      const rows = Array.isArray(sg.rows) ? sg.rows.filter((r) => Array.isArray(r) && r.some(Boolean)) : [];
+      const imageUrl = String(sg.imageUrl || '').trim();
+      if (!rows.length && !imageUrl) return null;
+      return {
+        title: String(sg.title || 'Size guide').trim() || 'Size guide',
+        note: String(sg.note || '').trim(),
+        columns,
+        rows,
+        imageUrl,
+      };
+    } catch {
+      return null;
+    }
+  })();
+
   const root = qs('[data-js="pdp-root"]');
   const shareUrl = window.location.href;
   const shareText = `${product.name} — ${formatPrice(product.price)} at Wovenly`;
@@ -451,7 +495,7 @@ function initProductPage() {
           <div class="pdp-option">
             <div class="pdp-option__head">
               <span>Size: <strong data-js="pdp-size-label">${escapeHtml(selectedSize)}</strong></span>
-              <button type="button" class="btn btn--ghost btn--sm" data-js="open-size-guide">Size guide</button>
+              ${sizeGuideCfg ? `<button type="button" class="btn btn--ghost btn--sm" data-js="open-size-guide">Size guide</button>` : ''}
             </div>
             <div class="quick-view__sizes">
               ${product.sizes
@@ -785,28 +829,27 @@ function initProductPage() {
       <button type="button" class="btn btn--primary" data-js="pdp-add">Add to bag</button>
     </div>
 
-    <!-- Size guide modal -->
-    <div id="size-guide-modal" class="modal" data-js="size-guide-modal" role="dialog" aria-modal="true" aria-label="Size guide" aria-hidden="true">
-      <div class="modal__dialog" style="max-width:620px;padding:var(--space-6);">
+    ${sizeGuideCfg ? `
+    <!-- Dynamic Size guide modal (loaded from Admin -> Settings -> Products) -->
+    <div id="size-guide-modal" class="modal" data-js="size-guide-modal" role="dialog" aria-modal="true" aria-label="${escapeHtml(sizeGuideCfg.title)}" aria-hidden="true">
+      <div class="modal__dialog" style="max-width:640px;padding:var(--space-6);">
         <button type="button" class="btn--icon modal__close" data-js="close-overlay" aria-label="Close size guide">${iconSvg('close')}</button>
         <div class="stack">
-          <h2>Size guide</h2>
-          <p class="text-muted">Body measurements in inches. Wovenly garments have a relaxed, true-to-size cut.</p>
-          <table class="size-table">
-            <thead>
-              <tr><th>Size</th><th>Chest</th><th>Waist</th><th>Hip</th></tr>
-            </thead>
-            <tbody>
-              <tr><td>XS</td><td>33–35</td><td>26–28</td><td>35–37</td></tr>
-              <tr><td>S</td><td>36–38</td><td>29–31</td><td>38–40</td></tr>
-              <tr><td>M</td><td>39–41</td><td>32–34</td><td>41–43</td></tr>
-              <tr><td>L</td><td>42–44</td><td>35–37</td><td>44–46</td></tr>
-              <tr><td>XL</td><td>45–47</td><td>38–40</td><td>47–49</td></tr>
-            </tbody>
-          </table>
+          <h2>${escapeHtml(sizeGuideCfg.title)}</h2>
+          ${sizeGuideCfg.note ? `<p class="text-muted">${escapeHtml(sizeGuideCfg.note)}</p>` : ''}
+          ${sizeGuideCfg.imageUrl ? `<img src="${escapeHtml(sizeGuideCfg.imageUrl)}" alt="${escapeHtml(sizeGuideCfg.title)}" style="width:100%;height:auto;border-radius:12px;border:1px solid var(--color-stone);">` : ''}
+          ${sizeGuideCfg.rows.length ? `
+          <div style="overflow-x:auto;">
+            <table class="size-table">
+              ${sizeGuideCfg.columns.length ? `<thead><tr>${sizeGuideCfg.columns.map((c) => `<th>${escapeHtml(c)}</th>`).join('')}</tr></thead>` : ''}
+              <tbody>
+                ${sizeGuideCfg.rows.map((row) => `<tr>${row.map((cell) => `<td>${escapeHtml(cell)}</td>`).join('')}</tr>`).join('')}
+              </tbody>
+            </table>
+          </div>` : ''}
         </div>
       </div>
-    </div>
+    </div>` : ''}
   `;
 
   initAccordions(root);

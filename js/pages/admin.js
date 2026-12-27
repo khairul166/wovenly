@@ -4496,6 +4496,43 @@ function renderSettingsView(root, section = 'general') {
             <div class="ms-wrap" data-js="ms-who-rate"></div>
           </div>
 
+        </section>
+
+        <!-- Size Guide (Dynamic per store) -->
+        <section class="admin-card">
+          <div class="admin-card__head">
+            <div>
+              <h2 class="admin-card__title">Size guide</h2>
+              <p class="admin-card__sub">Configure your own size chart table and/or chart image shown on product pages.</p>
+            </div>
+          </div>
+          <label class="checkbox">
+            <input class="checkbox__input" type="checkbox" name="sgEnabled" ${p.sizeGuide?.enabled ? 'checked' : ''}>
+            <span>Show size guide button on product pages</span>
+          </label>
+          <div class="editor-grid-2">
+            <div class="field">
+              <label class="field__label" for="sg-title">Modal title</label>
+              <input id="sg-title" class="field__input" type="text" name="sgTitle" value="${escapeHtml(p.sizeGuide?.title || 'Size guide')}" placeholder="e.g. Size guide">
+            </div>
+            <div class="field">
+              <label class="field__label" for="sg-image">Chart image URL <span class="text-muted" style="font-weight:400;">(optional)</span></label>
+              <input id="sg-image" class="field__input" type="text" name="sgImageUrl" value="${escapeHtml(p.sizeGuide?.imageUrl || '')}" placeholder="e.g. /uploads/media/size-chart.png">
+            </div>
+          </div>
+          <div class="field">
+            <label class="field__label" for="sg-note">Description / fit note</label>
+            <input id="sg-note" class="field__input" type="text" name="sgNote" value="${escapeHtml(p.sizeGuide?.note || '')}" placeholder="e.g. Body measurements in inches. Relaxed, true-to-size cut.">
+          </div>
+          <div class="field">
+            <label class="field__label" for="sg-cols">Table columns <span class="text-muted" style="font-weight:400;">(comma separated)</span></label>
+            <input id="sg-cols" class="field__input" type="text" name="sgColumns" value="${escapeHtml((Array.isArray(p.sizeGuide?.columns) ? p.sizeGuide.columns : []).join(', '))}" placeholder="e.g. Size, Chest, Waist, Hip">
+          </div>
+          <div class="field">
+            <label class="field__label" for="sg-rows">Table rows <span class="text-muted" style="font-weight:400;">(one row per line, values comma separated)</span></label>
+            <textarea id="sg-rows" class="field__input field__input--textarea" name="sgRows" rows="5" placeholder="XS, 33-35, 26-28, 35-37&#10;S, 36-38, 29-31, 38-40&#10;M, 39-41, 32-34, 41-43">${escapeHtml((Array.isArray(p.sizeGuide?.rows) ? p.sizeGuide.rows.map((r) => (Array.isArray(r) ? r.join(', ') : '')).join('\n') : ''))}</textarea>
+          </div>
+
           <div class="drawer-sticky-actions">
             <button type="submit" class="btn btn--primary">Save product settings</button>
           </div>
@@ -4597,6 +4634,17 @@ function renderSettingsView(root, section = 'general') {
           whoCanReview: msReview.getValues(),
           verifiedBadge: Boolean(fd.get('verifiedBadge')),
           enableStarRatings: Boolean(fd.get('enableStarRatings')),
+          sizeGuide: {
+            enabled: Boolean(fd.get('sgEnabled')),
+            title: String(fd.get('sgTitle') || 'Size guide').trim(),
+            note: String(fd.get('sgNote') || '').trim(),
+            imageUrl: String(fd.get('sgImageUrl') || '').trim(),
+            columns: String(fd.get('sgColumns') || '').split(',').map((s) => s.trim()).filter(Boolean),
+            rows: String(fd.get('sgRows') || '')
+              .split(/\r?\n/)
+              .map((line) => line.split(',').map((c) => c.trim()))
+              .filter((r) => r.some(Boolean)),
+          },
           whoCanRate: msRate.getValues(),
         },
       });
