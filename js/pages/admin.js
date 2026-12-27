@@ -8228,7 +8228,7 @@ function renderProductFormView(root, { isEdit = false } = {}) {
           <div class="pi-layout">
             <nav class="pi-tabs" role="tablist" aria-label="Product information sections">
               <button type="button" role="tab" class="pi-tab" data-js="pi-tab" data-tab="general" data-types="simple,affiliate">General</button>
-              <button type="button" role="tab" class="pi-tab" data-js="pi-tab" data-tab="inventory" data-types="simple,variable,grouped">Inventory</button>
+              <button type="button" role="tab" class="pi-tab" data-js="pi-tab" data-tab="inventory" data-types="simple,variable,grouped,affiliate">Inventory</button>
               <button type="button" role="tab" class="pi-tab" data-js="pi-tab" data-tab="shipping" data-types="simple,variable">Shipping</button>
               <button type="button" role="tab" class="pi-tab" data-js="pi-tab" data-tab="linked" data-types="simple,variable,grouped,affiliate">Linked products</button>
               <button type="button" role="tab" class="pi-tab" data-js="pi-tab" data-tab="attributes" data-types="simple,variable,grouped">Attributes</button>
@@ -8316,7 +8316,7 @@ function renderProductFormView(root, { isEdit = false } = {}) {
                     <option value="onbackorder" ${initialInv.status === 'onbackorder' ? 'selected' : ''}>On backorder</option>
                   </select>
                 </div>
-                <label class="checkbox">
+                <label class="checkbox" data-js="pi-sold-indiv-wrap">
                   <input type="checkbox" class="checkbox__input" name="soldIndividually" ${initialInv.soldIndividually ? 'checked' : ''}>
                   <span>Limit purchases to 1 item per order</span>
                 </label>
@@ -8698,7 +8698,15 @@ function renderProductFormView(root, { isEdit = false } = {}) {
     const manageWrap = qs('[data-js="pi-manage-stock-wrap"]', root);
     if (affWrap) affWrap.hidden = pType !== 'affiliate';
     if (grpWrap) grpWrap.hidden = pType !== 'grouped';
-    if (manageWrap) manageWrap.hidden = pType === 'grouped';
+    const isAff = pType === 'affiliate';
+    const managedBox = qs('[data-js="pi-stock-managed"]', root);
+    const statusBox = qs('[data-js="pi-stock-status-wrap"]', root);
+    const soldIndivWrap = qs('[data-js="pi-sold-indiv-wrap"]', root);
+    const isManaging = Boolean(qs('[data-js="pf-manage-stock"]', root)?.checked);
+    if (manageWrap) manageWrap.hidden = pType === 'grouped' || isAff;
+    if (managedBox) managedBox.hidden = isAff || !isManaging;
+    if (statusBox) statusBox.hidden = isAff || isManaging;
+    if (soldIndivWrap) soldIndivWrap.hidden = isAff;
     if (pType !== 'variable') {
       const varRowsWrap = qs('[data-js="pf-var-rows"]', root);
       if (varRowsWrap) varRowsWrap.innerHTML = '';
