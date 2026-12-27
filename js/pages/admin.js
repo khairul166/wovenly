@@ -8422,6 +8422,42 @@ function renderProductFormView(root, { isEdit = false } = {}) {
             </div>
           </div>
         </section>
+
+        <!-- 3. SEO & Meta Data -->
+        <section class="admin-card">
+          <div class="admin-card__head">
+            <div>
+              <h2 class="admin-card__title">3. SEO &amp; meta data</h2>
+              <p class="admin-card__sub">Optimize how this product appears in Google and social search results.</p>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:var(--space-3);">
+            <div class="field">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <label class="field__label" for="pf-meta-title" style="margin:0;">Meta title</label>
+                <span class="admin-card__sub" data-js="pf-meta-title-count">${String(existing?.seo?.metaTitle || '').length} / 60</span>
+              </div>
+              <input id="pf-meta-title" class="field__input" type="text" name="metaTitle" maxlength="120" value="${escapeHtml(existing?.seo?.metaTitle || '')}" placeholder="${escapeHtml(existing?.name ? existing.name + ' — Wovenly' : 'Product title — Wovenly')}">
+            </div>
+            <div class="field">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <label class="field__label" for="pf-meta-desc" style="margin:0;">Meta description</label>
+                <span class="admin-card__sub" data-js="pf-meta-desc-count">${String(existing?.seo?.metaDescription || '').length} / 160</span>
+              </div>
+              <textarea id="pf-meta-desc" class="field__input field__input--textarea" name="metaDescription" rows="3" maxlength="320" placeholder="Short, compelling summary shown in search engine results..."></textarea>
+            </div>
+            <div class="field">
+              <label class="field__label" for="pf-meta-keywords">Focus keywords <span class="text-muted" style="font-weight:400;">(comma separated)</span></label>
+              <input id="pf-meta-keywords" class="field__input" type="text" name="metaKeywords" value="${escapeHtml(existing?.seo?.metaKeywords || '')}" placeholder="e.g. linen shirt, everyday jacket, wovenly">
+            </div>
+            <div style="border:1px solid var(--color-stone);border-radius:12px;padding:12px 14px;background:var(--color-paper);">
+              <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--color-muted);margin-bottom:4px;">Search preview</div>
+              <div data-js="pf-seo-preview-title" style="font-size:15px;font-weight:600;color:var(--color-info);line-height:1.3;">${escapeHtml(existing?.seo?.metaTitle || (existing?.name ? existing.name + ' — Wovenly' : 'Product title — Wovenly'))}</div>
+              <div data-js="pf-seo-preview-url" style="font-size:12px;color:var(--color-fern-dark);margin:2px 0;">${escapeHtml(window.location.origin)}/product.html?id=${escapeHtml(existing?.slug || existing?.id || 'product-slug')}</div>
+              <div data-js="pf-seo-preview-desc" style="font-size:12.5px;color:var(--color-muted);line-height:1.45;">${escapeHtml(existing?.seo?.metaDescription || 'Meta description will appear here as you type.')}</div>
+            </div>
+          </div>
+        </section>
       </div>
 
       <!-- Sticky Right Sidebar: Product Image + Product Gallery + Category + Tags + Actions -->
@@ -8725,6 +8761,30 @@ function renderProductFormView(root, { isEdit = false } = {}) {
 
   typeSelect?.addEventListener('change', syncProductTypeUI);
   syncProductTypeUI();
+
+  // SEO live preview & character counters
+  const seoTitleEl = qs('#pf-meta-title', root);
+  const seoDescEl = qs('#pf-meta-desc', root);
+  if (seoDescEl && existing?.seo?.metaDescription) {
+    seoDescEl.value = existing.seo.metaDescription;
+  }
+  const updateSeoPreview = () => {
+    const tVal = String(seoTitleEl?.value || '').trim();
+    const dVal = String(seoDescEl?.value || '').trim();
+    const tCount = qs('[data-js="pf-meta-title-count"]', root);
+    const dCount = qs('[data-js="pf-meta-desc-count"]', root);
+    const pTitle = qs('[data-js="pf-seo-preview-title"]', root);
+    const pDesc = qs('[data-js="pf-seo-preview-desc"]', root);
+    if (tCount) tCount.textContent = `${tVal.length} / 60`;
+    if (dCount) dCount.textContent = `${dVal.length} / 160`;
+    const prodName = String(qs('#pf-name', root)?.value || existing?.name || 'Product title').trim();
+    if (pTitle) pTitle.textContent = tVal || `${prodName} — Wovenly`;
+    if (pDesc) pDesc.textContent = dVal || 'Meta description will appear here as you type.';
+  };
+  seoTitleEl?.addEventListener('input', updateSeoPreview);
+  seoDescEl?.addEventListener('input', updateSeoPreview);
+  qs('#pf-name', root)?.addEventListener('input', updateSeoPreview);
+  updateSeoPreview();
 
   qs('[data-js="pf-manage-stock"]', root)?.addEventListener('change', (ev) => {
     const isChecked = Boolean(ev.target.checked);
@@ -9390,6 +9450,12 @@ function renderProductFormView(root, { isEdit = false } = {}) {
       enableReviews: Boolean(fd.get('enableReviews')),
     };
 
+    const seo = {
+      metaTitle: String(fd.get('metaTitle') || '').trim(),
+      metaDescription: String(fd.get('metaDescription') || '').trim(),
+      metaKeywords: String(fd.get('metaKeywords') || '').trim(),
+    };
+
     const saleFrom = String(fd.get('saleFrom') || '').trim();
     const saleTo = String(fd.get('saleTo') || '').trim();
     if (saleFrom && saleTo && saleTo < saleFrom) {
@@ -9446,6 +9512,7 @@ function renderProductFormView(root, { isEdit = false } = {}) {
       variations: productType === 'variable' ? variations : [],
       ...(productType === 'affiliate' ? { external } : {}),
       advanced,
+      seo,
     };
 
     if (!(compareCents > effectivePrice)) delete record.comparePrice;

@@ -132,8 +132,20 @@ function initProductPage() {
   }
 
   addRecentProduct(product.id);
-  document.title = `${product.name} – Wovenly`;
-  qs('meta[name="description"]')?.setAttribute('content', stripHtml(product.description));
+  const seoTitle = String(product.seo?.metaTitle || '').trim();
+  const seoDesc = String(product.seo?.metaDescription || '').trim();
+  const seoKeywords = String(product.seo?.metaKeywords || '').trim();
+  document.title = seoTitle || `${product.name} – Wovenly`;
+  qs('meta[name="description"]')?.setAttribute('content', seoDesc || stripHtml(product.shortDescription || product.description).slice(0, 160));
+  if (seoKeywords) {
+    let kwMeta = qs('meta[name="keywords"]');
+    if (!kwMeta) {
+      kwMeta = document.createElement('meta');
+      kwMeta.setAttribute('name', 'keywords');
+      document.head.appendChild(kwMeta);
+    }
+    kwMeta.setAttribute('content', seoKeywords);
+  }
   injectJsonLd(product);
 
   const catObj = CATEGORIES.find((c) => c.id === product.category);
