@@ -12142,8 +12142,16 @@ function openAttributeModal(existingId = null) {
           <textarea id="at-vals" class="field__input field__input--textarea" style="min-height:92px;" name="values" placeholder="e.g. Red, Brown, Dusty Rose, Navy" required>${escapeHtml(valuesStr)}</textarea>
         </div>
         <div class="field" data-js="at-swatch-wrap" ${existing?.type === 'swatch' ? '' : 'hidden'}>
-          <label class="field__label">Swatch colors</label>
-          <div data-js="at-swatch-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:8px;"></div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <label class="field__label" style="margin:0;">Swatch colors</label>
+            <button type="button" class="btn btn--secondary btn--sm" data-js="at-swatch-toggle" aria-expanded="false" style="padding:4px 12px;font-size:var(--text-xs);">
+              <span data-js="at-swatch-count">0 colors</span> &#9662;
+            </button>
+          </div>
+          <div data-js="at-swatch-panel" hidden style="margin-top:8px;border:1px solid var(--color-stone);border-radius:14px;background:var(--color-surface);padding:10px;display:flex;flex-direction:column;gap:8px;">
+            <input type="search" class="field__input" data-js="at-swatch-search" placeholder="Search colors by name or hex..." style="height:36px;font-size:var(--text-xs);">
+            <div data-js="at-swatch-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:8px;max-height:240px;overflow-y:auto;padding-right:2px;"></div>
+          </div>
         </div>
         <div class="drawer-sticky-actions">
           <button type="button" class="btn btn--secondary" data-js="close-catalog-modal">Cancel</button>
@@ -12181,29 +12189,48 @@ function openAttributeModal(existingId = null) {
         return map[label.trim().toLowerCase()] || '#2E6B58';
       };
 
+      const swatchToggle = qs('[data-js="at-swatch-toggle"]', body);
+      const swatchPanel = qs('[data-js="at-swatch-panel"]', body);
+      const swatchSearch = qs('[data-js="at-swatch-search"]', body);
+      const swatchCount = qs('[data-js="at-swatch-count"]', body);
+
       const renderSwatches = () => {
         if (!swatchWrap || !swatchList) return;
         const isSwatch = typeSel?.value === 'swatch';
         swatchWrap.hidden = !isSwatch;
         if (!isSwatch) return;
-        const labels = String(valsEl?.value || '')
+        const allLabels = String(valsEl?.value || '')
           .split(',')
           .map((s) => s.trim())
           .filter(Boolean);
-        swatchList.innerHTML = labels.map((label) => {
+        allLabels.forEach((label) => {
           const low = label.toLowerCase();
-          const hex = hexDraft.get(low) || fallbackHex(label);
-          if (!hexDraft.get(low)) hexDraft.set(low, hex);
-          return `
-            <div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--color-stone);border-radius:12px;background:var(--color-paper);">
-              <input type="color" data-js="at-hex-input" data-label="${escapeHtml(low)}" value="${escapeHtml(hex)}" style="width:28px;height:28px;border:0;background:transparent;padding:0;cursor:pointer;border-radius:6px;">
-              <div style="min-width:0;flex:1;">
-                <div style="font-size:var(--text-xs);font-weight:600;color:var(--color-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(label)}</div>
-                <div data-js="at-hex-text" style="font-size:11px;color:var(--color-muted);font-family:monospace;">${escapeHtml(hex.toUpperCase())}</div>
-              </div>
-            </div>
-          `;
-        }).join('');
+          if (!hexDraft.get(low)) hexDraft.set(low, fallbackHex(label));
+        });
+        if (swatchCount) swatchCount.textContent = `${allLabels.length} ${allLabels.length === 1 ? 'color' : 'colors'}`;
+        const q = String(swatchSearch?.value || '').trim().toLowerCase();
+        const labels = q
+          ? allLabels.filter((label) => {
+              const low = label.toLowerCase();
+              const hex = (hexDraft.get(low) || '').toLowerCase();
+              return low.includes(q) || hex.includes(q);
+            })
+          : allLabels;
+        swatchList.innerHTML = labels.length
+          ? labels.map((label) => {
+              const low = label.toLowerCase();
+              const hex = hexDraft.get(low) || fallbackHex(label);
+              return `
+                <div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--color-stone);border-radius:12px;background:var(--color-paper);">
+                  <input type="color" data-js="at-hex-input" data-label="${escapeHtml(low)}" value="${escapeHtml(hex)}" style="width:28px;height:28px;border:0;background:transparent;padding:0;cursor:pointer;border-radius:6px;">
+                  <div style="min-width:0;flex:1;">
+                    <div style="font-size:var(--text-xs);font-weight:600;color:var(--color-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(label)}</div>
+                    <div data-js="at-hex-text" style="font-size:11px;color:var(--color-muted);font-family:monospace;">${escapeHtml(hex.toUpperCase())}</div>
+                  </div>
+                </div>
+              `;
+            }).join('')
+          : '<div style="grid-column:1/-1;text-align:center;padding:12px;font-size:var(--text-xs);color:var(--color-muted);">No matching colors.</div>';
         swatchList.querySelectorAll('[data-js="at-hex-input"]').forEach((inp) => {
           inp.addEventListener('input', () => {
             const val = inp.value;
@@ -12214,6 +12241,17 @@ function openAttributeModal(existingId = null) {
         });
       };
 
+      swatchToggle?.addEventListener('click', () => {
+        if (!swatchPanel) return;
+        const willOpen = swatchPanel.hidden;
+        swatchPanel.hidden = !willOpen;
+        swatchToggle.setAttribute('aria-expanded', String(willOpen));
+        if (willOpen) {
+          renderSwatches();
+          swatchSearch?.focus();
+        }
+      });
+      swatchSearch?.addEventListener('input', renderSwatches);
       typeSel?.addEventListener('change', renderSwatches);
       valsEl?.addEventListener('input', renderSwatches);
       renderSwatches();
