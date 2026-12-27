@@ -12142,7 +12142,7 @@ function openAttributeModal(existingId = null) {
           <textarea id="at-vals" class="field__input field__input--textarea" style="min-height:92px;" name="values" placeholder="e.g. Red, Brown, Dusty Rose, Navy" required>${escapeHtml(valuesStr)}</textarea>
         </div>
         <div class="field" data-js="at-swatch-wrap" ${existing?.type === 'swatch' ? '' : 'hidden'}>
-          <label class="field__label">Swatch colors (stored directly in DB)</label>
+          <label class="field__label">Swatch colors</label>
           <div data-js="at-swatch-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:8px;"></div>
         </div>
         <div class="drawer-sticky-actions">
@@ -12163,11 +12163,20 @@ function openAttributeModal(existingId = null) {
       );
       const fallbackHex = (label) => {
         const map = {
-          red: '#DC2626', brown: '#7C4A2D', navy: '#1A2238', blue: '#2563EB',
-          black: '#1A1A1A', white: '#FFFFFF', green: '#16A34A', fern: '#2E6B58',
-          stone: '#C9C5BC', natural: '#E4E0D8', sage: '#9DB5A5', olive: '#5C6B52',
-          gray: '#6B7280', grey: '#6B7280', yellow: '#EAB308', orange: '#EA580C',
-          pink: '#EC4899', purple: '#9333EA', maroon: '#7F1D1D', teal: '#0D9488',
+          red: '#DC2626', crimson: '#B91C1C', burgundy: '#6D1A2B', maroon: '#7F1D1D',
+          coral: '#FB7185', rust: '#B45309', terracotta: '#C26D4A', orange: '#EA580C',
+          amber: '#D97706', mustard: '#CA8A04', yellow: '#EAB308', gold: '#C9A227',
+          lime: '#65A30D', green: '#16A34A', emerald: '#059669', fern: '#2E6B58',
+          forest: '#14532D', olive: '#5C6B52', sage: '#9DB5A5', mint: '#6EE7B7',
+          teal: '#0D9488', cyan: '#06B6D4', 'sky blue': '#38BDF8', blue: '#2563EB',
+          royal: '#1D4ED8', indigo: '#4F46E5', navy: '#1A2238', lavender: '#A78BFA',
+          purple: '#9333EA', violet: '#7C3AED', plum: '#6B21A8', magenta: '#DB2777',
+          pink: '#EC4899', rose: '#F43F5E', 'dusty rose': '#C98C8B',
+          brown: '#7C4A2D', chocolate: '#4A2C1D', tan: '#D2B48C', camel: '#C19A6B',
+          khaki: '#B5A67E', sand: '#D8C7AE', beige: '#E8DCC8', cream: '#F5EFE0',
+          ivory: '#EFECE6', natural: '#E4E0D8', stone: '#C9C5BC', taupe: '#8B7D6B',
+          silver: '#CBD5E1', gray: '#6B7280', grey: '#6B7280', slate: '#475569',
+          charcoal: '#3A3F4B', black: '#1A1A1A', white: '#FFFFFF',
         };
         return map[label.trim().toLowerCase()] || '#2E6B58';
       };
