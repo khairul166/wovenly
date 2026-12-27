@@ -316,7 +316,7 @@ function initProductPage() {
                 .join('')}</div>`;
             })()}
             <h1 class="pdp-panel__title">${escapeHtml(product.name)}</h1>
-            <a href="#reviews-section">${renderRating(product.rating, product.reviewCount)}</a>
+            <a href="#reviews-section" data-js="pdp-header-rating">${renderRating(product.reviewCount > 0 ? product.rating : 0, product.reviewCount || 0)}</a>
           </div>
 
           <div class="pdp-panel__price-row">
@@ -767,6 +767,8 @@ function initProductPage() {
     if (avgEl) avgEl.textContent = avg.toFixed(1);
     const starsEl = qs('[data-js="pdp-reviews-stars"]', root);
     if (starsEl) starsEl.innerHTML = renderRating(avg, count);
+    const headerRatingEl = qs('[data-js="pdp-header-rating"]', root);
+    if (headerRatingEl) headerRatingEl.innerHTML = renderRating(avg, count);
     const barsEl = qs('[data-js="pdp-reviews-bars"]', root);
     if (barsEl) {
       barsEl.innerHTML = [5, 4, 3, 2, 1]
