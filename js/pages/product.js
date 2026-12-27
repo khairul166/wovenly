@@ -351,7 +351,7 @@ function initProductPage() {
                 .join('')}</div>`;
             })()}
             <h1 class="pdp-panel__title">${escapeHtml(product.name)}</h1>
-            <a href="#reviews-section" data-js="pdp-header-rating">${renderRating(product.reviewCount > 0 ? product.rating : 0, product.reviewCount || 0)}</a>
+            ${product.advanced?.enableReviews === false ? '' : `<a href="#reviews-section" data-js="pdp-header-rating">${renderRating(product.reviewCount > 0 ? product.rating : 0, product.reviewCount || 0)}</a>`}
           </div>
 
           <div class="pdp-panel__price-row">
@@ -702,7 +702,7 @@ function initProductPage() {
       <div class="container">
         <div class="tabs" role="tablist" aria-label="Product information" data-js="pdp-tabs">
           <button type="button" class="tabs__tab" role="tab" aria-selected="true" data-tab-value="description">Description</button>
-          <button type="button" class="tabs__tab" role="tab" aria-selected="false" data-tab-value="reviews">Reviews (${product.reviewCount})</button>
+          ${product.advanced?.enableReviews === false ? '' : `<button type="button" class="tabs__tab" role="tab" aria-selected="false" data-tab-value="reviews">Reviews (${product.reviewCount})</button>`}
           <span class="tabs__indicator" data-js="tab-indicator" aria-hidden="true"></span>
         </div>
 
@@ -828,8 +828,10 @@ function initProductPage() {
 
   // Tabs
   initTabs(qs('[data-js="pdp-tabs"]', root), (val) => {
-    qs('[data-js="pdp-tab-panel-description"]', root).hidden = val !== 'description';
-    qs('[data-js="pdp-tab-panel-reviews"]', root).hidden = val !== 'reviews';
+    const descPanel = qs('[data-js="pdp-tab-panel-description"]', root);
+    const revPanel = qs('[data-js="pdp-tab-panel-reviews"]', root);
+    if (descPanel) descPanel.hidden = val !== 'description';
+    if (revPanel) revPanel.hidden = product.advanced?.enableReviews === false || val !== 'reviews';
   });
 
   // Real DB Reviews + Write-a-Review form (logged-in users) / Sign in prompt (guests)
