@@ -410,11 +410,26 @@ function initProductPage() {
             <div class="quick-view__swatches">
               ${product.colors
                 .map(
-                  (c, i) => `
+                  (c, i) => {
+                    const hexMap = {
+                      red: '#DC2626', brown: '#7C4A2D', navy: '#1A2238', blue: '#2563EB',
+                      black: '#1A1A1A', white: '#FFFFFF', ivory: '#EFECE6', natural: '#E4E0D8',
+                      stone: '#C9C5BC', charcoal: '#3A3F4B', gray: '#6B7280', grey: '#6B7280',
+                      green: '#16A34A', fern: '#2E6B58', sage: '#9DB5A5', olive: '#5C6B52',
+                      sand: '#D8C7AE', beige: '#E8DCC8', yellow: '#EAB308', orange: '#EA580C',
+                      pink: '#EC4899', purple: '#9333EA', maroon: '#7F1D1D', teal: '#0D9488',
+                    };
+                    const rawHex = String(c.hex || '').trim();
+                    const key = String(c.key || c.name || '').trim().toLowerCase();
+                    const resolvedHex = (rawHex && rawHex.toUpperCase() !== '#2E6B58') || key === 'fern'
+                      ? (rawHex || hexMap[key] || '#2E6B58')
+                      : (hexMap[key] || rawHex || '#2E6B58');
+                    return `
                 <button type="button" class="swatch-btn ${i === 0 ? 'is-selected' : ''}" data-js="pdp-color" data-key="${escapeHtml(c.key)}" data-name="${escapeHtml(c.name)}" aria-label="${escapeHtml(c.name)}">
-                  <span class="swatch-btn__fill" style="--swatch-color:${escapeHtml(c.hex)}"></span>
+                  <span class="swatch-btn__fill" style="--swatch-color:${escapeHtml(resolvedHex)}"></span>
                 </button>
-              `
+              `;
+                  }
                 )
                 .join('')}
             </div>

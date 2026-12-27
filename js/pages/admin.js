@@ -9303,11 +9303,25 @@ function renderProductFormView(root, { isEdit = false } = {}) {
       .filter(Boolean);
 
     const colorDef = catalogAttributes.find((d) => d.id === 'color');
+    const colorHexMap = {
+      red: '#DC2626', brown: '#7C4A2D', navy: '#1A2238', blue: '#2563EB',
+      black: '#1A1A1A', white: '#FFFFFF', ivory: '#EFECE6', natural: '#E4E0D8',
+      stone: '#C9C5BC', charcoal: '#3A3F4B', gray: '#6B7280', grey: '#6B7280',
+      green: '#16A34A', fern: '#2E6B58', sage: '#9DB5A5', olive: '#5C6B52',
+      sand: '#D8C7AE', beige: '#E8DCC8', yellow: '#EAB308', orange: '#EA580C',
+      pink: '#EC4899', purple: '#9333EA', maroon: '#7F1D1D', teal: '#0D9488',
+    };
     const colorSel = selectedAttrs.find((a) => a.id === 'color');
+    if (colorSel && colorDef && Array.isArray(colorDef.values) && colorDef.values.length) {
+      const validLabels = new Set(colorDef.values.map((t) => String(t.label || t.name || '').trim().toLowerCase()));
+      colorSel.values = colorSel.values.filter((label) => validLabels.has(String(label).trim().toLowerCase()));
+    }
     const colors = colorSel && colorSel.values.length
       ? colorSel.values.map((label) => {
-          const term = (colorDef?.values || []).find((t) => String(t.label).toLowerCase() === String(label).toLowerCase());
-          return { name: label, key: slugify(label) || 'default', hex: term?.hex || '#2E6B58' };
+          const low = String(label).trim().toLowerCase();
+          const term = (colorDef?.values || []).find((t) => String(t.label || t.name || '').trim().toLowerCase() === low);
+          const hex = term?.hex || colorHexMap[low] || '#2E6B58';
+          return { name: label, key: slugify(label) || 'default', hex };
         })
       : (Array.isArray(existing?.colors) && existing.colors.length ? existing.colors : [{ name: 'Default', key: 'default', hex: '#2E6B58' }]);
 
