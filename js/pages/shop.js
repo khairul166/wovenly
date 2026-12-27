@@ -109,6 +109,13 @@ function filterProducts() {
     list.sort((a, b) => b.price - a.price);
   } else if (state.sort === 'rating') {
     list.sort((a, b) => b.rating - a.rating);
+  } else {
+    list.sort((a, b) => {
+      const ma = Number(a.advanced?.menuOrder ?? 0);
+      const mb = Number(b.advanced?.menuOrder ?? 0);
+      if (ma !== mb) return ma - mb;
+      return Number(b.dbId ?? 0) - Number(a.dbId ?? 0);
+    });
   }
 
   return list;
