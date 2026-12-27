@@ -245,7 +245,42 @@ function initProductPage() {
 
   const pricing = resolveSalePrice(product);
   const savings = pricing.savings;
-  const stockForSize = (size) => product.stock?.[size] ?? 10;
+  const findVariation = (colorKey, sizeVal) => {
+    const vars = Array.isArray(product.variations) ? product.variations : [];
+    if (!vars.length) return null;
+    const colorObj = (product.colors || []).find((c) => c.key === colorKey);
+    const colorName = String(colorObj?.name || colorKey || '').trim().toLowerCase();
+    const sizeName = String(sizeVal || '').trim().toLowerCase();
+    return (
+      vars.find((v) => {
+        const parts = String(v.label || '').split('/').map((s) => s.trim().toLowerCase());
+        return parts.length >= 2
+          ? parts[0] === colorName && parts[1] === sizeName
+          : String(v.label || '').trim().toLowerCase() === sizeName;
+      }) ||
+      vars.find((v) => {
+        const lbl = String(v.label || '').toLowerCase();
+        return colorName && sizeName && lbl.includes(colorName) && lbl.includes(sizeName);
+      }) ||
+      null
+    );
+  };
+
+  const stockForSize = (size, colorKey = selectedColor) => {
+    const matched = findVariation(colorKey, size);
+    if (matched && matched.stock !== '' && matched.stock != null) {
+      return Number(matched.stock);
+    }
+    return product.stock?.[size] ?? 10;
+  };
+
+  const formatVarStockText = (st, size, colorKey = selectedColor) => {
+    const matched = findVariation(colorKey, size);
+    const lbl = matched?.label || `size ${size}`;
+    if (st <= 0) return `Out of stock (${lbl})`;
+    if (st <= 5) return `Only ${st} left in ${lbl}`;
+    return `${st} in stock · ${lbl}`;
+  };
 
   const root = qs('[data-js="pdp-root"]');
   const shareUrl = window.location.href;
@@ -399,8 +434,8 @@ function initProductPage() {
                 )
                 .join('')}
             </div>
-            <p class="pdp-stock-note ${stockForSize(selectedSize) > 5 ? 'pdp-stock-note--ok' : ''}" data-js="pdp-stock-note">
-              ${stockForSize(selectedSize) <= 5 ? `Only ${stockForSize(selectedSize)} left in size ${selectedSize}` : 'In stock · Ships within 24 hours'}
+            <p class="pdp-stock-note ${stockForSize(selectedSize, selectedColor) > 5 ? 'pdp-stock-note--ok' : ''}" data-js="pdp-stock-note">
+              ${escapeHtml(formatVarStockText(stockForSize(selectedSize, selectedColor), selectedSize, selectedColor))}
             </p>
           </div>`;
           })()}
@@ -1137,6 +1172,12 @@ function initProductPage() {
       selectedColor = colorBtn.dataset.key;
       qsa('[data-js="pdp-color"]', root).forEach((b) => b.classList.toggle('is-selected', b === colorBtn));
       qs('[data-js="pdp-color-label"]', root).textContent = colorBtn.dataset.name;
+      const st = stockForSize(selectedSize, selectedColor);
+      const note = qs('[data-js="pdp-stock-note"]', root);
+      if (note) {
+        note.textContent = formatVarStockText(st, selectedSize, selectedColor);
+        note.classList.toggle('pdp-stock-note--ok', st > 5);
+      }
       return;
     }
 
@@ -1145,10 +1186,12 @@ function initProductPage() {
       selectedSize = sizeBtn.dataset.size;
       qsa('[data-js="pdp-size"]', root).forEach((b) => b.classList.toggle('is-selected', b === sizeBtn));
       qs('[data-js="pdp-size-label"]', root).textContent = selectedSize;
-      const st = stockForSize(selectedSize);
+      const st = stockForSize(selectedSize, selectedColor);
       const note = qs('[data-js="pdp-stock-note"]', root);
-      note.textContent = st <= 5 ? `Only ${st} left in size ${selectedSize}` : 'In stock · Ships within 24 hours';
-      note.classList.toggle('pdp-stock-note--ok', st > 5);
+      if (note) {
+        note.textContent = formatVarStockText(st, selectedSize, selectedColor);
+        note.classList.toggle('pdp-stock-note--ok', st > 5);
+      }
       return;
     }
 
