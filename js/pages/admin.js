@@ -12139,7 +12139,11 @@ function openAttributeModal(existingId = null) {
         </div>
         <div class="field">
           <label class="field__label" for="at-vals">Values (comma separated)</label>
-          <textarea id="at-vals" class="field__input field__input--textarea" style="min-height:92px;" name="values" placeholder="e.g. Spring, Summer, Autumn, Winter" required>${escapeHtml(valuesStr)}</textarea>
+          <textarea id="at-vals" class="field__input field__input--textarea" style="min-height:92px;" name="values" placeholder="e.g. Red, Brown, Dusty Rose, Navy" required>${escapeHtml(valuesStr)}</textarea>
+        </div>
+        <div class="field" data-js="at-swatch-wrap" ${existing?.type === 'swatch' ? '' : 'hidden'}>
+          <label class="field__label">Swatch colors (stored directly in DB)</label>
+          <div data-js="at-swatch-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:8px;"></div>
         </div>
         <div class="drawer-sticky-actions">
           <button type="button" class="btn btn--secondary" data-js="close-catalog-modal">Cancel</button>
@@ -12148,18 +12152,80 @@ function openAttributeModal(existingId = null) {
       </form>
     `,
     onMount: (body) => {
+      const typeSel = qs('#at-type', body);
+      const valsEl = qs('#at-vals', body);
+      const swatchWrap = qs('[data-js="at-swatch-wrap"]', body);
+      const swatchList = qs('[data-js="at-swatch-list"]', body);
+      const hexDraft = new Map(
+        (existing?.values || [])
+          .filter((v) => typeof v === 'object' && v?.label)
+          .map((v) => [String(v.label).trim().toLowerCase(), /^#[0-9a-f]{6}$/i.test(v.hex || '') ? v.hex : ''])
+      );
+      const fallbackHex = (label) => {
+        const map = {
+          red: '#DC2626', brown: '#7C4A2D', navy: '#1A2238', blue: '#2563EB',
+          black: '#1A1A1A', white: '#FFFFFF', green: '#16A34A', fern: '#2E6B58',
+          stone: '#C9C5BC', natural: '#E4E0D8', sage: '#9DB5A5', olive: '#5C6B52',
+          gray: '#6B7280', grey: '#6B7280', yellow: '#EAB308', orange: '#EA580C',
+          pink: '#EC4899', purple: '#9333EA', maroon: '#7F1D1D', teal: '#0D9488',
+        };
+        return map[label.trim().toLowerCase()] || '#2E6B58';
+      };
+
+      const renderSwatches = () => {
+        if (!swatchWrap || !swatchList) return;
+        const isSwatch = typeSel?.value === 'swatch';
+        swatchWrap.hidden = !isSwatch;
+        if (!isSwatch) return;
+        const labels = String(valsEl?.value || '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+        swatchList.innerHTML = labels.map((label) => {
+          const low = label.toLowerCase();
+          const hex = hexDraft.get(low) || fallbackHex(label);
+          if (!hexDraft.get(low)) hexDraft.set(low, hex);
+          return `
+            <div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--color-stone);border-radius:12px;background:var(--color-paper);">
+              <input type="color" data-js="at-hex-input" data-label="${escapeHtml(low)}" value="${escapeHtml(hex)}" style="width:28px;height:28px;border:0;background:transparent;padding:0;cursor:pointer;border-radius:6px;">
+              <div style="min-width:0;flex:1;">
+                <div style="font-size:var(--text-xs);font-weight:600;color:var(--color-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(label)}</div>
+                <div data-js="at-hex-text" style="font-size:11px;color:var(--color-muted);font-family:monospace;">${escapeHtml(hex.toUpperCase())}</div>
+              </div>
+            </div>
+          `;
+        }).join('');
+        swatchList.querySelectorAll('[data-js="at-hex-input"]').forEach((inp) => {
+          inp.addEventListener('input', () => {
+            const val = inp.value;
+            hexDraft.set(inp.dataset.label, val);
+            const txt = inp.parentElement?.querySelector('[data-js="at-hex-text"]');
+            if (txt) txt.textContent = val.toUpperCase();
+          });
+        });
+      };
+
+      typeSel?.addEventListener('change', renderSwatches);
+      valsEl?.addEventListener('input', renderSwatches);
+      renderSwatches();
+
       qs('[data-js="attribute-form"]', body)?.addEventListener('submit', (e) => {
         e.preventDefault();
         const fd = new FormData(e.target);
         const name = String(fd.get('name') || '').trim();
         const type = String(fd.get('type') || 'text');
         const id = existing ? existing.id : (slugify(name) || `attr-${Date.now()}`);
-        const prevMap = new Map((existing?.values || []).map((v) => [(typeof v === 'string' ? v : v.label).toLowerCase(), v]));
         const values = String(fd.get('values') || '')
           .split(',')
           .map((s) => s.trim())
           .filter(Boolean)
-          .map((label) => prevMap.get(label.toLowerCase()) || { label });
+          .map((label) => {
+            if (type === 'swatch') {
+              const hex = hexDraft.get(label.toLowerCase()) || fallbackHex(label);
+              return { label, hex };
+            }
+            return { label };
+          });
         if (!name || !values.length) return showToast('Enter a name and at least one value.');
         const record = { id, name, type, values };
         const next = getAttributesList();
