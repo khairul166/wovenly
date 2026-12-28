@@ -409,7 +409,11 @@ function initProductPage() {
 
           ${(() => {
             const pType = String(product.productType || product.type || 'simple').toLowerCase();
-            if (pType === 'affiliate' || pType === 'group' || pType === 'grouped') return '';
+            if (pType === 'affiliate' || pType === 'group' || pType === 'grouped') {
+              return sizeGuideCfg
+                ? `<div style="display:flex;justify-content:flex-start;"><button type="button" class="btn btn--ghost btn--sm" data-js="open-size-guide">${escapeHtml(sizeGuideCfg.title || 'Size guide')}</button></div>`
+                : '';
+            }
             const isVariable = pType === 'variable' || (Array.isArray(product.variations) && product.variations.length > 0);
             if (!isVariable) {
               const inv = product.inventory || {};
@@ -441,9 +445,12 @@ function initProductPage() {
                 else { noteText = 'In stock · Ships within 24 hours'; noteOk = true; }
               }
               return `
-                <p class="pdp-stock-note ${noteOk ? 'pdp-stock-note--ok' : ''}" data-js="pdp-stock-note">
-                  ${escapeHtml(noteText)}
-                </p>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                  <p class="pdp-stock-note ${noteOk ? 'pdp-stock-note--ok' : ''}" data-js="pdp-stock-note" style="margin:0;">
+                    ${escapeHtml(noteText)}
+                  </p>
+                  ${sizeGuideCfg ? `<button type="button" class="btn btn--ghost btn--sm" data-js="open-size-guide">${escapeHtml(sizeGuideCfg.title || 'Size guide')}</button>` : ''}
+                </div>
               `;
             }
             return `
