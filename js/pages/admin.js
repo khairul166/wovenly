@@ -4511,23 +4511,34 @@ function renderSettingsView(root, section = 'general') {
             <span>Show size guide button on product pages</span>
           </label>
           <div class="field">
-            <label class="field__label">Chart image <span class="text-muted" style="font-weight:400;">(optional)</span></label>
-            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-              <div data-js="sg-img-preview" style="width:68px;height:68px;border-radius:12px;border:1px solid var(--color-stone);background:var(--color-paper);display:grid;place-items:center;overflow:hidden;flex-shrink:0;">
-                ${p.sizeGuide?.imageUrl ? `<img src="${escapeHtml(p.sizeGuide.imageUrl)}" alt="Size chart" style="width:100%;height:100%;object-fit:cover;">` : iconSvg('image', 'icon--sm')}
-              </div>
-              <input id="sg-image" type="hidden" name="sgImageUrl" value="${escapeHtml(p.sizeGuide?.imageUrl || '')}">
-              <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <button type="button" class="btn btn--secondary btn--sm" data-js="sg-img-pick">Choose from gallery</button>
-                <button type="button" class="btn btn--ghost btn--sm" data-js="sg-img-clear" ${p.sizeGuide?.imageUrl ? '' : 'hidden'}>Remove</button>
-              </div>
-            </div>
-          </div>
-          <div class="field">
             <label class="field__label" for="sg-note">Description / fit note</label>
             <input id="sg-note" class="field__input" type="text" name="sgNote" value="${escapeHtml(p.sizeGuide?.note || '')}" placeholder="e.g. Body measurements in inches. Relaxed, true-to-size cut.">
           </div>
-          <div data-js="settings-sg-builder"></div>
+          <div class="field">
+            <label class="field__label">Display type</label>
+            <div class="segmented" role="group" aria-label="Size guide type" style="width:fit-content;">
+              <button type="button" class="segmented__btn" data-js="sg-mode-btn" data-mode="table" aria-pressed="true">Size chart table</button>
+              <button type="button" class="segmented__btn" data-js="sg-mode-btn" data-mode="image" aria-pressed="false">Chart image</button>
+            </div>
+          </div>
+          <div data-js="sg-image-wrap" hidden>
+            <div class="field">
+              <label class="field__label">Chart image</label>
+              <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+                <div data-js="sg-img-preview" style="width:68px;height:68px;border-radius:12px;border:1px solid var(--color-stone);background:var(--color-paper);display:grid;place-items:center;overflow:hidden;flex-shrink:0;">
+                  ${p.sizeGuide?.imageUrl ? `<img src="${escapeHtml(p.sizeGuide.imageUrl)}" alt="Size chart" style="width:100%;height:100%;object-fit:cover;">` : iconSvg('image', 'icon--sm')}
+                </div>
+                <input id="sg-image" type="hidden" name="sgImageUrl" value="${escapeHtml(p.sizeGuide?.imageUrl || '')}">
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button type="button" class="btn btn--secondary btn--sm" data-js="sg-img-pick">Choose from gallery</button>
+                  <button type="button" class="btn btn--ghost btn--sm" data-js="sg-img-clear" ${p.sizeGuide?.imageUrl ? '' : 'hidden'}>Remove</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div data-js="sg-table-wrap">
+            <div data-js="settings-sg-builder"></div>
+          </div>
 
           <div class="drawer-sticky-actions">
             <button type="submit" class="btn btn--primary">Save product settings</button>
@@ -4537,7 +4548,7 @@ function renderSettingsView(root, section = 'general') {
     `;
 
     const form = qs('[data-js="settings-products-form"]', root);
-    mountVisualSizeGuideBuilder(qs('[data-js="settings-sg-builder"]', form), p.sizeGuide || {}, { prefix: 'sg' });
+    const sgBuilder = mountVisualSizeGuideBuilder(qs('[data-js="settings-sg-builder"]', form), p.sizeGuide || {}, { prefix: 'sg' });
     bindGalleryImageField(
       qs('#sg-image', form),
       qs('[data-js="sg-img-preview"]', form),
@@ -4545,6 +4556,14 @@ function renderSettingsView(root, section = 'general') {
       qs('[data-js="sg-img-clear"]', form),
       'Choose size chart image'
     );
+    bindSizeGuideModeSwitch(form, {
+      prefix: 'sg',
+      initialImage: p.sizeGuide?.imageUrl || '',
+      builder: sgBuilder,
+      imgInput: qs('#sg-image', form),
+      imgPreview: qs('[data-js="sg-img-preview"]', form),
+      imgClear: qs('[data-js="sg-img-clear"]', form),
+    });
     const phInput = qs('[data-js="sp-ph-input"]', form);
     const phStage = qs('[data-js="sp-ph-stage"]', form);
     const phClear = qs('[data-js="sp-ph-clear"]', form);
@@ -8521,23 +8540,34 @@ function renderProductFormView(root, { isEdit = false } = {}) {
           </div>
           <div style="display:flex;flex-direction:column;gap:var(--space-3);">
             <div class="field">
-              <label class="field__label">Chart image <span class="text-muted" style="font-weight:400;">(optional)</span></label>
-              <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-                <div data-js="pf-sg-img-preview" style="width:68px;height:68px;border-radius:12px;border:1px solid var(--color-stone);background:var(--color-paper);display:grid;place-items:center;overflow:hidden;flex-shrink:0;">
-                  ${existing?.sizeGuide?.imageUrl ? `<img src="${escapeHtml(existing.sizeGuide.imageUrl)}" alt="Size chart" style="width:100%;height:100%;object-fit:cover;">` : iconSvg('image', 'icon--sm')}
-                </div>
-                <input id="pf-sg-img" type="hidden" name="pfSgImageUrl" value="${escapeHtml(existing?.sizeGuide?.imageUrl || '')}">
-                <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                  <button type="button" class="btn btn--secondary btn--sm" data-js="pf-sg-img-pick">Choose from gallery</button>
-                  <button type="button" class="btn btn--ghost btn--sm" data-js="pf-sg-img-clear" ${existing?.sizeGuide?.imageUrl ? '' : 'hidden'}>Remove</button>
-                </div>
-              </div>
-            </div>
-            <div class="field">
               <label class="field__label" for="pf-sg-note">Fit note / description</label>
               <input id="pf-sg-note" class="field__input" type="text" name="pfSgNote" value="${escapeHtml(existing?.sizeGuide?.note || '')}" placeholder="e.g. Measurements in inches. Relaxed fit.">
             </div>
-            <div data-js="pf-sg-builder"></div>
+            <div class="field">
+              <label class="field__label">Display type</label>
+              <div class="segmented" role="group" aria-label="Size guide type" style="width:fit-content;">
+                <button type="button" class="segmented__btn" data-js="pfSg-mode-btn" data-mode="table" aria-pressed="true">Size chart table</button>
+                <button type="button" class="segmented__btn" data-js="pfSg-mode-btn" data-mode="image" aria-pressed="false">Chart image</button>
+              </div>
+            </div>
+            <div data-js="pfSg-image-wrap" hidden>
+              <div class="field">
+                <label class="field__label">Chart image</label>
+                <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+                  <div data-js="pf-sg-img-preview" style="width:68px;height:68px;border-radius:12px;border:1px solid var(--color-stone);background:var(--color-paper);display:grid;place-items:center;overflow:hidden;flex-shrink:0;">
+                    ${existing?.sizeGuide?.imageUrl ? `<img src="${escapeHtml(existing.sizeGuide.imageUrl)}" alt="Size chart" style="width:100%;height:100%;object-fit:cover;">` : iconSvg('image', 'icon--sm')}
+                  </div>
+                  <input id="pf-sg-img" type="hidden" name="pfSgImageUrl" value="${escapeHtml(existing?.sizeGuide?.imageUrl || '')}">
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button type="button" class="btn btn--secondary btn--sm" data-js="pf-sg-img-pick">Choose from gallery</button>
+                    <button type="button" class="btn btn--ghost btn--sm" data-js="pf-sg-img-clear" ${existing?.sizeGuide?.imageUrl ? '' : 'hidden'}>Remove</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div data-js="pfSg-table-wrap">
+              <div data-js="pf-sg-builder"></div>
+            </div>
           </div>
         </section>
       </div>
@@ -8867,7 +8897,7 @@ function renderProductFormView(root, { isEdit = false } = {}) {
   seoDescEl?.addEventListener('input', updateSeoPreview);
   qs('#pf-name', root)?.addEventListener('input', updateSeoPreview);
   updateSeoPreview();
-  mountVisualSizeGuideBuilder(qs('[data-js="pf-sg-builder"]', root), existing?.sizeGuide || {}, { prefix: 'pfSg' });
+  const pfSgBuilder = mountVisualSizeGuideBuilder(qs('[data-js="pf-sg-builder"]', root), existing?.sizeGuide || {}, { prefix: 'pfSg' });
   bindGalleryImageField(
     qs('#pf-sg-img', root),
     qs('[data-js="pf-sg-img-preview"]', root),
@@ -8875,6 +8905,14 @@ function renderProductFormView(root, { isEdit = false } = {}) {
     qs('[data-js="pf-sg-img-clear"]', root),
     'Choose size chart image'
   );
+  bindSizeGuideModeSwitch(root, {
+    prefix: 'pfSg',
+    initialImage: existing?.sizeGuide?.imageUrl || '',
+    builder: pfSgBuilder,
+    imgInput: qs('#pf-sg-img', root),
+    imgPreview: qs('[data-js="pf-sg-img-preview"]', root),
+    imgClear: qs('[data-js="pf-sg-img-clear"]', root),
+  });
 
   qs('[data-js="pf-manage-stock"]', root)?.addEventListener('change', (ev) => {
     const isChecked = Boolean(ev.target.checked);
@@ -16409,7 +16447,8 @@ function mountVisualSizeGuideBuilder(container, initial = {}, { prefix = 'sg' } 
   });
 
   render();
-  return { syncHidden };
+  const clear = () => { columns = []; rows = []; render(); };
+  return { syncHidden, clear };
 }
 
 function bindGalleryImageField(input, previewEl, pickBtn, clearBtn, title = 'Choose image') {
@@ -16442,4 +16481,42 @@ function bindGalleryImageField(input, previewEl, pickBtn, clearBtn, title = 'Cho
     input.value = '';
     paint('');
   });
+}
+
+function bindSizeGuideModeSwitch(root, { prefix = 'sg', initialImage = '', builder = null, imgInput = null, imgPreview = null, imgClear = null }) {
+  const btns = Array.from(root.querySelectorAll(`[data-js="${prefix}-mode-btn"]`));
+  const tableWrap = root.querySelector(`[data-js="${prefix}-table-wrap"]`);
+  const imageWrap = root.querySelector(`[data-js="${prefix}-image-wrap"]`);
+  if (!btns.length || !tableWrap || !imageWrap) return;
+
+  const setMode = (mode, shouldReset = false) => {
+    const isImage = mode === 'image';
+    btns.forEach((b) => {
+      const active = b.dataset.mode === mode;
+      b.classList.toggle('is-active', active);
+      b.setAttribute('aria-pressed', String(active));
+    });
+    tableWrap.hidden = isImage;
+    imageWrap.hidden = !isImage;
+
+    if (shouldReset) {
+      if (isImage) {
+        builder?.clear?.();
+      } else {
+        if (imgInput) imgInput.value = '';
+        if (imgClear) imgClear.hidden = true;
+        if (imgPreview) imgPreview.innerHTML = iconSvg('image', 'icon--sm');
+      }
+    }
+  };
+
+  btns.forEach((b) => {
+    b.addEventListener('click', () => {
+      const next = b.dataset.mode;
+      const alreadyActive = b.classList.contains('is-active');
+      if (!alreadyActive) setMode(next, true);
+    });
+  });
+
+  setMode(initialImage ? 'image' : 'table', false);
 }
