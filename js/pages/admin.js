@@ -4511,8 +4511,17 @@ function renderSettingsView(root, section = 'general') {
             <span>Show size guide button on product pages</span>
           </label>
           <div class="field">
-            <label class="field__label" for="sg-image">Chart image URL <span class="text-muted" style="font-weight:400;">(optional)</span></label>
-            <input id="sg-image" class="field__input" type="text" name="sgImageUrl" value="${escapeHtml(p.sizeGuide?.imageUrl || '')}" placeholder="e.g. /uploads/media/size-chart.png">
+            <label class="field__label">Chart image <span class="text-muted" style="font-weight:400;">(optional)</span></label>
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+              <div data-js="sg-img-preview" style="width:68px;height:68px;border-radius:12px;border:1px solid var(--color-stone);background:var(--color-paper);display:grid;place-items:center;overflow:hidden;flex-shrink:0;">
+                ${p.sizeGuide?.imageUrl ? `<img src="${escapeHtml(p.sizeGuide.imageUrl)}" alt="Size chart" style="width:100%;height:100%;object-fit:cover;">` : iconSvg('image', 'icon--sm')}
+              </div>
+              <input id="sg-image" type="hidden" name="sgImageUrl" value="${escapeHtml(p.sizeGuide?.imageUrl || '')}">
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" class="btn btn--secondary btn--sm" data-js="sg-img-pick">Choose from gallery</button>
+                <button type="button" class="btn btn--ghost btn--sm" data-js="sg-img-clear" ${p.sizeGuide?.imageUrl ? '' : 'hidden'}>Remove</button>
+              </div>
+            </div>
           </div>
           <div class="field">
             <label class="field__label" for="sg-note">Description / fit note</label>
@@ -4529,6 +4538,13 @@ function renderSettingsView(root, section = 'general') {
 
     const form = qs('[data-js="settings-products-form"]', root);
     mountVisualSizeGuideBuilder(qs('[data-js="settings-sg-builder"]', form), p.sizeGuide || {}, { prefix: 'sg' });
+    bindGalleryImageField(
+      qs('#sg-image', form),
+      qs('[data-js="sg-img-preview"]', form),
+      qs('[data-js="sg-img-pick"]', form),
+      qs('[data-js="sg-img-clear"]', form),
+      'Choose size chart image'
+    );
     const phInput = qs('[data-js="sp-ph-input"]', form);
     const phStage = qs('[data-js="sp-ph-stage"]', form);
     const phClear = qs('[data-js="sp-ph-clear"]', form);
@@ -8505,8 +8521,17 @@ function renderProductFormView(root, { isEdit = false } = {}) {
           </div>
           <div style="display:flex;flex-direction:column;gap:var(--space-3);">
             <div class="field">
-              <label class="field__label" for="pf-sg-img">Chart image URL <span class="text-muted" style="font-weight:400;">(optional)</span></label>
-              <input id="pf-sg-img" class="field__input" type="text" name="pfSgImageUrl" value="${escapeHtml(existing?.sizeGuide?.imageUrl || '')}" placeholder="e.g. /uploads/media/shirt-chart.png">
+              <label class="field__label">Chart image <span class="text-muted" style="font-weight:400;">(optional)</span></label>
+              <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+                <div data-js="pf-sg-img-preview" style="width:68px;height:68px;border-radius:12px;border:1px solid var(--color-stone);background:var(--color-paper);display:grid;place-items:center;overflow:hidden;flex-shrink:0;">
+                  ${existing?.sizeGuide?.imageUrl ? `<img src="${escapeHtml(existing.sizeGuide.imageUrl)}" alt="Size chart" style="width:100%;height:100%;object-fit:cover;">` : iconSvg('image', 'icon--sm')}
+                </div>
+                <input id="pf-sg-img" type="hidden" name="pfSgImageUrl" value="${escapeHtml(existing?.sizeGuide?.imageUrl || '')}">
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button type="button" class="btn btn--secondary btn--sm" data-js="pf-sg-img-pick">Choose from gallery</button>
+                  <button type="button" class="btn btn--ghost btn--sm" data-js="pf-sg-img-clear" ${existing?.sizeGuide?.imageUrl ? '' : 'hidden'}>Remove</button>
+                </div>
+              </div>
             </div>
             <div class="field">
               <label class="field__label" for="pf-sg-note">Fit note / description</label>
@@ -8843,6 +8868,13 @@ function renderProductFormView(root, { isEdit = false } = {}) {
   qs('#pf-name', root)?.addEventListener('input', updateSeoPreview);
   updateSeoPreview();
   mountVisualSizeGuideBuilder(qs('[data-js="pf-sg-builder"]', root), existing?.sizeGuide || {}, { prefix: 'pfSg' });
+  bindGalleryImageField(
+    qs('#pf-sg-img', root),
+    qs('[data-js="pf-sg-img-preview"]', root),
+    qs('[data-js="pf-sg-img-pick"]', root),
+    qs('[data-js="pf-sg-img-clear"]', root),
+    'Choose size chart image'
+  );
 
   qs('[data-js="pf-manage-stock"]', root)?.addEventListener('change', (ev) => {
     const isChecked = Boolean(ev.target.checked);
@@ -16378,4 +16410,36 @@ function mountVisualSizeGuideBuilder(container, initial = {}, { prefix = 'sg' } 
 
   render();
   return { syncHidden };
+}
+
+function bindGalleryImageField(input, previewEl, pickBtn, clearBtn, title = 'Choose image') {
+  if (!input || !pickBtn) return;
+  const paint = (url) => {
+    const clean = String(url || '').trim();
+    if (clearBtn) clearBtn.hidden = !clean;
+    if (previewEl) {
+      previewEl.innerHTML = clean
+        ? `<img src="${escapeHtml(clean)}" alt="Preview" style="width:100%;height:100%;object-fit:cover;">`
+        : iconSvg('image', 'icon--sm');
+    }
+  };
+  pickBtn.addEventListener('click', () => {
+    openProductMediaPicker({
+      mode: 'single',
+      allowVideo: false,
+      title,
+      selected: input.value ? [input.value] : [],
+      onConfirm: (items) => {
+        const picked = Array.isArray(items) ? items[0] : items;
+        const url = picked?.mediaUrl || picked?.src || picked?.value || (typeof picked === 'string' ? picked : '');
+        if (!url) return;
+        input.value = url;
+        paint(url);
+      },
+    });
+  });
+  clearBtn?.addEventListener('click', () => {
+    input.value = '';
+    paint('');
+  });
 }
