@@ -4510,15 +4510,9 @@ function renderSettingsView(root, section = 'general') {
             <input class="checkbox__input" type="checkbox" name="sgEnabled" ${p.sizeGuide?.enabled ? 'checked' : ''}>
             <span>Show size guide button on product pages</span>
           </label>
-          <div class="editor-grid-2">
-            <div class="field">
-              <label class="field__label" for="sg-title">Modal title</label>
-              <input id="sg-title" class="field__input" type="text" name="sgTitle" value="${escapeHtml(p.sizeGuide?.title || 'Size guide')}" placeholder="e.g. Size guide">
-            </div>
-            <div class="field">
-              <label class="field__label" for="sg-image">Chart image URL <span class="text-muted" style="font-weight:400;">(optional)</span></label>
-              <input id="sg-image" class="field__input" type="text" name="sgImageUrl" value="${escapeHtml(p.sizeGuide?.imageUrl || '')}" placeholder="e.g. /uploads/media/size-chart.png">
-            </div>
+          <div class="field">
+            <label class="field__label" for="sg-image">Chart image URL <span class="text-muted" style="font-weight:400;">(optional)</span></label>
+            <input id="sg-image" class="field__input" type="text" name="sgImageUrl" value="${escapeHtml(p.sizeGuide?.imageUrl || '')}" placeholder="e.g. /uploads/media/size-chart.png">
           </div>
           <div class="field">
             <label class="field__label" for="sg-note">Description / fit note</label>
@@ -8510,15 +8504,9 @@ function renderProductFormView(root, { isEdit = false } = {}) {
             </div>
           </div>
           <div style="display:flex;flex-direction:column;gap:var(--space-3);">
-            <div class="editor-grid-2">
-              <div class="field">
-                <label class="field__label" for="pf-sg-title">Modal title</label>
-                <input id="pf-sg-title" class="field__input" type="text" name="pfSgTitle" value="${escapeHtml(existing?.sizeGuide?.title || '')}" placeholder="e.g. Shirt Size Guide">
-              </div>
-              <div class="field">
-                <label class="field__label" for="pf-sg-img">Chart image URL <span class="text-muted" style="font-weight:400;">(optional)</span></label>
-                <input id="pf-sg-img" class="field__input" type="text" name="pfSgImageUrl" value="${escapeHtml(existing?.sizeGuide?.imageUrl || '')}" placeholder="e.g. /uploads/media/shirt-chart.png">
-              </div>
+            <div class="field">
+              <label class="field__label" for="pf-sg-img">Chart image URL <span class="text-muted" style="font-weight:400;">(optional)</span></label>
+              <input id="pf-sg-img" class="field__input" type="text" name="pfSgImageUrl" value="${escapeHtml(existing?.sizeGuide?.imageUrl || '')}" placeholder="e.g. /uploads/media/shirt-chart.png">
             </div>
             <div class="field">
               <label class="field__label" for="pf-sg-note">Fit note / description</label>
