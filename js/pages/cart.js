@@ -425,7 +425,7 @@ function bindEvents() {
       const inp = qs('#cart-promo', form);
       inp?.classList.add('is-invalid-promo');
       if (feedback) {
-        feedback.textContent = 'Invalid or expired promo code.';
+        feedback.textContent = `'${code}' Code is Invalid or expired`;
         feedback.classList.add('promo-feedback--error');
       }
       updateOrderSummary({ animate: true, preserveError: true });
