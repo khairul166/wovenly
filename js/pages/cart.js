@@ -20,7 +20,20 @@ import {
 } from '../store.js';
 import { announce, escapeHtml, formatPrice, iconSvg, qs, renderProductCard, showToast } from '../ui.js';
 
-let appliedPromo = '';
+let appliedPromo = (() => {
+  try {
+    const raw = window.localStorage.getItem('wv:promo');
+    const code = raw ? String(JSON.parse(raw) || '').trim().toUpperCase() : '';
+    return code && PROMO_CODES[code] ? code : '';
+  } catch {
+    return '';
+  }
+})();
+
+function saveAppliedPromo(code) {
+  appliedPromo = code;
+  try { window.localStorage.setItem('wv:promo', JSON.stringify(code || '')); } catch {}
+}
 let summaryTimer = null;
 
 function renderShippingText(totals) {
@@ -271,7 +284,7 @@ function renderCartPage({ animateSummary = false } = {}) {
           <h2>Order summary</h2>
 
           <form class="stack" style="gap:var(--space-2);" data-js="promo-form">
-            <label class="field__label" for="cart-promo">Promo code (try WELCOME10)</label>
+            <label class="field__label" for="cart-promo">Promo code</label>
             <div class="summary-card__promo">
               <input id="cart-promo" class="field__input" type="text" name="promo" placeholder="Enter code" value="${escapeHtml(appliedPromo)}">
               <button type="submit" class="btn btn--secondary btn--sm">Apply</button>
@@ -391,7 +404,7 @@ function bindEvents() {
     const code = (qs('#cart-promo', form)?.value || '').trim().toUpperCase();
     const feedback = qs('[data-js="promo-feedback"]', form);
     if (!code) {
-      appliedPromo = '';
+      saveAppliedPromo('');
       updateOrderSummary({ animate: true });
       return;
     }
@@ -402,7 +415,7 @@ function bindEvents() {
       }
       return;
     }
-    appliedPromo = code;
+    saveAppliedPromo(code);
     updateOrderSummary({ animate: true });
   });
 

@@ -352,6 +352,7 @@ export function placeOrder(orderPayload) {
 
   clearCart();
   setOrderNote('');
+  try { window.localStorage.setItem('wv:promo', JSON.stringify('')); } catch {}
 
   // Persist order straight to Laravel DB & deduct stock server-side
   try {
