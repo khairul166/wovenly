@@ -4511,10 +4511,6 @@ function renderSettingsView(root, section = 'general') {
             <span>Show size guide button on product pages</span>
           </label>
           <div class="field">
-            <label class="field__label" for="sg-note">Description / fit note</label>
-            <input id="sg-note" class="field__input" type="text" name="sgNote" value="${escapeHtml(p.sizeGuide?.note || '')}" placeholder="e.g. Body measurements in inches. Relaxed, true-to-size cut.">
-          </div>
-          <div class="field">
             <label class="field__label">Display type</label>
             <div class="segmented" role="group" aria-label="Size guide type" style="width:fit-content;">
               <button type="button" class="segmented__btn" data-js="sg-mode-btn" data-mode="table" aria-pressed="true">Size chart table</button>
@@ -4536,7 +4532,11 @@ function renderSettingsView(root, section = 'general') {
               </div>
             </div>
           </div>
-          <div data-js="sg-table-wrap">
+          <div data-js="sg-table-wrap" style="display:flex;flex-direction:column;gap:var(--space-3);">
+            <div class="field">
+              <label class="field__label" for="sg-note">Description / fit note</label>
+              <input id="sg-note" class="field__input" type="text" name="sgNote" value="${escapeHtml(p.sizeGuide?.note || '')}" placeholder="e.g. Body measurements in inches. Relaxed, true-to-size cut.">
+            </div>
             <div data-js="settings-sg-builder"></div>
           </div>
 
@@ -8540,10 +8540,6 @@ function renderProductFormView(root, { isEdit = false } = {}) {
           </div>
           <div style="display:flex;flex-direction:column;gap:var(--space-3);">
             <div class="field">
-              <label class="field__label" for="pf-sg-note">Fit note / description</label>
-              <input id="pf-sg-note" class="field__input" type="text" name="pfSgNote" value="${escapeHtml(existing?.sizeGuide?.note || '')}" placeholder="e.g. Measurements in inches. Relaxed fit.">
-            </div>
-            <div class="field">
               <label class="field__label">Display type</label>
               <div class="segmented" role="group" aria-label="Size guide type" style="width:fit-content;">
                 <button type="button" class="segmented__btn" data-js="pfSg-mode-btn" data-mode="table" aria-pressed="true">Size chart table</button>
@@ -8565,7 +8561,11 @@ function renderProductFormView(root, { isEdit = false } = {}) {
                 </div>
               </div>
             </div>
-            <div data-js="pfSg-table-wrap">
+            <div data-js="pfSg-table-wrap" style="display:flex;flex-direction:column;gap:var(--space-3);">
+              <div class="field">
+                <label class="field__label" for="pf-sg-note">Fit note / description</label>
+                <input id="pf-sg-note" class="field__input" type="text" name="pfSgNote" value="${escapeHtml(existing?.sizeGuide?.note || '')}" placeholder="e.g. Measurements in inches. Relaxed fit.">
+              </div>
               <div data-js="pf-sg-builder"></div>
             </div>
           </div>
@@ -16502,6 +16502,8 @@ function bindSizeGuideModeSwitch(root, { prefix = 'sg', initialImage = '', build
     if (shouldReset) {
       if (isImage) {
         builder?.clear?.();
+        const noteInp = tableWrap.querySelector('input[type="text"]');
+        if (noteInp) noteInp.value = '';
       } else {
         if (imgInput) imgInput.value = '';
         if (imgClear) imgClear.hidden = true;
