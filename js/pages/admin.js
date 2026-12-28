@@ -8506,6 +8506,40 @@ function renderProductFormView(root, { isEdit = false } = {}) {
             </div>
           </div>
         </section>
+
+        <!-- 4. Per-Product Size Guide Override -->
+        <section class="admin-card">
+          <div class="admin-card__head">
+            <div>
+              <h2 class="admin-card__title">4. Size guide <span class="text-muted" style="font-weight:400;font-size:var(--text-xs);">(optional override)</span></h2>
+              <p class="admin-card__sub">Leave blank to use the global default size guide from Settings &rarr; Products.</p>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:var(--space-3);">
+            <div class="editor-grid-2">
+              <div class="field">
+                <label class="field__label" for="pf-sg-title">Modal title</label>
+                <input id="pf-sg-title" class="field__input" type="text" name="pfSgTitle" value="${escapeHtml(existing?.sizeGuide?.title || '')}" placeholder="e.g. Shirt Size Guide">
+              </div>
+              <div class="field">
+                <label class="field__label" for="pf-sg-img">Chart image URL <span class="text-muted" style="font-weight:400;">(optional)</span></label>
+                <input id="pf-sg-img" class="field__input" type="text" name="pfSgImageUrl" value="${escapeHtml(existing?.sizeGuide?.imageUrl || '')}" placeholder="e.g. /uploads/media/shirt-chart.png">
+              </div>
+            </div>
+            <div class="field">
+              <label class="field__label" for="pf-sg-note">Fit note / description</label>
+              <input id="pf-sg-note" class="field__input" type="text" name="pfSgNote" value="${escapeHtml(existing?.sizeGuide?.note || '')}" placeholder="e.g. Measurements in inches. Relaxed fit.">
+            </div>
+            <div class="field">
+              <label class="field__label" for="pf-sg-cols">Table columns <span class="text-muted" style="font-weight:400;">(comma separated)</span></label>
+              <input id="pf-sg-cols" class="field__input" type="text" name="pfSgColumns" value="${escapeHtml((Array.isArray(existing?.sizeGuide?.columns) ? existing.sizeGuide.columns : []).join(', '))}" placeholder="e.g. Size, Chest, Length, Shoulder">
+            </div>
+            <div class="field">
+              <label class="field__label" for="pf-sg-rows">Table rows <span class="text-muted" style="font-weight:400;">(one row per line, values comma separated)</span></label>
+              <textarea id="pf-sg-rows" class="field__input field__input--textarea" name="pfSgRows" rows="4" placeholder="S, 38, 27, 17.5&#10;M, 40, 28, 18.5&#10;L, 42, 29, 19.5">${escapeHtml((Array.isArray(existing?.sizeGuide?.rows) ? existing.sizeGuide.rows.map((r) => (Array.isArray(r) ? r.join(', ') : '')).join('\n') : ''))}</textarea>
+            </div>
+          </div>
+        </section>
       </div>
 
       <!-- Sticky Right Sidebar: Product Image + Product Gallery + Category + Tags + Actions -->
@@ -9504,6 +9538,17 @@ function renderProductFormView(root, { isEdit = false } = {}) {
       metaKeywords: String(fd.get('metaKeywords') || '').trim(),
     };
 
+    const sizeGuide = {
+      title: String(fd.get('pfSgTitle') || '').trim(),
+      note: String(fd.get('pfSgNote') || '').trim(),
+      imageUrl: String(fd.get('pfSgImageUrl') || '').trim(),
+      columns: String(fd.get('pfSgColumns') || '').split(',').map((s) => s.trim()).filter(Boolean),
+      rows: String(fd.get('pfSgRows') || '')
+        .split(/\r?\n/)
+        .map((line) => line.split(',').map((c) => c.trim()))
+        .filter((r) => r.some(Boolean)),
+    };
+
     const saleFrom = String(fd.get('saleFrom') || '').trim();
     const saleTo = String(fd.get('saleTo') || '').trim();
     if (saleFrom && saleTo && saleTo < saleFrom) {
@@ -9561,6 +9606,7 @@ function renderProductFormView(root, { isEdit = false } = {}) {
       ...(productType === 'affiliate' ? { external } : {}),
       advanced,
       seo,
+      sizeGuide,
     };
 
     if (!(compareCents > effectivePrice)) delete record.comparePrice;

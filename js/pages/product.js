@@ -97,28 +97,6 @@ function injectJsonLd(product) {
 }
 
 function renderNotFound() {
-  const sizeGuideCfg = (() => {
-    try {
-      const raw = window.localStorage.getItem('wv:admin:settings');
-      if (!raw) return null;
-      const sg = JSON.parse(raw)?.products?.sizeGuide;
-      if (!sg || sg.enabled === false) return null;
-      const columns = Array.isArray(sg.columns) ? sg.columns.filter(Boolean) : [];
-      const rows = Array.isArray(sg.rows) ? sg.rows.filter((r) => Array.isArray(r) && r.some(Boolean)) : [];
-      const imageUrl = String(sg.imageUrl || '').trim();
-      if (!rows.length && !imageUrl) return null;
-      return {
-        title: String(sg.title || 'Size guide').trim() || 'Size guide',
-        note: String(sg.note || '').trim(),
-        columns,
-        rows,
-        imageUrl,
-      };
-    } catch {
-      return null;
-    }
-  })();
-
   const root = qs('[data-js="pdp-root"]');
   if (!root) return;
   document.title = 'Product not found – Wovenly';
@@ -317,11 +295,9 @@ function initProductPage() {
   };
 
   const sizeGuideCfg = (() => {
-    try {
-      const raw = window.localStorage.getItem('wv:admin:settings');
-      if (!raw) return null;
-      const sg = JSON.parse(raw)?.products?.sizeGuide;
-      if (!sg || sg.enabled === false) return null;
+    const parseSg = (sg, requireEnabled = false) => {
+      if (!sg) return null;
+      if (requireEnabled && sg.enabled === false) return null;
       const columns = Array.isArray(sg.columns) ? sg.columns.filter(Boolean) : [];
       const rows = Array.isArray(sg.rows) ? sg.rows.filter((r) => Array.isArray(r) && r.some(Boolean)) : [];
       const imageUrl = String(sg.imageUrl || '').trim();
@@ -333,6 +309,17 @@ function initProductPage() {
         rows,
         imageUrl,
       };
+    };
+
+    // Priority 1: Per-product custom size guide
+    const prodSg = parseSg(product.sizeGuide, false);
+    if (prodSg) return prodSg;
+
+    // Priority 2: Global default size guide (Settings -> Products)
+    try {
+      const raw = window.localStorage.getItem('wv:admin:settings');
+      if (!raw) return null;
+      return parseSg(JSON.parse(raw)?.products?.sizeGuide, true);
     } catch {
       return null;
     }
