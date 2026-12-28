@@ -4766,6 +4766,10 @@ function renderSettingsView(root, section = 'general') {
             <label class="field__label" for="ss-country">Default shipping country</label>
             <input id="ss-country" class="field__input" type="text" name="defaultCountry" value="${escapeHtml(sh.defaultCountry || 'Bangladesh')}">
           </div>
+          <label class="checkbox">
+            <input class="checkbox__input" type="checkbox" name="freeShippingBarEnabled" ${sh.freeShippingBarEnabled !== false ? 'checked' : ''}>
+            <span>Enable free shipping progress bar on Cart &amp; Mini-bag</span>
+          </label>
           <div class="drawer-sticky-actions">
             <button type="submit" class="btn btn--primary">Save defaults</button>
           </div>
@@ -16531,4 +16535,27 @@ function bindSizeGuideModeSwitch(root, { prefix = 'sg', initialImage = '', build
   });
 
   setMode(initialImage ? 'image' : 'table', false);
+}
+
+// Save Global shipping defaults (including freeShippingBarEnabled toggle)
+if (typeof document !== 'undefined') {
+  document.addEventListener('submit', (e) => {
+    const form = e.target.closest('[data-js="settings-section-form"][data-section="shipping"]');
+    if (!form) return;
+    e.preventDefault();
+    const fd = new FormData(form);
+    const cur = getSettings();
+    const next = {
+      ...cur,
+      freeShippingCents: Math.max(0, Math.round((parseFloat(fd.get('freeShippingDollars')) || 0) * 100)),
+      shipping: {
+        ...(cur.shipping || {}),
+        trackingPrefix: String(fd.get('trackingPrefix') || 'WV-').trim(),
+        defaultCountry: String(fd.get('defaultCountry') || 'Bangladesh').trim(),
+        freeShippingBarEnabled: Boolean(fd.get('freeShippingBarEnabled')),
+      },
+    };
+    saveSettings(next);
+    showToast('Shipping defaults saved.');
+  });
 }

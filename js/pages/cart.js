@@ -270,12 +270,24 @@ function renderCartPage({ animateSummary = false } = {}) {
   root.innerHTML = `
     <div class="cart-layout">
       <div>
-        <div class="cart-shipping-banner">
-          <p class="shipping-meter__text" data-js="cart-shipping-text">${escapeHtml(renderShippingText(totals))}</p>
-          <div class="shipping-meter__track">
-            <div class="shipping-meter__fill" data-js="cart-shipping-fill" style="transform:scaleX(${totals.freeShippingProgress})"></div>
-          </div>
-        </div>
+        ${(() => {
+          let freeBarEnabled = true;
+          try {
+            const rawSet = window.localStorage.getItem('wv:admin:settings');
+            if (rawSet && JSON.parse(rawSet)?.shipping?.freeShippingBarEnabled === false) {
+              freeBarEnabled = false;
+            }
+          } catch {}
+          if (!freeBarEnabled) return '';
+          return `
+            <div class="cart-shipping-banner">
+              <p class="shipping-meter__text" data-js="cart-shipping-text">${escapeHtml(renderShippingText(totals))}</p>
+              <div class="shipping-meter__track">
+                <div class="shipping-meter__fill" data-js="cart-shipping-fill" style="transform:scaleX(${totals.freeShippingProgress})"></div>
+              </div>
+            </div>
+          `;
+        })()}
 
         <ul class="cart-list" data-js="cart-list">
           ${items.map(renderCartItemMarkup).join('')}

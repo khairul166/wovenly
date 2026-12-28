@@ -744,13 +744,23 @@ export function renderMiniBag() {
   if (titleEl) titleEl.textContent = `Your bag (${totalQty})`;
 
   if (meterWrap && meterText && meterFill) {
-    meterWrap.hidden = items.length === 0;
-    if (totals.remainingForFreeShipping > 0) {
-      meterText.textContent = `You're ${formatPrice(totals.remainingForFreeShipping)} away from free shipping.`;
-    } else {
-      meterText.textContent = 'You unlocked free standard shipping.';
+    let freeBarEnabled = true;
+    try {
+      const rawSet = window.localStorage.getItem('wv:admin:settings');
+      if (rawSet) {
+        const parsed = JSON.parse(rawSet);
+        if (parsed?.shipping?.freeShippingBarEnabled === false) freeBarEnabled = false;
+      }
+    } catch {}
+    meterWrap.hidden = !freeBarEnabled || items.length === 0;
+    if (freeBarEnabled) {
+      if (totals.remainingForFreeShipping > 0) {
+        meterText.textContent = `You're ${formatPrice(totals.remainingForFreeShipping)} away from free shipping.`;
+      } else {
+        meterText.textContent = 'You unlocked free standard shipping.';
+      }
+      meterFill.style.transform = `scaleX(${totals.freeShippingProgress})`;
     }
-    meterFill.style.transform = `scaleX(${totals.freeShippingProgress})`;
   }
 
   if (!items.length) {
