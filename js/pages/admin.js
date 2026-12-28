@@ -15968,10 +15968,18 @@ function initAdmin() {
       const code = togglePromoBtn.dataset.code;
       const promos = getPromosMap();
       if (promos[code]) {
-        promos[code].active = promos[code].active === false;
-        savePromosMap(promos);
-        showToast(`${code} ${promos[code].active ? 'enabled' : 'paused'}.`);
-        renderActiveTab();
+        const row = togglePromoBtn.closest('tr');
+        const pill = row?.querySelector('.status-pill');
+        togglePromoBtn.disabled = true;
+        if (pill) {
+          pill.outerHTML = '<span class="skeleton skeleton--price" style="height:24px;width:66px;border-radius:999px;" aria-hidden="true"></span>';
+        }
+        setTimeout(() => {
+          promos[code].active = promos[code].active === false;
+          savePromosMap(promos);
+          showToast(`${code} ${promos[code].active ? 'enabled' : 'paused'}.`);
+          renderActiveTab();
+        }, 420);
       }
       return;
     }
