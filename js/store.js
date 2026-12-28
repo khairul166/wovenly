@@ -192,6 +192,24 @@ export function toggleWishlist(productId) {
   const next = exists ? list.filter((id) => id !== productId) : [...list, productId];
   writeStorage(STORAGE_KEYS.WISHLIST, next);
   document.dispatchEvent(new CustomEvent('wishlist:change', { detail: { list: next, productId, wished: !exists } }));
+
+  const csrf = typeof document !== 'undefined'
+    ? document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''
+    : '';
+  if (csrf && getUser()) {
+    fetch('/api/v1/my-wishlist/toggle', {
+      method: 'POST',
+      credentials: 'same-origin',
+      keepalive: true,
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'X-CSRF-TOKEN': csrf,
+      },
+      body: JSON.stringify({ productId }),
+    }).catch(() => {});
+  }
+
   return !exists;
 }
 
