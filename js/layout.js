@@ -704,22 +704,22 @@ function wireOverlays(root) {
       const inc = e.target.closest('[data-js="bag-inc"]');
       const rem = e.target.closest('[data-js="bag-remove"]');
 
+      const showBagShimmer = (btn, action) => {
+        const row = btn.closest('.mini-bag__item');
+        const linePrice = row?.querySelector('.price__current');
+        if (linePrice) linePrice.innerHTML = '<span class="skeleton skeleton--price" aria-hidden="true"></span>';
+        const totalEl = document.querySelector('[data-js="mini-bag-subtotal"]');
+        if (totalEl) totalEl.innerHTML = '<span class="skeleton skeleton--price skeleton--price-lg" aria-hidden="true"></span>';
+        if (row) row.style.pointerEvents = 'none';
+        setTimeout(action, 420);
+      };
+
       if (dec) {
-        const row = dec.closest('.mini-bag__item');
-        row?.classList.add('is-updating');
-        const totalEl = bagDrawer?.querySelector('[data-js="mini-bag-subtotal"]');
-        totalEl?.classList.add('is-updating');
-        setTimeout(() => updateQty(dec.dataset.key, Number(dec.dataset.qty) - 1), 160);
+        showBagShimmer(dec, () => updateQty(dec.dataset.key, Number(dec.dataset.qty) - 1));
       } else if (inc) {
-        const row = inc.closest('.mini-bag__item');
-        row?.classList.add('is-updating');
-        const totalEl = bagDrawer?.querySelector('[data-js="mini-bag-subtotal"]');
-        totalEl?.classList.add('is-updating');
-        setTimeout(() => updateQty(inc.dataset.key, Number(inc.dataset.qty) + 1), 160);
+        showBagShimmer(inc, () => updateQty(inc.dataset.key, Number(inc.dataset.qty) + 1));
       } else if (rem) {
-        const row = rem.closest('.mini-bag__item');
-        row?.classList.add('is-updating');
-        setTimeout(() => removeFromCart(rem.dataset.key), 160);
+        showBagShimmer(rem, () => removeFromCart(rem.dataset.key));
         showToast('Removed item from your bag.');
       }
     });
