@@ -4,7 +4,7 @@
  */
 
 import { buildMessengerOrderUrl, buildWhatsAppOrderUrl, getSocialChannels } from '../channels.js';
-import { ADMIN_KEYS, SHIPPING_METHODS } from '../config.js';
+import { ADMIN_KEYS, PROMO_CODES, SHIPPING_METHODS } from '../config.js';
 import { initBangladeshAddressSelector } from '../data/bd-locations.js';
 import { getPhoneValue, initPhoneInput } from '../phone-input.js';
 import { getProduct } from '../data/products.js';
@@ -145,7 +145,16 @@ function initCheckout() {
   }
 
   const params = new URLSearchParams(window.location.search);
-  const promo = params.get('promo') || '';
+  let promo = (() => {
+    const raw = (params.get('promo') || (() => {
+      try { return String(JSON.parse(window.localStorage.getItem('wv:promo') || '""') || ''); } catch { return ''; }
+    })()).trim().toUpperCase();
+    return raw && PROMO_CODES[raw] ? raw : '';
+  })();
+  const saveCheckoutPromo = (code) => {
+    promo = code;
+    try { window.localStorage.setItem('wv:promo', JSON.stringify(code || '')); } catch {}
+  };
   const user = getUser();
   const defAddr = user?.addresses?.find((a) => a.isDefault) || user?.addresses?.[0];
   const initialNote = getOrderNote();
@@ -188,7 +197,10 @@ function initCheckout() {
       ${
         totals.discount > 0
           ? `<div class="summary-card__row">
-              <span class="text-muted">Discount (${escapeHtml(promo || (totals.appliedRules?.[0]?.title || 'Auto'))})</span>
+              <span class="text-muted" style="display:inline-flex;align-items:center;gap:6px;">
+                <span>Discount (${escapeHtml(promo || (totals.appliedRules?.[0]?.title || 'Auto'))})</span>
+                ${promo ? `<button type="button" data-js="chk-remove-promo" aria-label="Remove coupon ${escapeHtml(promo)}" title="Remove coupon" style="border:0;background:var(--color-stone);color:var(--color-ink);width:18px;height:18px;border-radius:999px;display:inline-grid;place-items:center;font-size:12px;line-height:1;cursor:pointer;padding:0;">&times;</button>` : ''}
+              </span>
               <span class="summary-card__value">${loading ? skelSm : `&minus;${escapeHtml(formatPrice(totals.discount))}`}</span>
             </div>`
           : ''
@@ -577,9 +589,17 @@ function initCheckout() {
               })
               .join('')}
           </ul>
+          <div class="stack" style="gap:var(--space-2);margin-top:var(--space-3);">
+            <label class="field__label" for="chk-promo" style="margin:0;">Promo code</label>
+            <div class="summary-card__promo">
+              <input id="chk-promo" class="field__input" type="text" placeholder="Enter code" value="${escapeHtml(promo)}">
+              <button type="button" class="btn btn--secondary btn--sm" data-js="chk-apply-promo">Apply</button>
+            </div>
+            <p class="promo-feedback" data-js="chk-promo-feedback">${promo && PROMO_CODES[promo] ? `${escapeHtml(PROMO_CODES[promo].label)} applied.` : ''}</p>
+          </div>
           <div class="summary-card__rows" data-js="checkout-totals" aria-live="polite"></div>
           <div class="summary-card__trust">
-            <span class="summary-card__trust-item">${iconSvg('shield-check', 'icon--sm')} Encrypted demo checkout</span>
+            <span class="summary-card__trust-item">${iconSvg('shield-check', 'icon--sm')} Secure checkout</span>
             <span class="summary-card__trust-item">${iconSvg('refresh', 'icon--sm')} 30-day returns</span>
           </div>
         </div>
@@ -622,6 +642,54 @@ function initCheckout() {
   `;
 
   renderSummaryRows();
+
+  // Promo code Apply / Remove inside Checkout Order Summary
+  root.addEventListener('click', (ev) => {
+    if (ev.target.closest('[data-js="chk-remove-promo"]')) {
+      saveCheckoutPromo('');
+      const inp = qs('#chk-promo', root);
+      const fb = qs('[data-js="chk-promo-feedback"]', root);
+      if (inp) {
+        inp.value = '';
+        inp.classList.remove('is-invalid-promo');
+      }
+      if (fb) {
+        fb.textContent = '';
+        fb.classList.remove('promo-feedback--error');
+      }
+      renderSummaryRows({ animate: true });
+      return;
+    }
+
+    if (ev.target.closest('[data-js="chk-apply-promo"]')) {
+      const inp = qs('#chk-promo', root);
+      const fb = qs('[data-js="chk-promo-feedback"]', root);
+      const code = (inp?.value || '').trim().toUpperCase();
+      if (!code) {
+        saveCheckoutPromo('');
+        inp?.classList.remove('is-invalid-promo');
+        if (fb) { fb.textContent = ''; fb.classList.remove('promo-feedback--error'); }
+        renderSummaryRows({ animate: true });
+        return;
+      }
+      if (!PROMO_CODES[code]) {
+        inp?.classList.add('is-invalid-promo');
+        if (fb) {
+          fb.textContent = `'${code}' Code is Invalid or expired`;
+          fb.classList.add('promo-feedback--error');
+        }
+        renderSummaryRows({ animate: true });
+        return;
+      }
+      inp?.classList.remove('is-invalid-promo');
+      saveCheckoutPromo(code);
+      if (fb) {
+        fb.textContent = `${PROMO_CODES[code].label} applied.`;
+        fb.classList.remove('promo-feedback--error');
+      }
+      renderSummaryRows({ animate: true });
+    }
+  });
 
   // Initialize official Bangladesh cascading dropdowns (Country -> Division -> District -> City/Thana -> Postal code)
   initPhoneInput(qs('#chk-phone', root));
