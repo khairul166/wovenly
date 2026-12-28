@@ -409,12 +409,21 @@ function bindEvents() {
       return;
     }
     if (!PROMO_CODES[code]) {
+      const inp = qs('#cart-promo', form);
+      if (inp) {
+        inp.classList.remove('is-invalid-shake');
+        void inp.offsetWidth; // restart animation cleanly
+        inp.classList.add('is-invalid-shake');
+        inp.focus();
+      }
       if (feedback) {
-        feedback.textContent = 'Code not recognized. Try WELCOME10.';
+        feedback.textContent = 'Invalid or expired promo code.';
         feedback.classList.add('promo-feedback--error');
       }
       return;
     }
+    qs('#cart-promo', form)?.classList.remove('is-invalid-shake');
+    feedback?.classList.remove('promo-feedback--error');
     saveAppliedPromo(code);
     updateOrderSummary({ animate: true });
   });
