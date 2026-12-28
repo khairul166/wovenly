@@ -41,8 +41,35 @@ export function cartLineKey(item) {
   return `${item.productId}|${item.size}|${item.color}`;
 }
 
-function getMaxQty(product, size) {
+function getMaxQty(product, size, color = '') {
   const inv = product?.inventory;
+  const vars = Array.isArray(product?.variations) ? product.variations : [];
+  const pType = String(product?.productType || product?.type || 'simple').toLowerCase();
+  const isVar = pType === 'variable' || vars.length > 0;
+
+  if (inv?.soldIndividually) return 1;
+
+  if (isVar && vars.length) {
+    if (inv?.backorders === 'yes' || inv?.backorders === 'notify') return 99;
+    const colorObj = (product.colors || []).find((c) => c.key === color);
+    const colorName = String(colorObj?.name || color || '').trim().toLowerCase();
+    const sizeName = String(size || '').trim().toLowerCase();
+    const matched =
+      vars.find((v) => {
+        const parts = String(v.label || '').split('/').map((s) => s.trim().toLowerCase());
+        return parts.length >= 2
+          ? parts[0] === colorName && parts[1] === sizeName
+          : String(v.label || '').trim().toLowerCase() === sizeName;
+      }) ||
+      vars.find((v) => {
+        const lbl = String(v.label || '').toLowerCase();
+        return colorName && sizeName && lbl.includes(colorName) && lbl.includes(sizeName);
+      });
+    if (matched && matched.stock !== '' && matched.stock != null) {
+      return Math.max(0, Math.min(Number(matched.stock), 99));
+    }
+  }
+
   if (inv && typeof inv === 'object') {
     if (!inv.manageStock) {
       return inv.status === 'outofstock' ? 0 : 10;
@@ -77,7 +104,7 @@ export function addToCart({ productId, size, color, qty = 1 }) {
   const chosenColor = color || product.colors[0]?.key || 'default';
   const items = getCart();
   const key = cartLineKey({ productId, size: chosenSize, color: chosenColor });
-  const maxQty = getMaxQty(product, chosenSize);
+  const maxQty = getMaxQty(product, chosenSize, chosenColor);
 
   const existing = items.find((i) => cartLineKey(i) === key);
   if (existing) {
@@ -99,7 +126,7 @@ export function updateQty(key, qty) {
     items.splice(idx, 1);
   } else {
     const product = getProduct(items[idx].productId);
-    const maxQty = getMaxQty(product, items[idx].size);
+    const maxQty = getMaxQty(product, items[idx].size, items[idx].color);
     items[idx].qty = Math.min(qty, maxQty);
   }
   saveCart(items);
