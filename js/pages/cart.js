@@ -63,8 +63,8 @@ function renderCartItemMarkup(item) {
                   return `
                     <p class="cart-row__meta">${escapeHtml(sizeLabel)}: ${escapeHtml(item.size)}</p>
                     <p class="cart-row__meta cart-row__color">
-                      <span>${escapeHtml(colorLabel)}: ${escapeHtml(colorName)}</span>
-                      ${colorHex ? `<span class="swatch cart-row__swatch" style="--swatch-color:${escapeHtml(colorHex)}" aria-hidden="true"></span>` : ''}
+                      <span>${escapeHtml(colorLabel)}:</span>
+                      ${colorHex ? `<span class="swatch cart-row__swatch" title="${escapeHtml(colorName)}" style="--swatch-color:${escapeHtml(colorHex)}" aria-label="${escapeHtml(colorName)}"></span>` : `<span>${escapeHtml(colorName)}</span>`}
                     </p>
                   `;
                 })()}

@@ -3756,3 +3756,38 @@ h4 {
   font-size: var(--text-xs);
   color: var(--color-muted);
 }
+
+
+/* ---- Mini-bag updating loading animation ---- */
+.mini-bag__item.is-updating {
+  opacity: 0.55;
+  pointer-events: none;
+  transition: opacity 150ms ease;
+}
+
+.mini-bag__item.is-updating .qty-stepper__value {
+  position: relative;
+  color: transparent;
+}
+
+.mini-bag__item.is-updating .qty-stepper__value::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 13px;
+  height: 13px;
+  border-radius: 999px;
+  border: 2px solid var(--color-stone);
+  border-top-color: var(--color-fern);
+  animation: wvSpin 0.55s linear infinite;
+}
+
+.is-updating[data-js="mini-bag-subtotal"] {
+  opacity: 0.5;
+  transition: opacity 150ms ease;
+}
+
+@keyframes wvSpin {
+  to { transform: rotate(360deg); }
+}

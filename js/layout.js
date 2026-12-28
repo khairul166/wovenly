@@ -705,11 +705,21 @@ function wireOverlays(root) {
       const rem = e.target.closest('[data-js="bag-remove"]');
 
       if (dec) {
-        updateQty(dec.dataset.key, Number(dec.dataset.qty) - 1);
+        const row = dec.closest('.mini-bag__item');
+        row?.classList.add('is-updating');
+        const totalEl = bagDrawer?.querySelector('[data-js="mini-bag-subtotal"]');
+        totalEl?.classList.add('is-updating');
+        setTimeout(() => updateQty(dec.dataset.key, Number(dec.dataset.qty) - 1), 160);
       } else if (inc) {
-        updateQty(inc.dataset.key, Number(inc.dataset.qty) + 1);
+        const row = inc.closest('.mini-bag__item');
+        row?.classList.add('is-updating');
+        const totalEl = bagDrawer?.querySelector('[data-js="mini-bag-subtotal"]');
+        totalEl?.classList.add('is-updating');
+        setTimeout(() => updateQty(inc.dataset.key, Number(inc.dataset.qty) + 1), 160);
       } else if (rem) {
-        removeFromCart(rem.dataset.key);
+        const row = rem.closest('.mini-bag__item');
+        row?.classList.add('is-updating');
+        setTimeout(() => removeFromCart(rem.dataset.key), 160);
         showToast('Removed item from your bag.');
       }
     });
@@ -794,7 +804,7 @@ export function renderMiniBag() {
                   </button>
                 </div>
                 <p class="mini-bag__meta" style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;">
-                  ${colorName ? `<span style="display:inline-flex;align-items:center;gap:4px;">${escapeHtml(colorLabel)}: ${escapeHtml(colorName)}${colorHex ? `<span style="display:inline-block;width:11px;height:11px;border-radius:999px;background:${escapeHtml(colorHex)};border:1px solid var(--color-stone);" aria-hidden="true"></span>` : ''}</span>` : ''}
+                  ${colorName ? `<span style="display:inline-flex;align-items:center;gap:5px;">${escapeHtml(colorLabel)}:${colorHex ? `<span title="${escapeHtml(colorName)}" style="display:inline-block;width:12px;height:12px;border-radius:999px;background:${escapeHtml(colorHex)};border:1px solid var(--color-stone);" aria-label="${escapeHtml(colorName)}"></span>` : ` <span>${escapeHtml(colorName)}</span>`}</span>` : ''}
                   ${colorName && item.size ? `<span aria-hidden="true">&middot;</span>` : ''}
                   ${item.size ? `<span>${escapeHtml(sizeLabel)}: ${escapeHtml(item.size)}</span>` : ''}
                 </p>
