@@ -118,7 +118,10 @@ function renderSummaryRowsMarkup(totals, { loading = false } = {}) {
     ${
       totals.discount > 0
         ? `<div class="summary-card__row">
-            <span class="text-muted">Discount (${escapeHtml(appliedPromo || (totals.appliedRules?.[0]?.title || 'Auto'))})</span>
+            <span class="text-muted" style="display:inline-flex;align-items:center;gap:6px;">
+              <span>Discount (${escapeHtml(appliedPromo || (totals.appliedRules?.[0]?.title || 'Auto'))})</span>
+              ${appliedPromo ? `<button type="button" data-js="cart-remove-promo" aria-label="Remove coupon ${escapeHtml(appliedPromo)}" title="Remove coupon" style="border:0;background:var(--color-stone);color:var(--color-ink);width:18px;height:18px;border-radius:999px;display:inline-grid;place-items:center;font-size:12px;line-height:1;cursor:pointer;padding:0;">&times;</button>` : ''}
+            </span>
             <span class="${valCls}">${loading ? skelSm : `&minus;${escapeHtml(formatPrice(totals.discount))}`}</span>
           </div>`
         : ''
@@ -355,6 +358,13 @@ function bindEvents() {
   if (!root) return;
 
   root.addEventListener('click', (e) => {
+    if (e.target.closest('[data-js="cart-remove-promo"]')) {
+      saveAppliedPromo('');
+      const inp = qs('#cart-promo', root);
+      if (inp) inp.value = '';
+      updateOrderSummary({ animate: true });
+      return;
+    }
     const dec = e.target.closest('[data-js="cart-dec"]');
     if (dec) {
       const nextQty = Number(dec.dataset.qty) - 1;
@@ -409,20 +419,13 @@ function bindEvents() {
       return;
     }
     if (!PROMO_CODES[code]) {
-      const inp = qs('#cart-promo', form);
-      if (inp) {
-        inp.classList.remove('is-invalid-shake');
-        void inp.offsetWidth; // restart animation cleanly
-        inp.classList.add('is-invalid-shake');
-        inp.focus();
-      }
       if (feedback) {
         feedback.textContent = 'Invalid or expired promo code.';
         feedback.classList.add('promo-feedback--error');
       }
+      updateOrderSummary({ animate: true });
       return;
     }
-    qs('#cart-promo', form)?.classList.remove('is-invalid-shake');
     feedback?.classList.remove('promo-feedback--error');
     saveAppliedPromo(code);
     updateOrderSummary({ animate: true });
