@@ -45,11 +45,29 @@ function renderCartItemMarkup(item) {
             <div class="cart-row__top">
               <div class="cart-row__details">
                 <a class="cart-row__title" href="product.html?id=${encodeURIComponent(p.id)}">${escapeHtml(p.name)}</a>
-                <p class="cart-row__meta">Size: ${escapeHtml(item.size)}</p>
-                <p class="cart-row__meta cart-row__color">
-                  <span>Color: ${escapeHtml(colorName)}</span>
-                  ${colorHex ? `<span class="swatch cart-row__swatch" style="--swatch-color:${escapeHtml(colorHex)}" aria-hidden="true"></span>` : ''}
-                </p>
+                ${(() => {
+                  let colorLabel = 'Color';
+                  let sizeLabel = 'Size';
+                  try {
+                    const rawAttrs = window.localStorage.getItem('wv:admin:attributes');
+                    if (rawAttrs) {
+                      const attrs = JSON.parse(rawAttrs);
+                      if (Array.isArray(attrs)) {
+                        const cAttr = attrs.find((a) => (a.slug || a.id) === 'color' || a.type === 'swatch');
+                        const sAttr = attrs.find((a) => (a.slug || a.id) === 'size');
+                        if (cAttr?.name) colorLabel = cAttr.name;
+                        if (sAttr?.name) sizeLabel = sAttr.name;
+                      }
+                    }
+                  } catch {}
+                  return `
+                    <p class="cart-row__meta">${escapeHtml(sizeLabel)}: ${escapeHtml(item.size)}</p>
+                    <p class="cart-row__meta cart-row__color">
+                      <span>${escapeHtml(colorLabel)}: ${escapeHtml(colorName)}</span>
+                      ${colorHex ? `<span class="swatch cart-row__swatch" style="--swatch-color:${escapeHtml(colorHex)}" aria-hidden="true"></span>` : ''}
+                    </p>
+                  `;
+                })()}
                 <p class="cart-row__unit">Unit Price: ${escapeHtml(formatPrice(p.price))}</p>
               </div>
               <div class="cart-row__pricing">

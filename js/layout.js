@@ -765,8 +765,23 @@ export function renderMiniBag() {
         .map((item) => {
           const p = getProduct(item.productId);
           if (!p) return '';
-          const colorObj = p.colors.find((c) => c.key === item.color);
+          const colorObj = (p.colors || []).find((c) => c.key === item.color);
           const colorName = colorObj ? colorObj.name : item.color;
+          const colorHex = colorObj?.hex || '';
+          let colorLabel = 'Color';
+          let sizeLabel = 'Size';
+          try {
+            const rawAttrs = window.localStorage.getItem('wv:admin:attributes');
+            if (rawAttrs) {
+              const attrs = JSON.parse(rawAttrs);
+              if (Array.isArray(attrs)) {
+                const cAttr = attrs.find((a) => (a.slug || a.id) === 'color' || a.type === 'swatch');
+                const sAttr = attrs.find((a) => (a.slug || a.id) === 'size');
+                if (cAttr?.name) colorLabel = cAttr.name;
+                if (sAttr?.name) sizeLabel = sAttr.name;
+              }
+            }
+          } catch {}
           const key = cartLineKey(item);
           return `
             <li class="mini-bag__item">
@@ -778,7 +793,11 @@ export function renderMiniBag() {
                     ${iconSvg('trash', 'icon--sm')}
                   </button>
                 </div>
-                <p class="mini-bag__meta">${escapeHtml(colorName)} &middot; ${escapeHtml(item.size)}</p>
+                <p class="mini-bag__meta" style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;">
+                  ${colorName ? `<span style="display:inline-flex;align-items:center;gap:4px;">${escapeHtml(colorLabel)}: ${escapeHtml(colorName)}${colorHex ? `<span style="display:inline-block;width:11px;height:11px;border-radius:999px;background:${escapeHtml(colorHex)};border:1px solid var(--color-stone);" aria-hidden="true"></span>` : ''}</span>` : ''}
+                  ${colorName && item.size ? `<span aria-hidden="true">&middot;</span>` : ''}
+                  ${item.size ? `<span>${escapeHtml(sizeLabel)}: ${escapeHtml(item.size)}</span>` : ''}
+                </p>
                 <div class="mini-bag__bottom">
                   <div class="qty-stepper" aria-label="Quantity for ${escapeHtml(p.name)}">
                     <button type="button" class="qty-stepper__btn" data-js="bag-dec" data-key="${escapeHtml(key)}" data-qty="${item.qty}" aria-label="Decrease quantity">${iconSvg('minus', 'icon--sm')}</button>
