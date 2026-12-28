@@ -16497,7 +16497,9 @@ function bindSizeGuideModeSwitch(root, { prefix = 'sg', initialImage = '', build
       b.setAttribute('aria-pressed', String(active));
     });
     tableWrap.hidden = isImage;
+    tableWrap.style.display = isImage ? 'none' : 'flex';
     imageWrap.hidden = !isImage;
+    imageWrap.style.display = isImage ? 'block' : 'none';
 
     if (shouldReset) {
       if (isImage) {
