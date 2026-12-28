@@ -4524,14 +4524,7 @@ function renderSettingsView(root, section = 'general') {
             <label class="field__label" for="sg-note">Description / fit note</label>
             <input id="sg-note" class="field__input" type="text" name="sgNote" value="${escapeHtml(p.sizeGuide?.note || '')}" placeholder="e.g. Body measurements in inches. Relaxed, true-to-size cut.">
           </div>
-          <div class="field">
-            <label class="field__label" for="sg-cols">Table columns <span class="text-muted" style="font-weight:400;">(comma separated)</span></label>
-            <input id="sg-cols" class="field__input" type="text" name="sgColumns" value="${escapeHtml((Array.isArray(p.sizeGuide?.columns) ? p.sizeGuide.columns : []).join(', '))}" placeholder="e.g. Size, Chest, Waist, Hip">
-          </div>
-          <div class="field">
-            <label class="field__label" for="sg-rows">Table rows <span class="text-muted" style="font-weight:400;">(one row per line, values comma separated)</span></label>
-            <textarea id="sg-rows" class="field__input field__input--textarea" name="sgRows" rows="5" placeholder="XS, 33-35, 26-28, 35-37&#10;S, 36-38, 29-31, 38-40&#10;M, 39-41, 32-34, 41-43">${escapeHtml((Array.isArray(p.sizeGuide?.rows) ? p.sizeGuide.rows.map((r) => (Array.isArray(r) ? r.join(', ') : '')).join('\n') : ''))}</textarea>
-          </div>
+          <div data-js="settings-sg-builder"></div>
 
           <div class="drawer-sticky-actions">
             <button type="submit" class="btn btn--primary">Save product settings</button>
@@ -4541,6 +4534,7 @@ function renderSettingsView(root, section = 'general') {
     `;
 
     const form = qs('[data-js="settings-products-form"]', root);
+    mountVisualSizeGuideBuilder(qs('[data-js="settings-sg-builder"]', form), p.sizeGuide || {}, { prefix: 'sg' });
     const phInput = qs('[data-js="sp-ph-input"]', form);
     const phStage = qs('[data-js="sp-ph-stage"]', form);
     const phClear = qs('[data-js="sp-ph-clear"]', form);
@@ -8530,14 +8524,7 @@ function renderProductFormView(root, { isEdit = false } = {}) {
               <label class="field__label" for="pf-sg-note">Fit note / description</label>
               <input id="pf-sg-note" class="field__input" type="text" name="pfSgNote" value="${escapeHtml(existing?.sizeGuide?.note || '')}" placeholder="e.g. Measurements in inches. Relaxed fit.">
             </div>
-            <div class="field">
-              <label class="field__label" for="pf-sg-cols">Table columns <span class="text-muted" style="font-weight:400;">(comma separated)</span></label>
-              <input id="pf-sg-cols" class="field__input" type="text" name="pfSgColumns" value="${escapeHtml((Array.isArray(existing?.sizeGuide?.columns) ? existing.sizeGuide.columns : []).join(', '))}" placeholder="e.g. Size, Chest, Length, Shoulder">
-            </div>
-            <div class="field">
-              <label class="field__label" for="pf-sg-rows">Table rows <span class="text-muted" style="font-weight:400;">(one row per line, values comma separated)</span></label>
-              <textarea id="pf-sg-rows" class="field__input field__input--textarea" name="pfSgRows" rows="4" placeholder="S, 38, 27, 17.5&#10;M, 40, 28, 18.5&#10;L, 42, 29, 19.5">${escapeHtml((Array.isArray(existing?.sizeGuide?.rows) ? existing.sizeGuide.rows.map((r) => (Array.isArray(r) ? r.join(', ') : '')).join('\n') : ''))}</textarea>
-            </div>
+            <div data-js="pf-sg-builder"></div>
           </div>
         </section>
       </div>
@@ -8867,6 +8854,7 @@ function renderProductFormView(root, { isEdit = false } = {}) {
   seoDescEl?.addEventListener('input', updateSeoPreview);
   qs('#pf-name', root)?.addEventListener('input', updateSeoPreview);
   updateSeoPreview();
+  mountVisualSizeGuideBuilder(qs('[data-js="pf-sg-builder"]', root), existing?.sizeGuide || {}, { prefix: 'pfSg' });
 
   qs('[data-js="pf-manage-stock"]', root)?.addEventListener('change', (ev) => {
     const isChecked = Boolean(ev.target.checked);
@@ -16222,4 +16210,184 @@ if (typeof document !== 'undefined') {
       if (label) label.textContent = prevText || 'Email invoice';
     }
   });
+}
+
+function mountVisualSizeGuideBuilder(container, initial = {}, { prefix = 'sg' } = {}) {
+  if (!container) return { getData: () => ({ title: '', note: '', imageUrl: '', columns: [], rows: [] }) };
+  let columns = Array.isArray(initial.columns) ? [...initial.columns] : [];
+  let rows = Array.isArray(initial.rows) ? initial.rows.map((r) => (Array.isArray(r) ? [...r] : [])) : [];
+
+  const presets = {
+    tops: {
+      columns: ['Size', 'Chest', 'Length', 'Shoulder'],
+      rows: [
+        ['S', '38"', '27"', '17.5"'],
+        ['M', '40"', '28"', '18.5"'],
+        ['L', '42"', '29"', '19.5"'],
+        ['XL', '44"', '30"', '20.5"'],
+      ],
+    },
+    bottoms: {
+      columns: ['Size', 'Waist', 'Hip', 'Inseam'],
+      rows: [
+        ['S', '29-31"', '38-40"', '30"'],
+        ['M', '32-34"', '41-43"', '31"'],
+        ['L', '35-37"', '44-46"', '32"'],
+        ['XL', '38-40"', '47-49"', '32"'],
+      ],
+    },
+    shoes: {
+      columns: ['EU', 'UK', 'US', 'CM'],
+      rows: [
+        ['40', '6', '7', '25.0'],
+        ['41', '7', '8', '25.8'],
+        ['42', '8', '9', '26.7'],
+        ['43', '9', '10', '27.5'],
+      ],
+    },
+  };
+
+  container.innerHTML = `
+    <div style="display:flex;flex-direction:column;gap:10px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+        <span class="field__label" style="margin:0;">Size chart table</span>
+        <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;">
+          <button type="button" class="btn btn--secondary btn--sm" data-js="sgb-preset" data-preset="tops">Shirts preset</button>
+          <button type="button" class="btn btn--secondary btn--sm" data-js="sgb-preset" data-preset="bottoms">Trousers preset</button>
+          <button type="button" class="btn btn--secondary btn--sm" data-js="sgb-preset" data-preset="shoes">Shoes preset</button>
+          <button type="button" class="btn btn--ghost btn--sm" data-js="sgb-clear">Clear</button>
+        </div>
+      </div>
+      <div style="overflow-x:auto;border:1px solid var(--color-stone);border-radius:14px;background:var(--color-paper);padding:10px;">
+        <div data-js="sgb-grid"></div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn btn--secondary btn--sm" data-js="sgb-add-row">+ Add row</button>
+        <button type="button" class="btn btn--secondary btn--sm" data-js="sgb-add-col">+ Add column</button>
+      </div>
+      <input type="hidden" name="${prefix}Columns" data-js="sgb-hidden-cols">
+      <input type="hidden" name="${prefix}Rows" data-js="sgb-hidden-rows">
+    </div>
+  `;
+
+  const gridEl = container.querySelector('[data-js="sgb-grid"]');
+  const hiddenCols = container.querySelector('[data-js="sgb-hidden-cols"]');
+  const hiddenRows = container.querySelector('[data-js="sgb-hidden-rows"]');
+
+  const syncHidden = () => {
+    if (hiddenCols) hiddenCols.value = columns.map((c) => String(c || '').trim()).filter(Boolean).join(', ');
+    if (hiddenRows) {
+      hiddenRows.value = rows
+        .map((r) => r.map((v) => String(v || '').trim()).join(', '))
+        .filter((line) => line.replace(/,/g, '').trim() !== '')
+        .join('\n');
+    }
+  };
+
+  const render = () => {
+    if (!columns.length && !rows.length) {
+      gridEl.innerHTML = '<div style="text-align:center;padding:18px 12px;font-size:var(--text-xs);color:var(--color-muted);">No table rows yet. Click a preset above or <strong>+ Add row</strong> to start.</div>';
+      syncHidden();
+      return;
+    }
+    const colCount = Math.max(columns.length, ...rows.map((r) => r.length), 1);
+    while (columns.length < colCount) columns.push(`Col ${columns.length + 1}`);
+    rows = rows.map((r) => {
+      const copy = [...r];
+      while (copy.length < colCount) copy.push('');
+      return copy.slice(0, colCount);
+    });
+
+    gridEl.innerHTML = `
+      <table style="width:100%;border-collapse:separate;border-spacing:6px;">
+        <thead>
+          <tr>
+            ${columns.map((c, ci) => `
+              <th style="min-width:96px;">
+                <div style="display:flex;align-items:center;gap:4px;">
+                  <input type="text" class="field__input" data-js="sgb-col" data-ci="${ci}" value="${escapeHtml(c)}" placeholder="Header" style="height:34px;font-size:var(--text-xs);font-weight:600;padding:0 8px;">
+                  ${columns.length > 1 ? `<button type="button" data-js="sgb-del-col" data-ci="${ci}" title="Remove column" style="border:0;background:transparent;color:var(--color-muted);cursor:pointer;font-size:15px;padding:2px;">&times;</button>` : ''}
+                </div>
+              </th>
+            `).join('')}
+            <th style="width:32px;"></th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows.map((r, ri) => `
+            <tr>
+              ${r.map((val, ci) => `
+                <td>
+                  <input type="text" class="field__input" data-js="sgb-cell" data-ri="${ri}" data-ci="${ci}" value="${escapeHtml(val)}" placeholder="—" style="height:34px;font-size:var(--text-xs);padding:0 8px;background:var(--color-surface);">
+                </td>
+              `).join('')}
+              <td style="text-align:center;">
+                <button type="button" data-js="sgb-del-row" data-ri="${ri}" title="Remove row" style="border:0;background:transparent;color:var(--color-error);cursor:pointer;font-size:16px;padding:2px;">&times;</button>
+              </td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    `;
+
+    gridEl.querySelectorAll('[data-js="sgb-col"]').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        columns[Number(inp.dataset.ci)] = inp.value;
+        syncHidden();
+      });
+    });
+    gridEl.querySelectorAll('[data-js="sgb-cell"]').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        const ri = Number(inp.dataset.ri);
+        const ci = Number(inp.dataset.ci);
+        if (!rows[ri]) rows[ri] = [];
+        rows[ri][ci] = inp.value;
+        syncHidden();
+      });
+    });
+    gridEl.querySelectorAll('[data-js="sgb-del-row"]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        rows.splice(Number(btn.dataset.ri), 1);
+        render();
+      });
+    });
+    gridEl.querySelectorAll('[data-js="sgb-del-col"]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const ci = Number(btn.dataset.ci);
+        columns.splice(ci, 1);
+        rows = rows.map((r) => r.filter((_, idx) => idx !== ci));
+        render();
+      });
+    });
+
+    syncHidden();
+  };
+
+  container.querySelectorAll('[data-js="sgb-preset"]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const p = presets[btn.dataset.preset];
+      if (!p) return;
+      columns = [...p.columns];
+      rows = p.rows.map((r) => [...r]);
+      render();
+    });
+  });
+  container.querySelector('[data-js="sgb-clear"]')?.addEventListener('click', () => {
+    columns = [];
+    rows = [];
+    render();
+  });
+  container.querySelector('[data-js="sgb-add-row"]')?.addEventListener('click', () => {
+    if (!columns.length) columns = ['Size', 'Chest', 'Length'];
+    rows.push(columns.map(() => ''));
+    render();
+  });
+  container.querySelector('[data-js="sgb-add-col"]')?.addEventListener('click', () => {
+    columns.push(`Col ${columns.length + 1}`);
+    rows = rows.map((r) => [...r, '']);
+    render();
+  });
+
+  render();
+  return { syncHidden };
 }
