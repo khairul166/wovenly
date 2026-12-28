@@ -3758,3 +3758,10 @@ h4 {
 }
 
 
+
+
+/* ---- Invalid promo code border (no shake) ---- */
+.field__input.is-invalid-promo {
+  border-color: var(--color-error) !important;
+  box-shadow: 0 0 0 3px var(--color-error-tint) !important;
+}

@@ -141,7 +141,7 @@ function renderSummaryRowsMarkup(totals, { loading = false } = {}) {
   `;
 }
 
-function updateOrderSummary({ animate = false } = {}) {
+function updateOrderSummary({ animate = false, preserveError = false } = {}) {
   const card = qs('[data-js="cart-summary-card"]');
   const rowsEl = qs('[data-js="cart-summary-rows"]');
   const checkoutBtn = qs('[data-js="cart-checkout-btn"]');
@@ -152,7 +152,7 @@ function updateOrderSummary({ animate = false } = {}) {
   if (checkoutBtn) {
     checkoutBtn.href = `checkout.html${appliedPromo ? `?promo=${encodeURIComponent(appliedPromo)}` : ''}`;
   }
-  if (promoFeedback) {
+  if (promoFeedback && !preserveError) {
     promoFeedback.classList.remove('promo-feedback--error');
     promoFeedback.textContent =
       appliedPromo && PROMO_CODES[appliedPromo] ? `${PROMO_CODES[appliedPromo].label} applied.` : '';
@@ -361,7 +361,10 @@ function bindEvents() {
     if (e.target.closest('[data-js="cart-remove-promo"]')) {
       saveAppliedPromo('');
       const inp = qs('#cart-promo', root);
-      if (inp) inp.value = '';
+      if (inp) {
+        inp.value = '';
+        inp.classList.remove('is-invalid-promo');
+      }
       updateOrderSummary({ animate: true });
       return;
     }
@@ -419,13 +422,16 @@ function bindEvents() {
       return;
     }
     if (!PROMO_CODES[code]) {
+      const inp = qs('#cart-promo', form);
+      inp?.classList.add('is-invalid-promo');
       if (feedback) {
         feedback.textContent = 'Invalid or expired promo code.';
         feedback.classList.add('promo-feedback--error');
       }
-      updateOrderSummary({ animate: true });
+      updateOrderSummary({ animate: true, preserveError: true });
       return;
     }
+    qs('#cart-promo', form)?.classList.remove('is-invalid-promo');
     feedback?.classList.remove('promo-feedback--error');
     saveAppliedPromo(code);
     updateOrderSummary({ animate: true });
