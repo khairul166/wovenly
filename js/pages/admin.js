@@ -15632,17 +15632,43 @@ function initAdmin() {
       const list = getProductsList();
       const orig = list.find((p) => p.id === id);
       if (!orig) return;
+      const nextUniqueSku = (rawSku, takenSet) => {
+        const base = String(rawSku || '').trim();
+        if (!base) return '';
+        const m = base.match(/^(.*?)(\d+)$/);
+        if (m) {
+          const prefix = m[1];
+          const digits = m[2];
+          const width = digits.length;
+          let num = parseInt(digits, 10) + 1;
+          let cand = `${prefix}${String(num).padStart(width, '0')}`;
+          while (takenSet.has(cand.toLowerCase())) {
+            num += 1;
+            cand = `${prefix}${String(num).padStart(width, '0')}`;
+          }
+          return cand;
+        }
+        let n = 2;
+        let cand = `${base}-${n}`;
+        while (takenSet.has(cand.toLowerCase())) {
+          n += 1;
+          cand = `${base}-${n}`;
+        }
+        return cand;
+      };
       const takenSlugs = new Set(list.map((p) => String(p.id || '').toLowerCase()));
+      const takenSkus = new Set(list.map((p) => String(p.sku || p.inventory?.sku || '').trim().toLowerCase()).filter(Boolean));
       let copySlug = `${orig.id}-copy`;
       let copyN = 2;
       while (takenSlugs.has(copySlug.toLowerCase())) { copySlug = `${orig.id}-copy-${copyN}`; copyN++; }
+      const copySku = nextUniqueSku(orig.sku || orig.inventory?.sku || '', takenSkus);
       const copy = {
         ...(typeof structuredClone === 'function' ? structuredClone(orig) : JSON.parse(JSON.stringify(orig))),
         id: copySlug,
         slug: copySlug,
         name: `${orig.name} (Copy)`,
-        sku: '',
-        inventory: { ...(orig.inventory || {}), sku: '' },
+        sku: copySku,
+        inventory: { ...(orig.inventory || {}), sku: copySku },
         reviewCount: 0,
         rating: 0,
       };
@@ -15701,17 +15727,43 @@ function initAdmin() {
       ids.forEach((id, i) => {
         const orig = list.find((p) => p.id === id);
         if (!orig) return;
+        const nextUniqueSku = (rawSku, takenSet) => {
+        const base = String(rawSku || '').trim();
+        if (!base) return '';
+        const m = base.match(/^(.*?)(\d+)$/);
+        if (m) {
+          const prefix = m[1];
+          const digits = m[2];
+          const width = digits.length;
+          let num = parseInt(digits, 10) + 1;
+          let cand = `${prefix}${String(num).padStart(width, '0')}`;
+          while (takenSet.has(cand.toLowerCase())) {
+            num += 1;
+            cand = `${prefix}${String(num).padStart(width, '0')}`;
+          }
+          return cand;
+        }
+        let n = 2;
+        let cand = `${base}-${n}`;
+        while (takenSet.has(cand.toLowerCase())) {
+          n += 1;
+          cand = `${base}-${n}`;
+        }
+        return cand;
+      };
         const takenBulk = new Set(list.map((p) => String(p.id || '').toLowerCase()));
+        const takenSkusBulk = new Set(list.map((p) => String(p.sku || p.inventory?.sku || '').trim().toLowerCase()).filter(Boolean));
         let copySlug = `${orig.id}-copy`;
         let copyN = 2;
         while (takenBulk.has(copySlug.toLowerCase())) { copySlug = `${orig.id}-copy-${copyN}`; copyN++; }
+        const copySku = nextUniqueSku(orig.sku || orig.inventory?.sku || '', takenSkusBulk);
         const copy = {
           ...(typeof structuredClone === 'function' ? structuredClone(orig) : JSON.parse(JSON.stringify(orig))),
           id: copySlug,
           slug: copySlug,
           name: `${orig.name} (Copy)`,
-          sku: '',
-          inventory: { ...(orig.inventory || {}), sku: '' },
+          sku: copySku,
+          inventory: { ...(orig.inventory || {}), sku: copySku },
           reviewCount: 0,
           rating: 0,
         };
