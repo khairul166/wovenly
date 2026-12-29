@@ -5987,8 +5987,8 @@ button.analytics-range-pill[aria-expanded="true"] {
   font-size: var(--text-xs);
   font-weight: 500;
   cursor: pointer;
-  padding: 4px 6px;
-  border-radius: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
 }
 
 .prod-bulk-bar__clear:hover {
@@ -6021,9 +6021,9 @@ button.analytics-range-pill[aria-expanded="true"] {
 .prod-bulk-bar__select {
   height: 32px;
   min-height: 32px;
-  padding: 0 28px 0 10px;
+  padding: 0 30px 0 14px;
   font-size: var(--text-xs);
-  border-radius: 8px;
+  border-radius: var(--radius-pill);
 }
 
 .prod-bulk-bar__btn {
@@ -6031,8 +6031,8 @@ button.analytics-range-pill[aria-expanded="true"] {
   align-items: center;
   gap: 5px;
   height: 32px;
-  padding: 0 11px;
-  border-radius: 8px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--color-stone);
   background: var(--color-paper);
   color: var(--color-ink);
