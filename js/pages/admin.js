@@ -906,6 +906,29 @@ function getAllMediaItems() {
 }
 
 /* ---------- Catalog taxonomy & reviews helpers ---------- */
+const SHIPPING_COUNTRIES = [
+  'Afghanistan','Albania','Algeria','Andorra','Angola','Argentina','Armenia','Australia','Austria','Azerbaijan',
+  'Bahamas','Bahrain','Bangladesh','Barbados','Belarus','Belgium','Belize','Benin','Bhutan','Bolivia',
+  'Bosnia and Herzegovina','Botswana','Brazil','Brunei','Bulgaria','Burkina Faso','Burundi','Cambodia','Cameroon','Canada',
+  'Cape Verde','Central African Republic','Chad','Chile','China','Colombia','Comoros','Congo','Costa Rica','Croatia',
+  'Cuba','Cyprus','Czech Republic','Denmark','Djibouti','Dominica','Dominican Republic','Ecuador','Egypt','El Salvador',
+  'Equatorial Guinea','Eritrea','Estonia','Eswatini','Ethiopia','Fiji','Finland','France','Gabon','Gambia',
+  'Georgia','Germany','Ghana','Greece','Grenada','Guatemala','Guinea','Guinea-Bissau','Guyana','Haiti',
+  'Honduras','Hong Kong','Hungary','Iceland','India','Indonesia','Iran','Iraq','Ireland','Israel',
+  'Italy','Jamaica','Japan','Jordan','Kazakhstan','Kenya','Kiribati','Kuwait','Kyrgyzstan','Laos',
+  'Latvia','Lebanon','Lesotho','Liberia','Libya','Liechtenstein','Lithuania','Luxembourg','Macau','Madagascar',
+  'Malawi','Malaysia','Maldives','Mali','Malta','Marshall Islands','Mauritania','Mauritius','Mexico','Micronesia',
+  'Moldova','Monaco','Mongolia','Montenegro','Morocco','Mozambique','Myanmar','Namibia','Nauru','Nepal',
+  'Netherlands','New Zealand','Nicaragua','Niger','Nigeria','North Korea','North Macedonia','Norway','Oman','Pakistan',
+  'Palau','Palestine','Panama','Papua New Guinea','Paraguay','Peru','Philippines','Poland','Portugal','Qatar',
+  'Romania','Russia','Rwanda','Saint Kitts and Nevis','Saint Lucia','Saint Vincent and the Grenadines','Samoa','San Marino','Saudi Arabia','Senegal',
+  'Serbia','Seychelles','Sierra Leone','Singapore','Slovakia','Slovenia','Solomon Islands','Somalia','South Africa','South Korea',
+  'South Sudan','Spain','Sri Lanka','Sudan','Suriname','Sweden','Switzerland','Syria','Taiwan','Tajikistan',
+  'Tanzania','Thailand','Timor-Leste','Togo','Tonga','Trinidad and Tobago','Tunisia','Turkey','Turkmenistan','Tuvalu',
+  'Uganda','Ukraine','United Arab Emirates','United Kingdom','United States','Uruguay','Uzbekistan','Vanuatu','Vatican City','Venezuela',
+  'Vietnam','Yemen','Zambia','Zimbabwe',
+];
+
 const BRAND_COUNTRIES = [
   'Bangladesh',
   'France',
@@ -4763,8 +4786,8 @@ function renderSettingsView(root, section = 'general') {
             </div>
           </div>
           <div class="field" style="max-width:340px;">
-            <label class="field__label" for="ss-country">Default shipping country</label>
-            <input id="ss-country" class="field__input" type="text" name="defaultCountry" value="${escapeHtml(sh.defaultCountry || 'Bangladesh')}">
+            <label class="field__label">Default shipping country</label>
+            <div class="ms-wrap" data-js="ss-country-select"></div>
           </div>
           <label class="checkbox">
             <input class="checkbox__input" type="checkbox" name="freeShippingBarEnabled" ${sh.freeShippingBarEnabled !== false ? 'checked' : ''}>
@@ -4790,6 +4813,14 @@ function renderSettingsView(root, section = 'general') {
       value: sh.pdpDeliveryHtml || '',
       placeholder: 'e.g. Free standard shipping on orders over {threshold} · 30-day easy returns',
       enableIcons: true,
+    });
+    const savedCountry = sh.defaultCountry || 'Bangladesh';
+    const countrySet = SHIPPING_COUNTRIES.includes(savedCountry) ? SHIPPING_COUNTRIES : [savedCountry, ...SHIPPING_COUNTRIES];
+    initSearchableSelect(qs('[data-js="ss-country-select"]', root), {
+      name: 'defaultCountry',
+      value: savedCountry,
+      placeholder: 'Select a country...',
+      options: countrySet.map((c) => ({ value: c, label: c })),
     });
     return;
   }
