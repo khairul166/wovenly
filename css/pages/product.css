@@ -385,6 +385,29 @@
   font-size: var(--text-sm);
 }
 
+.pdp-delivery-box--rich {
+  display: block;
+  line-height: 1.65;
+}
+
+.pdp-delivery-box--rich p,
+.pdp-delivery-box--rich div {
+  margin: 0;
+}
+
+.pdp-delivery-box--rich p + p,
+.pdp-delivery-box--rich div + div,
+.pdp-delivery-box--rich p + div,
+.pdp-delivery-box--rich div + p {
+  margin-block-start: var(--space-2);
+}
+
+.pdp-delivery-box--rich ul,
+.pdp-delivery-box--rich ol {
+  margin: var(--space-1) 0;
+  padding-inline-start: 1.25rem;
+}
+
 .pdp-delivery-row {
   display: flex;
   align-items: center;
