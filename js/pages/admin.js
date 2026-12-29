@@ -1626,7 +1626,7 @@ function renderProductsView(root) {
                           <div class="product-cell">
                             <img class="product-cell__thumb" src="${escapeHtml(productImgSrc(p.images[0] || ALL_IMAGE_STEMS[0], 480))}" alt="" width="44" height="55" loading="lazy">
                             <div>
-                              <p class="product-cell__title">${escapeHtml(p.name)}</p>
+                              <p class="product-cell__title" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><span>${escapeHtml(p.name)}</span>${p.status === 'draft' || p.active === false ? '<span class="status-pill status-pill--low" style="font-size:11px;padding:1px 8px;">Draft</span>' : ''}</p>
                               <p class="product-cell__meta">${escapeHtml(p.id)}</p>
                             </div>
                           </div>
