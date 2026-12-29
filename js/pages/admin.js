@@ -8375,6 +8375,15 @@ function renderProductFormView(root, { isEdit = false } = {}) {
             </div>
           </div>
 
+          <div class="field" data-js="pf-product-link-bar" style="display:flex;flex-direction:row;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;border-radius:var(--radius-sm);background:var(--color-paper);border:1px solid var(--color-stone);font-size:var(--text-xs);">
+            <span style="color:var(--color-muted);font-weight:600;">Product link:</span>
+            <a data-js="pf-product-link-a" href="${escapeHtml(`../product.html?id=${encodeURIComponent(existing?.id || '')}`)}" target="_blank" rel="noopener" style="color:var(--color-fern-dark);text-decoration:none;word-break:break-all;font-weight:500;">${escapeHtml(`${window.location.origin}/product.html?id=${existing?.id || 'your-slug'}`)}</a>
+            <div style="display:inline-flex;align-items:center;gap:4px;margin-inline-start:auto;">
+              <button type="button" class="btn btn--ghost btn--sm" data-js="pf-copy-link" style="padding:3px 8px;min-height:26px;font-size:12px;">${iconSvg('copy', 'icon--sm')}<span>Copy</span></button>
+              <a class="btn btn--ghost btn--sm" data-js="pf-open-link" href="${escapeHtml(`../product.html?id=${encodeURIComponent(existing?.id || '')}`)}" target="_blank" rel="noopener" style="padding:3px 8px;min-height:26px;font-size:12px;">${iconSvg('external-link', 'icon--sm')}<span>View</span></a>
+            </div>
+          </div>
+
           <div class="field">
             <label class="field__label">Description</label>
             <div class="rte" data-js="pf-rte"></div>
@@ -9059,8 +9068,35 @@ function renderProductFormView(root, { isEdit = false } = {}) {
     value: existing?.shortDescription || '',
     placeholder: 'Brief summary shown near the price and Add to Bag button...',
   });
+  const _syncPfProductLink = () => {
+    const sVal = slugify(qs('#pf-id', root)?.value || qs('#pf-name', root)?.value || '') || existing?.id || '';
+    const _u = `${window.location.origin}/product.html?id=${sVal || 'your-slug'}`;
+    const _h = `../product.html?id=${encodeURIComponent(sVal)}`;
+    const _la = qs('[data-js="pf-product-link-a"]', root);
+    const _lo = qs('[data-js="pf-open-link"]', root);
+    if (_la) { _la.textContent = _u; _la.href = _h; }
+    if (_lo) { _lo.href = _h; }
+  };
+  qs('#pf-id', root)?.addEventListener('input', _syncPfProductLink);
+  if (!isEdit) qs('#pf-name', root)?.addEventListener('input', _syncPfProductLink);
 
   root.addEventListener('click', (e) => {
+    if (e.target.closest('[data-js="pf-copy-link"]')) {
+      const linkA = qs('[data-js="pf-product-link-a"]', root);
+      const urlText = linkA ? linkA.textContent.trim() : '';
+      if (urlText) {
+        navigator.clipboard?.writeText(urlText).catch(() => {
+          const ta = document.createElement('textarea');
+          ta.value = urlText;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+        });
+        showToast('Product link copied.');
+      }
+      return;
+    }
     if (e.target.closest('[data-js="pf-slug-edit"]')) {
       const btn = e.target.closest('[data-js="pf-slug-edit"]');
       const slugInp = qs('#pf-id', root);
@@ -9077,6 +9113,12 @@ function renderProductFormView(root, { isEdit = false } = {}) {
       } else {
         const cleaned = slugify(slugInp.value) || existing?.id || '';
         slugInp.value = cleaned;
+        const _u = `${window.location.origin}/product.html?id=${cleaned || 'your-slug'}`;
+        const _h = `../product.html?id=${encodeURIComponent(cleaned)}`;
+        const _la = qs('[data-js="pf-product-link-a"]', root);
+        const _lo = qs('[data-js="pf-open-link"]', root);
+        if (_la) { _la.textContent = _u; _la.href = _h; }
+        if (_lo) { _lo.href = _h; }
         slugInp.setAttribute('readonly', '');
         slugInp.classList.add('locked-field__input');
         btn.setAttribute('aria-label', 'Edit slug');
