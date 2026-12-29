@@ -655,113 +655,124 @@ function initProductPage() {
 
           <!-- Details Accordions -->
           <div>
-            <div class="accordion__item">
-              <button type="button" class="accordion__trigger" data-js="accordion-trigger" aria-expanded="true" aria-controls="pdp-acc-details">
-                <span>Details &amp; care</span>
-                ${iconSvg('chevron-down', 'icon--sm accordion__icon')}
-              </button>
-              <div id="pdp-acc-details" class="accordion__panel is-open">
-                <div class="accordion__body">
-                  <div class="accordion__inner">
-                    ${
-                      product.shortDescription && stripHtml(product.shortDescription)
-                        ? `<div class="pdp-details-rich">${safeRichHtml(product.shortDescription)}</div>`
-                        : Array.isArray(product.details) && product.details.length
-                          ? `<ul class="pdp-details-list">${product.details.map((d) => `<li>${escapeHtml(d)}</li>`).join('')}</ul>`
-                          : ''
+            ${(() => {
+              const adv = product.advanced || {};
+              const detailsCareText = String(adv.detailsCare || '').trim();
+              const materialsText = String(adv.materialsOrigin || '').trim();
+              const shipRetText = String(adv.shippingReturns || '').trim();
+              const formatLines = (t) => escapeHtml(t).replace(/\r?\n/g, '<br>');
+
+              const specHtml = (() => {
+                const sh = product.shipping || {};
+                let wUnit = 'g';
+                let dUnit = 'cm';
+                try {
+                  const raw = window.localStorage.getItem('wv:admin:settings');
+                  if (raw) {
+                    const parsed = JSON.parse(raw);
+                    wUnit = parsed?.products?.weightUnit || wUnit;
+                    dUnit = parsed?.products?.dimensionsUnit || dUnit;
+                  }
+                } catch {}
+                const rows = [];
+                const skuVal = String(product.sku || product.inventory?.sku || '').trim();
+                if (skuVal) rows.push(`<div><strong>SKU:</strong> ${escapeHtml(skuVal)}</div>`);
+                const brandSlug = product.brand || (Array.isArray(product.brands) ? product.brands[0] : '') || '';
+                if (brandSlug) {
+                  let liveBrands = [];
+                  try {
+                    const raw = window.localStorage.getItem('wv:admin:brands');
+                    if (raw) {
+                      const parsed = JSON.parse(raw);
+                      if (Array.isArray(parsed)) liveBrands = parsed;
                     }
-                    ${(() => {
-                      const sh = product.shipping || {};
-                      let wUnit = 'g';
-                      let dUnit = 'cm';
-                      try {
-                        const raw = window.localStorage.getItem('wv:admin:settings');
-                        if (raw) {
-                          const parsed = JSON.parse(raw);
-                          wUnit = parsed?.products?.weightUnit || wUnit;
-                          dUnit = parsed?.products?.dimensionsUnit || dUnit;
-                        }
-                      } catch {}
-                      const rows = [];
-                      const skuVal = String(product.sku || product.inventory?.sku || '').trim();
-                      if (skuVal) rows.push(`<div><strong>SKU:</strong> ${escapeHtml(skuVal)}</div>`);
-                      const brandSlug = product.brand || (Array.isArray(product.brands) ? product.brands[0] : '') || '';
-                      if (brandSlug) {
-                        let liveBrands = [];
-                        try {
-                          const raw = window.localStorage.getItem('wv:admin:brands');
-                          if (raw) {
-                            const parsed = JSON.parse(raw);
-                            if (Array.isArray(parsed)) liveBrands = parsed;
-                          }
-                        } catch {}
-                        const hit = liveBrands.find((b) => b.slug === brandSlug || b.id === brandSlug);
-                        const brandName = hit?.name || String(brandSlug).replace(/-/g, ' ');
-                        rows.push(`<div><strong>Brand:</strong> <a href="shop.html?brand=${encodeURIComponent(brandSlug)}" style="color:var(--color-ink);text-decoration:none;">${escapeHtml(brandName)}</a></div>`);
-                      }
-                      if (sh.weight !== '' && sh.weight != null) rows.push(`<div><strong>Weight:</strong> ${escapeHtml(String(sh.weight))} ${escapeHtml(wUnit)}</div>`);
-                      const dims = [sh.length, sh.width, sh.height].filter((v) => v !== '' && v != null);
-                      if (dims.length) rows.push(`<div><strong>Dimensions:</strong> ${escapeHtml(dims.join(' × '))} ${escapeHtml(dUnit)}</div>`);
-                      if (sh.shippingClass) rows.push(`<div><strong>Shipping class:</strong> ${escapeHtml(sh.shippingClass)}</div>`);
-                      if (!rows.length) return '';
-                      return `<div style="display:flex;flex-direction:column;gap:4px;margin-block-start:var(--space-3);padding-block-start:var(--space-3);border-block-start:1px solid var(--color-stone);font-size:var(--text-sm);color:var(--color-ink);">${rows.join('')}</div>`;
-                    })()}
-                    ${(() => {
-                      const tags = Array.isArray(product.tags) ? product.tags.filter(Boolean) : [];
-                      if (!tags.length) return '';
-                      let liveTags = [];
-                      try {
-                        const raw = window.localStorage.getItem('wv:admin:tags');
-                        if (raw) {
-                          const parsed = JSON.parse(raw);
-                          if (Array.isArray(parsed)) liveTags = parsed;
-                        }
-                      } catch {}
-                      const labelFor = (slug) => {
-                        const hit = liveTags.find((t) => t.slug === slug || t.id === slug);
-                        return hit?.name || String(slug).replace(/-/g, ' ');
-                      };
-                      return `<div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-block-start:var(--space-3);padding-block-start:var(--space-3);border-block-start:1px solid var(--color-stone);font-size:var(--text-xs);">
-                        <strong style="font-size:var(--text-sm);color:var(--color-ink);margin-inline-end:2px;">Tags:</strong>
-                        ${tags
-                          .map(
-                            (slug) => `<a href="shop.html?tag=${encodeURIComponent(slug)}" style="display:inline-flex;align-items:center;padding:3px 10px;border-radius:var(--radius-pill);background:var(--color-paper);border:1px solid var(--color-stone);color:var(--color-ink);text-decoration:none;font-weight:500;">#${escapeHtml(labelFor(slug))}</a>`
-                          )
-                          .join('')}
-                      </div>`;
-                    })()}
-                  </div>
-                </div>
-              </div>
-            </div>
+                  } catch {}
+                  const hit = liveBrands.find((b) => b.slug === brandSlug || b.id === brandSlug);
+                  const brandName = hit?.name || String(brandSlug).replace(/-/g, ' ');
+                  rows.push(`<div><strong>Brand:</strong> <a href="shop.html?brand=${encodeURIComponent(brandSlug)}" style="color:var(--color-ink);text-decoration:none;">${escapeHtml(brandName)}</a></div>`);
+                }
+                if (sh.weight !== '' && sh.weight != null) rows.push(`<div><strong>Weight:</strong> ${escapeHtml(String(sh.weight))} ${escapeHtml(wUnit)}</div>`);
+                const dims = [sh.length, sh.width, sh.height].filter((v) => v !== '' && v != null);
+                if (dims.length) rows.push(`<div><strong>Dimensions:</strong> ${escapeHtml(dims.join(' × '))} ${escapeHtml(dUnit)}</div>`);
+                if (sh.shippingClass) rows.push(`<div><strong>Shipping class:</strong> ${escapeHtml(sh.shippingClass)}</div>`);
+                if (!rows.length) return '';
+                return `<div style="display:flex;flex-direction:column;gap:4px;${detailsCareText ? 'margin-block-start:var(--space-3);padding-block-start:var(--space-3);border-block-start:1px solid var(--color-stone);' : ''}font-size:var(--text-sm);color:var(--color-ink);">${rows.join('')}</div>`;
+              })();
 
-            <div class="accordion__item">
-              <button type="button" class="accordion__trigger" data-js="accordion-trigger" aria-expanded="false" aria-controls="pdp-acc-materials">
-                <span>Materials &amp; origin</span>
-                ${iconSvg('chevron-down', 'icon--sm accordion__icon')}
-              </button>
-              <div id="pdp-acc-materials" class="accordion__panel">
-                <div class="accordion__body">
-                  <div class="accordion__inner text-muted">
-                    Woven in small runs from certified natural fibres and finished without harsh synthetic softeners. Sewn at our audited partner workshops in Northern Portugal.
-                  </div>
-                </div>
-              </div>
-            </div>
+              const tagsHtml = (() => {
+                const tags = Array.isArray(product.tags) ? product.tags.filter(Boolean) : [];
+                if (!tags.length) return '';
+                let liveTags = [];
+                try {
+                  const raw = window.localStorage.getItem('wv:admin:tags');
+                  if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed)) liveTags = parsed;
+                  }
+                } catch {}
+                const labelFor = (slug) => {
+                  const hit = liveTags.find((t) => t.slug === slug || t.id === slug);
+                  return hit?.name || String(slug).replace(/-/g, ' ');
+                };
+                return `<div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-block-start:var(--space-3);padding-block-start:var(--space-3);border-block-start:1px solid var(--color-stone);font-size:var(--text-xs);">
+                  <strong style="font-size:var(--text-sm);color:var(--color-ink);margin-inline-end:2px;">Tags:</strong>
+                  ${tags
+                    .map(
+                      (slug) => `<a href="shop.html?tag=${encodeURIComponent(slug)}" style="display:inline-flex;align-items:center;padding:3px 10px;border-radius:var(--radius-pill);background:var(--color-paper);border:1px solid var(--color-stone);color:var(--color-ink);text-decoration:none;font-weight:500;">#${escapeHtml(labelFor(slug))}</a>`
+                    )
+                    .join('')}
+                </div>`;
+              })();
 
-            <div class="accordion__item">
-              <button type="button" class="accordion__trigger" data-js="accordion-trigger" aria-expanded="false" aria-controls="pdp-acc-shipping">
-                <span>Shipping &amp; returns</span>
-                ${iconSvg('chevron-down', 'icon--sm accordion__icon')}
-              </button>
-              <div id="pdp-acc-shipping" class="accordion__panel">
-                <div class="accordion__body">
-                  <div class="accordion__inner text-muted">
-                    Orders placed before 2:00 PM EST ship the same business day in plastic-free paper packaging. Try it at home for 30 days with prepaid return labels.
+              const hasDetails = Boolean(detailsCareText || specHtml || tagsHtml);
+              return `
+                ${hasDetails ? `
+                  <div class="accordion__item">
+                    <button type="button" class="accordion__trigger" data-js="accordion-trigger" aria-expanded="true" aria-controls="pdp-acc-details">
+                      <span>Details &amp; care</span>
+                      ${iconSvg('chevron-down', 'icon--sm accordion__icon')}
+                    </button>
+                    <div id="pdp-acc-details" class="accordion__panel is-open">
+                      <div class="accordion__body">
+                        <div class="accordion__inner">
+                          ${detailsCareText ? `<div class="pdp-details-rich text-muted">${formatLines(detailsCareText)}</div>` : ''}
+                          ${specHtml}
+                          ${tagsHtml}
+                        </div>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </div>
-            </div>
+                ` : ''}
+
+                ${materialsText ? `
+                  <div class="accordion__item">
+                    <button type="button" class="accordion__trigger" data-js="accordion-trigger" aria-expanded="false" aria-controls="pdp-acc-materials">
+                      <span>Materials &amp; origin</span>
+                      ${iconSvg('chevron-down', 'icon--sm accordion__icon')}
+                    </button>
+                    <div id="pdp-acc-materials" class="accordion__panel">
+                      <div class="accordion__body">
+                        <div class="accordion__inner text-muted">${formatLines(materialsText)}</div>
+                      </div>
+                    </div>
+                  </div>
+                ` : ''}
+
+                ${shipRetText ? `
+                  <div class="accordion__item">
+                    <button type="button" class="accordion__trigger" data-js="accordion-trigger" aria-expanded="false" aria-controls="pdp-acc-shipping">
+                      <span>Shipping &amp; returns</span>
+                      ${iconSvg('chevron-down', 'icon--sm accordion__icon')}
+                    </button>
+                    <div id="pdp-acc-shipping" class="accordion__panel">
+                      <div class="accordion__body">
+                        <div class="accordion__inner text-muted">${formatLines(shipRetText)}</div>
+                      </div>
+                    </div>
+                  </div>
+                ` : ''}
+              `;
+            })()}
           </div>
         </div>
       </div>

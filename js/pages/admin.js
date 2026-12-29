@@ -8593,6 +8593,18 @@ function renderProductFormView(root, { isEdit = false } = {}) {
                   <label class="field__label" for="pf-menu-order">Menu order</label>
                   <input id="pf-menu-order" class="field__input" type="number" name="menuOrder" value="${escapeHtml(initialAdv.menuOrder ?? 0)}">
                 </div>
+                <div class="field">
+                  <label class="field__label" for="pf-details-care">Details &amp; care</label>
+                  <textarea id="pf-details-care" class="field__input field__input--textarea" style="min-height:84px;" name="detailsCare" placeholder="Fabric care instructions, garment details, fit notes...">${escapeHtml(initialAdv.detailsCare || '')}</textarea>
+                </div>
+                <div class="field">
+                  <label class="field__label" for="pf-materials-origin">Materials &amp; origin</label>
+                  <textarea id="pf-materials-origin" class="field__input field__input--textarea" style="min-height:84px;" name="materialsOrigin" placeholder="Fabric composition, sourcing, and manufacturing origin...">${escapeHtml(initialAdv.materialsOrigin || '')}</textarea>
+                </div>
+                <div class="field">
+                  <label class="field__label" for="pf-shipping-returns">Shipping &amp; returns</label>
+                  <textarea id="pf-shipping-returns" class="field__input field__input--textarea" style="min-height:84px;" name="shippingReturns" placeholder="Shipping dispatch times, packaging, and return policy for this product...">${escapeHtml(initialAdv.shippingReturns || '')}</textarea>
+                </div>
                 <label class="checkbox">
                   <input type="checkbox" class="checkbox__input" name="enableReviews" ${initialAdv.enableReviews !== false ? 'checked' : ''}>
                   <span>Enable product reviews</span>
@@ -9682,6 +9694,9 @@ function renderProductFormView(root, { isEdit = false } = {}) {
 
     const advanced = {
       purchaseNote: String(fd.get('purchaseNote') || '').trim(),
+      detailsCare: String(fd.get('detailsCare') || '').trim(),
+      materialsOrigin: String(fd.get('materialsOrigin') || '').trim(),
+      shippingReturns: String(fd.get('shippingReturns') || '').trim(),
       menuOrder: Number(fd.get('menuOrder') || 0),
       enableReviews: Boolean(fd.get('enableReviews')),
     };
