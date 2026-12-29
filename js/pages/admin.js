@@ -8743,10 +8743,20 @@ function renderProductFormView(root, { isEdit = false } = {}) {
         </section>
 
         <section class="admin-card form-actions">
-          <div class="form-actions__row">
-            <button type="submit" class="form-actions__btn form-actions__btn--primary">${isEdit ? 'Save changes' : 'Create product'}</button>
-            <a class="form-actions__btn form-actions__btn--secondary" href="products.html">Cancel</a>
-          </div>
+          ${(() => {
+            const isDraftProd = Boolean(isEdit && existing && (existing.status === 'draft' || existing.active === false));
+            if (!isEdit || isDraftProd) {
+              return `<div class="form-actions__row" data-js="pf-action-row" style="flex-wrap:wrap;">
+                <button type="submit" class="form-actions__btn form-actions__btn--primary" data-action="publish">Publish</button>
+                <button type="submit" class="form-actions__btn form-actions__btn--secondary" data-action="draft">Save draft</button>
+              </div>
+              <a class="form-actions__btn form-actions__btn--secondary" href="products.html">Cancel</a>`;
+            }
+            return `<div class="form-actions__row" data-js="pf-action-row">
+              <button type="submit" class="form-actions__btn form-actions__btn--primary" data-action="save">Save changes</button>
+              <a class="form-actions__btn form-actions__btn--secondary" href="products.html">Cancel</a>
+            </div>`;
+          })()}
           ${
             isEdit
               ? `<a class="form-actions__btn form-actions__btn--secondary" href="${ROOT_BASE}product.html?id=${encodeURIComponent(existing.id)}" target="_blank" rel="noopener">${iconSvg('external-link', 'icon--sm')}<span>View on storefront</span></a>
@@ -9887,7 +9897,16 @@ function renderProductFormView(root, { isEdit = false } = {}) {
       nextList.unshift(record);
     }
 
-    const submitBtn = e.target.querySelector('button[type="submit"]');
+    const submitBtn = e.submitter || e.target.querySelector('button[type="submit"]');
+    const submitAction = submitBtn?.dataset?.action || (isEdit && existing?.status !== 'draft' && existing?.active !== false ? 'save' : 'publish');
+    if (submitAction === 'draft') {
+      record.status = 'draft';
+      record.active = false;
+    } else {
+      record.status = 'active';
+      record.active = true;
+    }
+    const wasDraft = Boolean(isEdit && existing && (existing.status === 'draft' || existing.active === false));
     const origBtnHtml = submitBtn ? submitBtn.innerHTML : '';
     if (submitBtn) {
       submitBtn.disabled = true;
@@ -9905,11 +9924,18 @@ function renderProductFormView(root, { isEdit = false } = {}) {
       if (submitBtn) {
         submitBtn.innerHTML = '<span>Saved &#10003;</span>';
       }
-      showToast(isEdit ? `Saved "${record.name}".` : `Created "${record.name}".`);
+      showToast(submitAction === 'draft' ? `Saved "${record.name}" as draft.` : (submitAction === 'publish' ? `Published "${record.name}".` : `Saved "${record.name}".`));
       setTimeout(() => {
         if (submitBtn) {
           submitBtn.disabled = false;
-          submitBtn.innerHTML = origBtnHtml || (isEdit ? 'Save changes' : 'Create product');
+          if (submitAction === 'publish' && (wasDraft || !isEdit)) {
+          const actionRow = qs('[data-js="pf-action-row"]', root);
+          if (actionRow) {
+            actionRow.innerHTML = `<button type="submit" class="form-actions__btn form-actions__btn--primary" data-action="save">Save changes</button><a class="form-actions__btn form-actions__btn--secondary" href="products.html">Cancel</a>`;
+          }
+        } else {
+          submitBtn.innerHTML = origBtnHtml || (submitAction === 'draft' ? 'Save draft' : (isEdit ? 'Save changes' : 'Publish'));
+        }
         }
         if (!isEdit) {
           window.history.replaceState(null, '', `edit-product.html?id=${encodeURIComponent(record.dbId ?? record.id)}`);
