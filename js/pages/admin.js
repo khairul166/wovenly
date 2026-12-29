@@ -1594,7 +1594,6 @@ function renderProductsView(root) {
             <button type="button" class="prod-bulk-bar__btn" data-js="prod-bulk-stock" data-mode="restock">Restock +10</button>
             <button type="button" class="prod-bulk-bar__btn" data-js="prod-bulk-stock" data-mode="out">Out of stock</button>
           </div>
-          ${state.productSelected.size === 1 ? '<span class="prod-bulk-bar__sep" aria-hidden="true"></span><button type="button" class="prod-bulk-bar__btn" data-js="prod-bulk-duplicate">Duplicate</button>' : ''}
         </div>
         <button type="button" class="prod-bulk-bar__btn prod-bulk-bar__btn--danger" data-js="prod-bulk-delete">
           ${iconSvg('trash', 'icon--sm')}<span>Delete (${selectedProdCount})</span>
