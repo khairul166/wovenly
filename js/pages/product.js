@@ -663,9 +663,13 @@ function initProductPage() {
               <div id="pdp-acc-details" class="accordion__panel is-open">
                 <div class="accordion__body">
                   <div class="accordion__inner">
-                    <ul class="pdp-details-list">
-                      ${(Array.isArray(product.details) ? product.details : []).map((d) => `<li>${escapeHtml(d)}</li>`).join('')}
-                    </ul>
+                    ${
+                      product.shortDescription && stripHtml(product.shortDescription)
+                        ? `<div class="pdp-details-rich">${safeRichHtml(product.shortDescription)}</div>`
+                        : Array.isArray(product.details) && product.details.length
+                          ? `<ul class="pdp-details-list">${product.details.map((d) => `<li>${escapeHtml(d)}</li>`).join('')}</ul>`
+                          : ''
+                    }
                     ${(() => {
                       const sh = product.shipping || {};
                       let wUnit = 'g';
