@@ -8369,7 +8369,7 @@ function renderProductFormView(root, { isEdit = false } = {}) {
               <label class="field__label" for="pf-id">Slug</label>
               ${
                 isEdit
-                  ? `<div class="locked-field"><input id="pf-id" class="field__input locked-field__input" type="text" name="id" value="${escapeHtml(existing.id)}" readonly><span class="locked-field__icon" aria-hidden="true">${iconSvg('lock', 'icon--sm')}</span></div>`
+                  ? `<div class="locked-field"><input id="pf-id" class="field__input locked-field__input" type="text" name="id" value="${escapeHtml(existing.id)}" readonly><button type="button" class="locked-field__icon" data-js="pf-slug-edit" aria-label="Edit slug" title="Edit slug" style="background:none;border:0;padding:4px;cursor:pointer;pointer-events:auto;color:var(--color-muted);display:inline-flex;align-items:center;border-radius:6px;">${iconSvg('edit', 'icon--sm')}</button></div>`
                   : `<input id="pf-id" class="field__input" type="text" name="id" value="" placeholder="auto-from-name">`
               }
             </div>
@@ -9061,6 +9061,30 @@ function renderProductFormView(root, { isEdit = false } = {}) {
   });
 
   root.addEventListener('click', (e) => {
+    if (e.target.closest('[data-js="pf-slug-edit"]')) {
+      const btn = e.target.closest('[data-js="pf-slug-edit"]');
+      const slugInp = qs('#pf-id', root);
+      if (!slugInp) return;
+      const isLocked = slugInp.hasAttribute('readonly');
+      if (isLocked) {
+        slugInp.removeAttribute('readonly');
+        slugInp.classList.remove('locked-field__input');
+        btn.setAttribute('aria-label', 'Lock slug');
+        btn.setAttribute('title', 'Done editing slug');
+        btn.innerHTML = iconSvg('check', 'icon--sm');
+        slugInp.focus();
+        slugInp.select();
+      } else {
+        const cleaned = slugify(slugInp.value) || existing?.id || '';
+        slugInp.value = cleaned;
+        slugInp.setAttribute('readonly', '');
+        slugInp.classList.add('locked-field__input');
+        btn.setAttribute('aria-label', 'Edit slug');
+        btn.setAttribute('title', 'Edit slug');
+        btn.innerHTML = iconSvg('edit', 'icon--sm');
+      }
+      return;
+    }
     if (e.target.closest('[data-js="pf-quick-add-brand"]')) {
       const brandRowsNow = buildCategoryTreeRows(getBrandsList());
       openCatalogModal({
@@ -9560,7 +9584,7 @@ function renderProductFormView(root, { isEdit = false } = {}) {
     const fd = new FormData(formEl);
     const name = String(fd.get('name') || '').trim();
     const rawId = String(fd.get('id') || '').trim() || slugify(name);
-    const id = isEdit && existing ? existing.id : slugify(rawId) || `product-${Date.now()}`;
+    const id = isEdit && existing ? (slugify(rawId) || existing.id) : (slugify(rawId) || `product-${Date.now()}`);
     const productType = String(fd.get('productType') || 'simple');
     const regPriceCents = Math.round(Number(fd.get('price') || 0) * 100);
     const saleRaw = String(fd.get('salePrice') || '').trim();
@@ -9788,6 +9812,11 @@ function renderProductFormView(root, { isEdit = false } = {}) {
     }
 
     if (isEdit && existing) {
+      if (id !== existing.id && nextList.some((p) => p.id === id)) {
+        showToast(`Product slug "${id}" already exists. Choose a unique slug.`);
+        qs('#pf-id', root)?.focus();
+        return;
+      }
       const idx = nextList.findIndex((p) => p.id === existing.id);
       if (idx !== -1) nextList[idx] = record;
     } else {
