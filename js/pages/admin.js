@@ -15632,7 +15632,21 @@ function initAdmin() {
       const list = getProductsList();
       const orig = list.find((p) => p.id === id);
       if (!orig) return;
-      const copy = { ...orig, id: `${orig.id}-copy-${Date.now().toString().slice(-4)}`, name: `${orig.name} (Copy)` };
+      const takenSlugs = new Set(list.map((p) => String(p.id || '').toLowerCase()));
+      let copySlug = `${orig.id}-copy`;
+      let copyN = 2;
+      while (takenSlugs.has(copySlug.toLowerCase())) { copySlug = `${orig.id}-copy-${copyN}`; copyN++; }
+      const copy = {
+        ...orig,
+        id: copySlug,
+        slug: copySlug,
+        name: `${orig.name} (Copy)`,
+        sku: '',
+        inventory: { ...(orig.inventory || {}), sku: '' },
+        reviewCount: 0,
+        rating: 0,
+      };
+      delete copy.dbId;
       list.unshift(copy);
       saveProductsList(list);
       showToast(`Duplicated "${orig.name}".`);
@@ -15687,7 +15701,22 @@ function initAdmin() {
       ids.forEach((id, i) => {
         const orig = list.find((p) => p.id === id);
         if (!orig) return;
-        list.unshift({ ...orig, id: `${orig.id}-copy-${stamp}${i}`, name: `${orig.name} (Copy)` });
+        const takenBulk = new Set(list.map((p) => String(p.id || '').toLowerCase()));
+        let copySlug = `${orig.id}-copy`;
+        let copyN = 2;
+        while (takenBulk.has(copySlug.toLowerCase())) { copySlug = `${orig.id}-copy-${copyN}`; copyN++; }
+        const copy = {
+          ...orig,
+          id: copySlug,
+          slug: copySlug,
+          name: `${orig.name} (Copy)`,
+          sku: '',
+          inventory: { ...(orig.inventory || {}), sku: '' },
+          reviewCount: 0,
+          rating: 0,
+        };
+        delete copy.dbId;
+        list.unshift(copy);
         count += 1;
       });
       saveProductsList(list);
