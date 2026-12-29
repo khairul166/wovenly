@@ -9772,6 +9772,7 @@ function renderProductFormView(root, { isEdit = false } = {}) {
         createdAt: new Date().toISOString().slice(0, 10),
       }),
       id,
+      slug: id,
       name,
       productType,
       sku: inventory.sku,
@@ -9819,13 +9820,14 @@ function renderProductFormView(root, { isEdit = false } = {}) {
       return `${base}-${n}`;
     };
     const finalSlug = uniqueSlugFor(id, nextList, isEdit ? existing : null);
+    record.id = finalSlug;
+    record.slug = finalSlug;
     if (finalSlug !== id) {
-      record.id = finalSlug;
       const slugInpEl = qs('#pf-id', root);
       if (slugInpEl) slugInpEl.value = finalSlug;
     }
     if (isEdit && existing) {
-      const idx = nextList.findIndex((p) => p.id === existing.id);
+      const idx = nextList.findIndex((p) => (existing.dbId != null && p.dbId === existing.dbId) || p.id === existing.id);
       if (idx !== -1) nextList[idx] = record;
     } else {
       nextList.unshift(record);
