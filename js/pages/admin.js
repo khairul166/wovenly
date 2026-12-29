@@ -15697,6 +15697,8 @@ function initAdmin() {
         inventory: { ...(orig.inventory || {}), sku: copySku },
         reviewCount: 0,
         rating: 0,
+        status: 'draft',
+        active: false,
       };
       delete copy.dbId;
       list.unshift(copy);
@@ -15792,6 +15794,8 @@ function initAdmin() {
           inventory: { ...(orig.inventory || {}), sku: copySku },
           reviewCount: 0,
           rating: 0,
+          status: 'draft',
+          active: false,
         };
         delete copy.dbId;
         list.unshift(copy);
