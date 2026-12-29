@@ -9059,6 +9059,12 @@ function renderProductFormView(root, { isEdit = false } = {}) {
     value: existing?.shortDescription || '',
     placeholder: 'Brief summary shown near the price and Add to Bag button...',
   });
+  qs('#pf-id', root)?.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' && !ev.currentTarget.hasAttribute('readonly')) {
+      ev.preventDefault();
+      qs('[data-js="pf-slug-edit"]', root)?.click();
+    }
+  });
 
   root.addEventListener('click', (e) => {
     if (e.target.closest('[data-js="pf-slug-edit"]')) {
@@ -9069,19 +9075,69 @@ function renderProductFormView(root, { isEdit = false } = {}) {
       if (isLocked) {
         slugInp.removeAttribute('readonly');
         slugInp.classList.remove('locked-field__input');
-        btn.setAttribute('aria-label', 'Lock slug');
-        btn.setAttribute('title', 'Done editing slug');
+        btn.setAttribute('aria-label', 'Save slug');
+        btn.setAttribute('title', 'Save slug');
         btn.innerHTML = iconSvg('check', 'icon--sm');
         slugInp.focus();
         slugInp.select();
-      } else {
-        const cleaned = slugify(slugInp.value) || existing?.id || '';
-        slugInp.value = cleaned;
+        return;
+      }
+      const requestedSlug = slugify(slugInp.value) || existing?.id || '';
+      const lockBack = (savedSlug) => {
+        slugInp.value = savedSlug;
         slugInp.setAttribute('readonly', '');
         slugInp.classList.add('locked-field__input');
+        btn.disabled = false;
         btn.setAttribute('aria-label', 'Edit slug');
         btn.setAttribute('title', 'Edit slug');
         btn.innerHTML = iconSvg('edit', 'icon--sm');
+      };
+      const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+      if (csrf && existing?.dbId != null) {
+        btn.disabled = true;
+        btn.innerHTML = '<span class="btn-spinner" aria-hidden="true"></span>';
+        fetch(`/api/v1/admin/products/${encodeURIComponent(existing.dbId)}/slug`, {
+          method: 'PATCH',
+          credentials: 'same-origin',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            'X-CSRF-TOKEN': csrf,
+          },
+          body: JSON.stringify({ slug: requestedSlug }),
+        })
+          .then(async (res) => {
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data?.slug) throw new Error(data?.error || 'Could not save slug.');
+            const saved = data.slug;
+            existing.id = saved;
+            existing.slug = saved;
+            const listNow = getProductsList();
+            const idx = listNow.findIndex((p) => p.dbId != null && String(p.dbId) === String(existing.dbId));
+            if (idx !== -1) {
+              listNow[idx] = { ...listNow[idx], id: saved, slug: saved };
+              try { window.localStorage.setItem(ADMIN_KEYS.PRODUCTS, JSON.stringify(listNow)); } catch {}
+              PRODUCTS.splice(0, PRODUCTS.length, ...listNow);
+            }
+            const subEl = qs('[data-js="admin-page-subtitle"]');
+            if (subEl) subEl.textContent = `Slug: ${saved} · ${existing.category}`;
+            lockBack(saved);
+            showToast(data.adjusted ? `Slug saved as "${saved}" (auto-incremented).` : `Slug saved as "${saved}".`);
+          })
+          .catch((err) => {
+            lockBack(existing.slug || existing.id);
+            showToast(err?.message || 'Failed to save slug.', 'error');
+          });
+      } else {
+        // Static / offline mode fallback
+        const listNow = getProductsList();
+        const taken = new Set(listNow.filter((p) => p !== existing && p.id !== existing?.id).map((p) => String(p.id || '').toLowerCase()));
+        let saved = requestedSlug;
+        let n = 2;
+        while (taken.has(String(saved).toLowerCase())) { saved = `${requestedSlug}-${n}`; n++; }
+        if (existing) { existing.id = saved; existing.slug = saved; }
+        lockBack(saved);
+        showToast(saved !== requestedSlug ? `Slug set to "${saved}".` : `Slug set to "${saved}".`);
       }
       return;
     }
