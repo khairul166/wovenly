@@ -4781,181 +4781,72 @@ function renderSettingsView(root, section = 'general') {
 
   if (section === 'payments') {
     const configured = getConfiguredPaymentMethods();
-    const curObj = s.currency || {};
-    const curCode = curObj.code || 'USD';
-    const curMeta = SUPPORTED_CURRENCIES.find((c) => c.code === curCode) || SUPPORTED_CURRENCIES[0];
-    const curPos = curObj.position || 'left';
-    const curThou = curObj.thousandSep ?? ',';
-    const curDec = curObj.decimalSep ?? '.';
-    const curDecimals = Number.isInteger(curObj.decimals) ? curObj.decimals : 2;
     root.innerHTML = `
-      <div class="settings-card-max" style="display:flex;flex-direction:column;gap:var(--space-5);">
-        <div class="admin-card">
-          <div class="admin-card__head">
-            <div>
-              <h2 class="admin-card__title">Payment methods</h2>
-              <p class="admin-card__sub">Connect and manage payment gateways available at checkout.</p>
-            </div>
-            ${
-              configured.length
-                ? `<button type="button" class="btn btn--primary btn--sm" data-js="open-add-payment">
-                    ${iconSvg('plus', 'icon--sm')}<span>Add payment method</span>
-                  </button>`
-                : ''
-            }
+      <div class="admin-card settings-card-max">
+        <div class="admin-card__head">
+          <div>
+            <h2 class="admin-card__title">Payment methods</h2>
+            <p class="admin-card__sub">Connect and manage payment gateways available at checkout.</p>
           </div>
-
           ${
             configured.length
-              ? `<div class="pay-list">
-                  ${configured
-                    .map((m) => {
-                      const isLive = m.account?.environment === 'live';
-                      const subtitle = m.account?.merchantAccount
-                        ? `${m.name} · ${m.account.merchantAccount}`
-                        : m.name;
-                      const isOn = m.enabled !== false;
-                      return `
-                        <article class="pay-item-card ${isOn ? '' : 'is-disabled'}" data-pay-card-id="${escapeHtml(m.id)}">
-                          <div class="pay-item-card__left">
-                            <span class="pay-item-card__badge" aria-hidden="true">${escapeHtml(m.badge || 'PAY')}</span>
-                            <div class="pay-item-card__meta">
-                              <div class="pay-item-card__title-row">
-                                <strong>${escapeHtml(m.label || m.name)}</strong>
-                                ${
-                                  m.requiresApi
-                                    ? `<span class="status-pill ${isLive ? 'status-pill--instock' : 'status-pill--low'}">${isLive ? 'Live' : 'Sandbox'}</span>`
-                                    : `<span class="status-pill status-pill--shipped">Manual</span>`
-                                }
-                              </div>
-                              <span class="admin-card__sub">${escapeHtml(subtitle)}</span>
-                            </div>
-                          </div>
-                          <div class="pay-item-card__actions">
-                            <span class="pay-switch-wrap ${isOn ? 'is-on' : ''}">
-                              <span class="pay-switch-label">${isOn ? 'Active' : 'Disabled'}</span>
-                              <button type="button" class="pay-switch ${isOn ? 'is-on' : ''}" role="switch" aria-checked="${isOn ? 'true' : 'false'}" aria-label="${isOn ? 'Disable' : 'Enable'} ${escapeHtml(m.label || m.name)}" data-js="toggle-payment-method" data-id="${escapeHtml(m.id)}"></button>
-                            </span>
-                            <button type="button" class="icon-action" data-js="edit-payment-method" data-id="${escapeHtml(m.id)}" aria-label="Configure ${escapeHtml(m.label || m.name)}">${iconSvg('edit', 'icon--sm')}</button>
-                            <button type="button" class="icon-action icon-action--danger" data-js="delete-payment-method" data-id="${escapeHtml(m.id)}" aria-label="Remove ${escapeHtml(m.label || m.name)}">${iconSvg('trash', 'icon--sm')}</button>
-                          </div>
-                        </article>
-                      `;
-                    })
-                    .join('')}
-                </div>`
-              : `<div class="pay-empty-state">
-                  <span class="pay-empty-state__icon" aria-hidden="true">${iconSvg('dollar')}</span>
-                  <strong style="font-size:var(--text-lg);">No payment methods added yet</strong>
-                  <p class="admin-card__sub" style="max-width:40ch;">Connect bKash, Nagad, SSLCommerz, Credit / Debit Card, Cash on Delivery, or Bank Transfer to start accepting payments.</p>
-                  <button type="button" class="btn btn--primary" data-js="open-add-payment" style="margin-block-start:var(--space-1);">
-                    ${iconSvg('plus', 'icon--sm')}<span>Add payment method</span>
-                  </button>
-                </div>`
+              ? `<button type="button" class="btn btn--primary btn--sm" data-js="open-add-payment">
+                  ${iconSvg('plus', 'icon--sm')}<span>Add payment method</span>
+                </button>`
+              : ''
           }
         </div>
 
-        <form class="admin-card" data-js="settings-payments-currency-form">
-          <div class="admin-card__head">
-            <div>
-              <h2 class="admin-card__title">Currency options</h2>
-              <p class="admin-card__sub">Choose the default checkout currency and price formatting across the Storefront, Admin, and Analytics.</p>
-            </div>
-            <span class="status-pill status-pill--instock" data-js="pay-currency-preview">${escapeHtml(formatMoneyCustom(1234.5, { symbol: curMeta.symbol, position: curPos, thousandSep: curThou, decimalSep: curDec, decimals: curDecimals }))}</span>
-          </div>
-          <div class="editor-grid-2">
-            <div class="field">
-              <label class="field__label" for="pay-currency">Currency</label>
-              <select id="pay-currency" class="field__input field__select" name="currencyCode" data-js="pay-currency">
-                ${SUPPORTED_CURRENCIES.map((c) => `<option value="${c.code}" ${curCode === c.code ? 'selected' : ''}>${escapeHtml(c.label)}</option>`).join('')}
-              </select>
-            </div>
-            <div class="field">
-              <label class="field__label" for="pay-cur-pos">Currency position</label>
-              <select id="pay-cur-pos" class="field__input field__select" name="currencyPosition" data-js="pay-cur-pos">
-                <option value="left" ${curPos === 'left' ? 'selected' : ''}>Left (${escapeHtml(curMeta.symbol)}99.99)</option>
-                <option value="right" ${curPos === 'right' ? 'selected' : ''}>Right (99.99${escapeHtml(curMeta.symbol)})</option>
-                <option value="left_space" ${curPos === 'left_space' ? 'selected' : ''}>Left with space (${escapeHtml(curMeta.symbol)} 99.99)</option>
-                <option value="right_space" ${curPos === 'right_space' ? 'selected' : ''}>Right with space (99.99 ${escapeHtml(curMeta.symbol)})</option>
-              </select>
-            </div>
-          </div>
-          <div class="editor-grid-3">
-            <div class="field">
-              <label class="field__label" for="pay-cur-thou">Thousand separator</label>
-              <input id="pay-cur-thou" class="field__input" type="text" maxlength="2" name="thousandSep" data-js="pay-cur-thou" value="${escapeHtml(curThou)}" placeholder=",">
-            </div>
-            <div class="field">
-              <label class="field__label" for="pay-cur-dec">Decimal separator</label>
-              <input id="pay-cur-dec" class="field__input" type="text" maxlength="2" name="decimalSep" data-js="pay-cur-dec" value="${escapeHtml(curDec)}" placeholder=".">
-            </div>
-            <div class="field">
-              <label class="field__label" for="pay-cur-decimals">Number of decimals</label>
-              <input id="pay-cur-decimals" class="field__input" type="number" min="0" max="4" step="1" name="currencyDecimals" data-js="pay-cur-decimals" value="${escapeHtml(String(curDecimals))}">
-            </div>
-          </div>
-          <div class="drawer-sticky-actions">
-            <button type="submit" class="btn btn--primary">Save currency settings</button>
-          </div>
-        </form>
+        ${
+          configured.length
+            ? `<div class="pay-list">
+                ${configured
+                  .map((m) => {
+                    const isLive = m.account?.environment === 'live';
+                    const subtitle = m.account?.merchantAccount
+                      ? `${m.name} · ${m.account.merchantAccount}`
+                      : m.name;
+                    const isOn = m.enabled !== false;
+                    return `
+                      <article class="pay-item-card ${isOn ? '' : 'is-disabled'}" data-pay-card-id="${escapeHtml(m.id)}">
+                        <div class="pay-item-card__left">
+                          <span class="pay-item-card__badge" aria-hidden="true">${escapeHtml(m.badge || 'PAY')}</span>
+                          <div class="pay-item-card__meta">
+                            <div class="pay-item-card__title-row">
+                              <strong>${escapeHtml(m.label || m.name)}</strong>
+                              ${
+                                m.requiresApi
+                                  ? `<span class="status-pill ${isLive ? 'status-pill--instock' : 'status-pill--low'}">${isLive ? 'Live' : 'Sandbox'}</span>`
+                                  : `<span class="status-pill status-pill--shipped">Manual</span>`
+                              }
+                            </div>
+                            <span class="admin-card__sub">${escapeHtml(subtitle)}</span>
+                          </div>
+                        </div>
+                        <div class="pay-item-card__actions">
+                          <span class="pay-switch-wrap ${isOn ? 'is-on' : ''}">
+                            <span class="pay-switch-label">${isOn ? 'Active' : 'Disabled'}</span>
+                            <button type="button" class="pay-switch ${isOn ? 'is-on' : ''}" role="switch" aria-checked="${isOn ? 'true' : 'false'}" aria-label="${isOn ? 'Disable' : 'Enable'} ${escapeHtml(m.label || m.name)}" data-js="toggle-payment-method" data-id="${escapeHtml(m.id)}"></button>
+                          </span>
+                          <button type="button" class="icon-action" data-js="edit-payment-method" data-id="${escapeHtml(m.id)}" aria-label="Configure ${escapeHtml(m.label || m.name)}">${iconSvg('edit', 'icon--sm')}</button>
+                          <button type="button" class="icon-action icon-action--danger" data-js="delete-payment-method" data-id="${escapeHtml(m.id)}" aria-label="Remove ${escapeHtml(m.label || m.name)}">${iconSvg('trash', 'icon--sm')}</button>
+                        </div>
+                      </article>
+                    `;
+                  })
+                  .join('')}
+              </div>`
+            : `<div class="pay-empty-state">
+                <span class="pay-empty-state__icon" aria-hidden="true">${iconSvg('dollar')}</span>
+                <strong style="font-size:var(--text-lg);">No payment methods added yet</strong>
+                <p class="admin-card__sub" style="max-width:40ch;">Connect bKash, Nagad, SSLCommerz, Credit / Debit Card, Cash on Delivery, or Bank Transfer to start accepting payments.</p>
+                <button type="button" class="btn btn--primary" data-js="open-add-payment" style="margin-block-start:var(--space-1);">
+                  ${iconSvg('plus', 'icon--sm')}<span>Add payment method</span>
+                </button>
+              </div>`
+        }
       </div>
     `;
-
-    const payCurForm = qs('[data-js="settings-payments-currency-form"]', root);
-    const curSel = qs('[data-js="pay-currency"]', payCurForm);
-    const posSel = qs('[data-js="pay-cur-pos"]', payCurForm);
-    const thouInp = qs('[data-js="pay-cur-thou"]', payCurForm);
-    const decInp = qs('[data-js="pay-cur-dec"]', payCurForm);
-    const decNumInp = qs('[data-js="pay-cur-decimals"]', payCurForm);
-    const curPrev = qs('[data-js="pay-currency-preview"]', payCurForm);
-
-    const syncPayCurrencyPreview = () => {
-      const picked = SUPPORTED_CURRENCIES.find((c) => c.code === curSel?.value) || SUPPORTED_CURRENCIES[0];
-      const decimalsRaw = parseInt(decNumInp?.value ?? '2', 10);
-      const sample = formatMoneyCustom(1234.5, {
-        symbol: picked.symbol,
-        position: posSel?.value || 'left',
-        thousandSep: thouInp?.value ?? ',',
-        decimalSep: decInp?.value ?? '.',
-        decimals: Number.isNaN(decimalsRaw) ? 2 : Math.max(0, Math.min(4, decimalsRaw)),
-      });
-      if (curPrev) curPrev.textContent = sample;
-      if (posSel) {
-        const sym = picked.symbol;
-        const sampleNum = '99.99';
-        Array.from(posSel.options).forEach((opt) => {
-          if (opt.value === 'left') opt.textContent = `Left (${sym}${sampleNum})`;
-          else if (opt.value === 'right') opt.textContent = `Right (${sampleNum}${sym})`;
-          else if (opt.value === 'left_space') opt.textContent = `Left with space (${sym} ${sampleNum})`;
-          else if (opt.value === 'right_space') opt.textContent = `Right with space (${sampleNum} ${sym})`;
-        });
-      }
-    };
-    [curSel, posSel, thouInp, decInp, decNumInp].forEach((el) => {
-      el?.addEventListener('input', syncPayCurrencyPreview);
-      el?.addEventListener('change', syncPayCurrencyPreview);
-    });
-
-    payCurForm?.addEventListener('submit', (ev) => {
-      ev.preventDefault();
-      const fd = new FormData(payCurForm);
-      const code = String(fd.get('currencyCode') || 'USD');
-      const picked = SUPPORTED_CURRENCIES.find((c) => c.code === code) || SUPPORTED_CURRENCIES[0];
-      const decimalsRaw = parseInt(String(fd.get('currencyDecimals') ?? '2'), 10);
-      const decimals = Number.isNaN(decimalsRaw) ? 2 : Math.max(0, Math.min(4, decimalsRaw));
-      patchSettings({
-        currency: {
-          code: picked.code,
-          symbol: picked.symbol,
-          locale: picked.locale,
-          position: String(fd.get('currencyPosition') || 'left'),
-          thousandSep: String(fd.get('thousandSep') ?? ','),
-          decimalSep: String(fd.get('decimalSep') ?? '.'),
-          decimals,
-        },
-      });
-      showToast(`Currency updated to ${picked.code} (${picked.symbol}).`);
-    });
     return;
   }
 
