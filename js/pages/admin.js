@@ -4777,7 +4777,7 @@ function renderSettingsView(root, section = 'general') {
           <div class="field">
             <label class="field__label">Product page delivery &amp; returns box content</label>
             <div class="rte" data-js="ss-pdp-rte"></div>
-            <span class="admin-card__sub">Write any delivery, shipping, or returns text. You can use <code>{threshold}</code> to insert the live free shipping threshold.</span>
+            <span class="admin-card__sub">Write any delivery, shipping, or returns text. Use the <strong>Icon</strong> toolbar button to insert icons (e.g. <code>{icon:truck}</code>) and <code>{threshold}</code> for the live free shipping threshold.</span>
           </div>
           <div class="drawer-sticky-actions">
             <button type="submit" class="btn btn--primary">Save defaults</button>
@@ -4789,6 +4789,7 @@ function renderSettingsView(root, section = 'general') {
       name: 'pdpDeliveryHtml',
       value: sh.pdpDeliveryHtml || '',
       placeholder: 'e.g. Free standard shipping on orders over {threshold} · 30-day easy returns',
+      enableIcons: true,
     });
     return;
   }
@@ -7432,7 +7433,7 @@ function sanitizeRichHtml(raw) {
   return doc.body.innerHTML.trim();
 }
 
-function initRichTextEditor(containerEl, { name = 'description', value = '', placeholder = 'Write a rich product description...' } = {}) {
+function initRichTextEditor(containerEl, { name = 'description', value = '', placeholder = 'Write a rich product description...', enableIcons = false } = {}) {
   if (!containerEl) return { getHtml: () => '' };
   let isCodeView = false;
   const hasHtml = /<[a-z][\s\S]*>/i.test(value || '');
@@ -7462,6 +7463,12 @@ function initRichTextEditor(containerEl, { name = 'description', value = '', pla
       <span class="rte__sep" aria-hidden="true"></span>
       <button type="button" class="rte__btn" data-js="rte-link" title="Insert link" aria-label="Insert link"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg></button>
       <button type="button" class="rte__btn" data-cmd="removeFormat" title="Clear formatting" aria-label="Clear formatting">Clear</button>
+      ${enableIcons ? `<span style="position:relative;display:inline-flex;">
+        <button type="button" class="rte__btn" data-js="rte-icon-toggle" title="Insert icon" aria-label="Insert icon" aria-expanded="false" style="display:inline-flex;align-items:center;gap:4px;">${iconSvg('truck', 'icon--sm')}<span>Icon</span></button>
+        <div data-js="rte-icon-popover" hidden style="position:absolute;top:calc(100% + 6px);right:0;z-index:40;width:248px;padding:8px;background:var(--color-white);border:1px solid var(--color-stone);border-radius:12px;box-shadow:0 12px 28px rgba(0,0,0,0.12);display:grid;grid-template-columns:repeat(5,1fr);gap:4px;">
+          <button type="button" class="rte__btn" data-js="rte-insert-icon" data-icon="truck" title="Truck / Shipping ({icon:truck})" aria-label="Insert Truck / Shipping icon" style="height:36px;padding:0;display:grid;place-items:center;">${iconSvg('truck', 'icon--sm')}</button><button type="button" class="rte__btn" data-js="rte-insert-icon" data-icon="refresh" title="Returns / Exchange ({icon:refresh})" aria-label="Insert Returns / Exchange icon" style="height:36px;padding:0;display:grid;place-items:center;">${iconSvg('refresh', 'icon--sm')}</button><button type="button" class="rte__btn" data-js="rte-insert-icon" data-icon="shield-check" title="Warranty / Verified ({icon:shield-check})" aria-label="Insert Warranty / Verified icon" style="height:36px;padding:0;display:grid;place-items:center;">${iconSvg('shield-check', 'icon--sm')}</button><button type="button" class="rte__btn" data-js="rte-insert-icon" data-icon="package" title="Package / Parcel ({icon:package})" aria-label="Insert Package / Parcel icon" style="height:36px;padding:0;display:grid;place-items:center;">${iconSvg('package', 'icon--sm')}</button><button type="button" class="rte__btn" data-js="rte-insert-icon" data-icon="lock" title="Secure ({icon:lock})" aria-label="Insert Secure icon" style="height:36px;padding:0;display:grid;place-items:center;">${iconSvg('lock', 'icon--sm')}</button><button type="button" class="rte__btn" data-js="rte-insert-icon" data-icon="check" title="Checkmark ({icon:check})" aria-label="Insert Checkmark icon" style="height:36px;padding:0;display:grid;place-items:center;">${iconSvg('check', 'icon--sm')}</button><button type="button" class="rte__btn" data-js="rte-insert-icon" data-icon="credit-card" title="Card / Payment ({icon:credit-card})" aria-label="Insert Card / Payment icon" style="height:36px;padding:0;display:grid;place-items:center;">${iconSvg('credit-card', 'icon--sm')}</button><button type="button" class="rte__btn" data-js="rte-insert-icon" data-icon="tag" title="Tag / Offer ({icon:tag})" aria-label="Insert Tag / Offer icon" style="height:36px;padding:0;display:grid;place-items:center;">${iconSvg('tag', 'icon--sm')}</button><button type="button" class="rte__btn" data-js="rte-insert-icon" data-icon="leaf" title="Eco / Organic ({icon:leaf})" aria-label="Insert Eco / Organic icon" style="height:36px;padding:0;display:grid;place-items:center;">${iconSvg('leaf', 'icon--sm')}</button><button type="button" class="rte__btn" data-js="rte-insert-icon" data-icon="heart" title="Care / Love ({icon:heart})" aria-label="Insert Care / Love icon" style="height:36px;padding:0;display:grid;place-items:center;">${iconSvg('heart', 'icon--sm')}</button><button type="button" class="rte__btn" data-js="rte-insert-icon" data-icon="star" title="Quality / Star ({icon:star})" aria-label="Insert Quality / Star icon" style="height:36px;padding:0;display:grid;place-items:center;">${iconSvg('star', 'icon--sm')}</button><button type="button" class="rte__btn" data-js="rte-insert-icon" data-icon="map-pin" title="Location / Store ({icon:map-pin})" aria-label="Insert Location / Store icon" style="height:36px;padding:0;display:grid;place-items:center;">${iconSvg('map-pin', 'icon--sm')}</button><button type="button" class="rte__btn" data-js="rte-insert-icon" data-icon="phone" title="Phone / Call ({icon:phone})" aria-label="Insert Phone / Call icon" style="height:36px;padding:0;display:grid;place-items:center;">${iconSvg('phone', 'icon--sm')}</button><button type="button" class="rte__btn" data-js="rte-insert-icon" data-icon="mail" title="Email ({icon:mail})" aria-label="Insert Email icon" style="height:36px;padding:0;display:grid;place-items:center;">${iconSvg('mail', 'icon--sm')}</button><button type="button" class="rte__btn" data-js="rte-insert-icon" data-icon="message-circle" title="Chat / Support ({icon:message-circle})" aria-label="Insert Chat / Support icon" style="height:36px;padding:0;display:grid;place-items:center;">${iconSvg('message-circle', 'icon--sm')}</button><button type="button" class="rte__btn" data-js="rte-insert-icon" data-icon="bag" title="Shopping bag ({icon:bag})" aria-label="Insert Shopping bag icon" style="height:36px;padding:0;display:grid;place-items:center;">${iconSvg('bag', 'icon--sm')}</button><button type="button" class="rte__btn" data-js="rte-insert-icon" data-icon="dollar" title="Price / Value ({icon:dollar})" aria-label="Insert Price / Value icon" style="height:36px;padding:0;display:grid;place-items:center;">${iconSvg('dollar', 'icon--sm')}</button><button type="button" class="rte__btn" data-js="rte-insert-icon" data-icon="alert-circle" title="Notice / Info ({icon:alert-circle})" aria-label="Insert Notice / Info icon" style="height:36px;padding:0;display:grid;place-items:center;">${iconSvg('alert-circle', 'icon--sm')}</button><button type="button" class="rte__btn" data-js="rte-insert-icon" data-icon="external-link" title="External link ({icon:external-link})" aria-label="Insert External link icon" style="height:36px;padding:0;display:grid;place-items:center;">${iconSvg('external-link', 'icon--sm')}</button><button type="button" class="rte__btn" data-js="rte-insert-icon" data-icon="scissors" title="Care / Tailoring ({icon:scissors})" aria-label="Insert Care / Tailoring icon" style="height:36px;padding:0;display:grid;place-items:center;">${iconSvg('scissors', 'icon--sm')}</button>
+        </div>
+      </span>` : ''}
       <button type="button" class="rte__btn rte__btn--code" data-js="rte-code-toggle" title="Toggle HTML source">&lt;/&gt;</button>
     </div>
     <div class="rte__body" contenteditable="true" data-js="rte-editor" data-placeholder="${escapeHtml(placeholder)}" role="textbox" aria-multiline="true" aria-label="Product description editor">${initialHtml}</div>
@@ -7479,6 +7486,22 @@ function initRichTextEditor(containerEl, { name = 'description', value = '', pla
   const modeLabel = qs('[data-js="rte-mode"]', containerEl);
   const codeBtn = qs('[data-js="rte-code-toggle"]', containerEl);
   const blockSel = qs('[data-js="rte-block"]', containerEl);
+  const iconToggleBtn = qs('[data-js="rte-icon-toggle"]', containerEl);
+  const iconPopover = qs('[data-js="rte-icon-popover"]', containerEl);
+  if (iconPopover) iconPopover.style.display = 'none';
+  let savedIconRange = null;
+  const closeIconPopover = () => {
+    if (!iconPopover) return;
+    iconPopover.hidden = true;
+    iconPopover.style.display = 'none';
+    iconToggleBtn?.setAttribute('aria-expanded', 'false');
+  };
+  const saveIconSelection = () => {
+    const sel = window.getSelection?.();
+    if (sel && sel.rangeCount > 0 && editor?.contains(sel.anchorNode)) {
+      savedIconRange = sel.getRangeAt(0).cloneRange();
+    }
+  };
 
   const sync = () => {
     const rawHtml = isCodeView ? source.value : editor.innerHTML;
@@ -7503,11 +7526,47 @@ function initRichTextEditor(containerEl, { name = 'description', value = '', pla
   };
 
   containerEl.addEventListener('mousedown', (e) => {
+    if (e.target.closest('[data-js="rte-icon-toggle"], [data-js="rte-insert-icon"]')) {
+      if (!isCodeView) saveIconSelection();
+      e.preventDefault();
+      return;
+    }
     const btn = e.target.closest('[data-cmd], [data-js="rte-link"]');
     if (btn && !isCodeView) e.preventDefault();
   });
 
   containerEl.addEventListener('click', (e) => {
+    if (e.target.closest('[data-js="rte-icon-toggle"]')) {
+      if (!iconPopover) return;
+      const willOpen = iconPopover.hidden;
+      iconPopover.hidden = !willOpen;
+      iconPopover.style.display = willOpen ? 'grid' : 'none';
+      iconToggleBtn?.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      return;
+    }
+    const insertIconBtn = e.target.closest('[data-js="rte-insert-icon"]');
+    if (insertIconBtn) {
+      const token = `{icon:${insertIconBtn.dataset.icon}} `;
+      closeIconPopover();
+      if (isCodeView && source) {
+        const start = source.selectionStart ?? source.value.length;
+        const end = source.selectionEnd ?? start;
+        source.value = source.value.slice(0, start) + token + source.value.slice(end);
+        source.selectionStart = source.selectionEnd = start + token.length;
+        source.focus();
+      } else if (editor) {
+        editor.focus();
+        if (savedIconRange) {
+          const sel = window.getSelection?.();
+          sel?.removeAllRanges();
+          sel?.addRange(savedIconRange);
+          savedIconRange = null;
+        }
+        document.execCommand('insertText', false, token);
+      }
+      sync();
+      return;
+    }
     if (e.target.closest('[data-js="rte-code-toggle"]')) {
       isCodeView = !isCodeView;
       codeBtn?.classList.toggle('is-active', isCodeView);

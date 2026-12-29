@@ -637,8 +637,20 @@ function initProductPage() {
             const formattedThreshold = formatPrice(thresholdCents);
             const rawHtml = String(sh.pdpDeliveryHtml || '').trim();
             if (!rawHtml || !stripHtml(rawHtml)) return '';
-            const processedHtml = rawHtml.replaceAll('{threshold}', escapeHtml(formattedThreshold));
-            return `<div class="pdp-delivery-box pdp-delivery-box--rich">${safeRichHtml(processedHtml)}</div>`;
+            const allowedIcons = new Set([
+              'truck', 'refresh', 'shield-check', 'package', 'lock', 'check',
+              'credit-card', 'tag', 'leaf', 'heart', 'star', 'map-pin',
+              'phone', 'mail', 'message-circle', 'bag', 'dollar',
+              'alert-circle', 'external-link', 'scissors',
+            ]);
+            const processedHtml = safeRichHtml(rawHtml)
+              .replaceAll('{threshold}', escapeHtml(formattedThreshold))
+              .replace(/\{icon:([a-z0-9-]+)\}/gi, (match, name) => {
+                const key = String(name).toLowerCase();
+                if (!allowedIcons.has(key)) return '';
+                return `<span class="pdp-inline-icon" style="display:inline-flex;align-items:center;vertical-align:-0.2em;margin-inline-end:6px;">${iconSvg(key, 'icon--sm')}</span>`;
+              });
+            return `<div class="pdp-delivery-box pdp-delivery-box--rich">${processedHtml}</div>`;
           })()}
 
           <!-- Details Accordions -->
