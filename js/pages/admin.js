@@ -1583,7 +1583,7 @@ function renderProductsView(root) {
           <button type="button" class="btn btn--secondary btn--sm" data-js="prod-bulk-status" data-status="draft">Set draft</button>
           <button type="button" class="btn btn--secondary btn--sm" data-js="prod-bulk-stock" data-mode="restock">Restock +10</button>
           <button type="button" class="btn btn--secondary btn--sm" data-js="prod-bulk-stock" data-mode="out">Out of stock</button>
-          <button type="button" class="btn btn--secondary btn--sm" data-js="prod-bulk-duplicate">Duplicate</button>
+          ${state.productSelected.size === 1 ? '<button type="button" class="btn btn--secondary btn--sm" data-js="prod-bulk-duplicate">Duplicate</button>' : ''}
           <button type="button" class="btn btn--secondary btn--sm" data-js="prod-bulk-clear">Clear</button>
         </div>
         <div class="gallery-bulk-bar__right">
