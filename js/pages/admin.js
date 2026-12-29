@@ -1439,7 +1439,7 @@ function renderOverview(root) {
                   <div class="alert-row__left">
                     <img class="alert-row__thumb" src="${escapeHtml(productImgSrc(p.images[0] || ALL_IMAGE_STEMS[0], 480))}" alt="" width="40" height="50">
                     <div>
-                      <p class="product-cell__title">${escapeHtml(p.name)}</p>
+                      <p class="product-cell__title" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><span>${escapeHtml(p.name)}</span>${p.status === 'draft' || p.active === false ? '<span class="status-pill status-pill--low" style="font-size:11px;padding:1px 8px;">Draft</span>' : ''}</p>
                       <p class="product-cell__meta">${b.qty} total units across ${Object.keys(p.stock || {}).length} sizes</p>
                     </div>
                   </div>
