@@ -9811,19 +9811,23 @@ function renderProductFormView(root, { isEdit = false } = {}) {
       delete record.video;
     }
 
+    const uniqueSlugFor = (base, list, excludeItem = null) => {
+      const taken = new Set(list.filter((p) => p !== excludeItem).map((p) => String(p.id || '').toLowerCase()));
+      if (!taken.has(String(base).toLowerCase())) return base;
+      let n = 2;
+      while (taken.has(`${base}-${n}`.toLowerCase())) n++;
+      return `${base}-${n}`;
+    };
+    const finalSlug = uniqueSlugFor(id, nextList, isEdit ? existing : null);
+    if (finalSlug !== id) {
+      record.id = finalSlug;
+      const slugInpEl = qs('#pf-id', root);
+      if (slugInpEl) slugInpEl.value = finalSlug;
+    }
     if (isEdit && existing) {
-      if (id !== existing.id && nextList.some((p) => p.id === id)) {
-        showToast(`Product slug "${id}" already exists. Choose a unique slug.`);
-        qs('#pf-id', root)?.focus();
-        return;
-      }
       const idx = nextList.findIndex((p) => p.id === existing.id);
       if (idx !== -1) nextList[idx] = record;
     } else {
-      if (nextList.some((p) => p.id === id)) {
-        showToast(`Product slug "${id}" already exists. Choose a unique slug.`);
-        return;
-      }
       nextList.unshift(record);
     }
 
