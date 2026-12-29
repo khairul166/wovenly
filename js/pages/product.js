@@ -626,16 +626,33 @@ function initProductPage() {
             `;
           })()}
 
-          <div class="pdp-delivery-box">
-            <div class="pdp-delivery-row">
-              ${iconSvg('truck', 'icon--sm')}
-              <span>Free standard shipping on orders over $75 (3–5 business days)</span>
-            </div>
-            <div class="pdp-delivery-row">
-              ${iconSvg('refresh', 'icon--sm')}
-              <span>30-day free returns and size exchanges</span>
-            </div>
-          </div>
+          ${(() => {
+            let storeSettings = {};
+            try {
+              storeSettings = JSON.parse(window.localStorage.getItem('wv:admin:settings') || '{}') || {};
+            } catch {}
+            const sh = storeSettings.shipping || {};
+            if (sh.pdpDeliveryBoxEnabled === false) return '';
+            const thresholdCents = Number(storeSettings.freeShippingCents ?? 0);
+            const formattedThreshold = formatPrice(thresholdCents);
+            const rawShip = sh.pdpShippingText;
+            const shippingLine =
+              rawShip === undefined
+                ? thresholdCents > 0
+                  ? `Free standard shipping on orders over ${formattedThreshold}`
+                  : ''
+                : String(rawShip || '').trim().replaceAll('{threshold}', formattedThreshold);
+            const rawReturns = sh.pdpReturnsText;
+            const returnsLine =
+              rawReturns === undefined ? '' : String(rawReturns || '').trim();
+            if (!shippingLine && !returnsLine) return '';
+            return `
+              <div class="pdp-delivery-box">
+                ${shippingLine ? `<div class="pdp-delivery-row">${iconSvg('truck', 'icon--sm')}<span>${escapeHtml(shippingLine)}</span></div>` : ''}
+                ${returnsLine ? `<div class="pdp-delivery-row">${iconSvg('refresh', 'icon--sm')}<span>${escapeHtml(returnsLine)}</span></div>` : ''}
+              </div>
+            `;
+          })()}
 
           <!-- Details Accordions -->
           <div>

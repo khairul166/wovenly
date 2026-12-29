@@ -4770,6 +4770,22 @@ function renderSettingsView(root, section = 'general') {
             <input class="checkbox__input" type="checkbox" name="freeShippingBarEnabled" ${sh.freeShippingBarEnabled !== false ? 'checked' : ''}>
             <span>Enable free shipping progress bar on Cart &amp; Mini-bag</span>
           </label>
+          <label class="checkbox">
+            <input class="checkbox__input" type="checkbox" name="pdpDeliveryBoxEnabled" ${sh.pdpDeliveryBoxEnabled !== false ? 'checked' : ''}>
+            <span>Show delivery &amp; returns box on product pages</span>
+          </label>
+          <div class="editor-grid-2">
+            <div class="field">
+              <label class="field__label" for="ss-pdp-ship">Product page shipping text</label>
+              <input id="ss-pdp-ship" class="field__input" type="text" name="pdpShippingText" value="${escapeHtml(sh.pdpShippingText ?? '')}" placeholder="Auto from threshold (use {threshold})">
+              <span class="admin-card__sub">Leave blank to auto-show the free shipping threshold, or use <code>{threshold}</code>.</span>
+            </div>
+            <div class="field">
+              <label class="field__label" for="ss-pdp-returns">Product page returns text</label>
+              <input id="ss-pdp-returns" class="field__input" type="text" name="pdpReturnsText" value="${escapeHtml(sh.pdpReturnsText ?? '')}" placeholder="e.g. 30-day free returns and size exchanges">
+              <span class="admin-card__sub">Leave blank to hide the returns line on product pages.</span>
+            </div>
+          </div>
           <div class="drawer-sticky-actions">
             <button type="submit" class="btn btn--primary">Save defaults</button>
           </div>
@@ -16553,6 +16569,9 @@ if (typeof document !== 'undefined') {
         trackingPrefix: String(fd.get('trackingPrefix') || 'WV-').trim(),
         defaultCountry: String(fd.get('defaultCountry') || 'Bangladesh').trim(),
         freeShippingBarEnabled: Boolean(fd.get('freeShippingBarEnabled')),
+        pdpDeliveryBoxEnabled: Boolean(fd.get('pdpDeliveryBoxEnabled')),
+        pdpShippingText: String(fd.get('pdpShippingText') ?? '').trim() || undefined,
+        pdpReturnsText: String(fd.get('pdpReturnsText') ?? '').trim(),
       },
     };
     saveSettings(next);
