@@ -9122,7 +9122,6 @@ function renderProductFormView(root, { isEdit = false } = {}) {
             const subEl = qs('[data-js="admin-page-subtitle"]');
             if (subEl) subEl.textContent = `Slug: ${saved} · ${existing.category}`;
             lockBack(saved);
-            showToast(data.adjusted ? `Slug saved as "${saved}" (auto-incremented).` : `Slug saved as "${saved}".`);
           })
           .catch((err) => {
             lockBack(existing.slug || existing.id);
@@ -9137,7 +9136,6 @@ function renderProductFormView(root, { isEdit = false } = {}) {
         while (taken.has(String(saved).toLowerCase())) { saved = `${requestedSlug}-${n}`; n++; }
         if (existing) { existing.id = saved; existing.slug = saved; }
         lockBack(saved);
-        showToast(saved !== requestedSlug ? `Slug set to "${saved}".` : `Slug set to "${saved}".`);
       }
       return;
     }
