@@ -1571,26 +1571,34 @@ function renderProductsView(root) {
     ${
       selectedProdCount > 0
         ? `
-      <div class="gallery-bulk-bar" role="region" aria-label="Product bulk actions">
-        <div class="gallery-bulk-bar__left">
-          <span class="gallery-bulk-bar__count">${selectedProdCount} selected</span>
-          <select class="admin-select" data-js="prod-bulk-cat-select" aria-label="Move selected products to category" style="height:36px;">
-            <option value="">Move to category...</option>
-            ${allCats.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('')}
-          </select>
-          <button type="button" class="btn btn--secondary btn--sm" data-js="prod-bulk-cat-apply">Apply</button>
-          <button type="button" class="btn btn--secondary btn--sm" data-js="prod-bulk-status" data-status="active">Publish</button>
-          <button type="button" class="btn btn--secondary btn--sm" data-js="prod-bulk-status" data-status="draft">Set draft</button>
-          <button type="button" class="btn btn--secondary btn--sm" data-js="prod-bulk-stock" data-mode="restock">Restock +10</button>
-          <button type="button" class="btn btn--secondary btn--sm" data-js="prod-bulk-stock" data-mode="out">Out of stock</button>
-          ${state.productSelected.size === 1 ? '<button type="button" class="btn btn--secondary btn--sm" data-js="prod-bulk-duplicate">Duplicate</button>' : ''}
-          <button type="button" class="btn btn--secondary btn--sm" data-js="prod-bulk-clear">Clear</button>
+      <div class="prod-bulk-bar" role="region" aria-label="Product bulk actions">
+        <div class="prod-bulk-bar__meta">
+          <span class="prod-bulk-bar__pill">${selectedProdCount} selected</span>
+          <button type="button" class="prod-bulk-bar__clear" data-js="prod-bulk-clear" aria-label="Clear selection">Clear</button>
         </div>
-        <div class="gallery-bulk-bar__right">
-          <button type="button" class="btn btn--secondary btn--sm gallery-bulk-delete" data-js="prod-bulk-delete">
-            ${iconSvg('trash', 'icon--sm')}<span>Delete selected (${selectedProdCount})</span>
-          </button>
+        <div class="prod-bulk-bar__actions">
+          <div class="prod-bulk-bar__group prod-bulk-bar__cat">
+            <select class="admin-select prod-bulk-bar__select" data-js="prod-bulk-cat-select" aria-label="Move selected products to category">
+              <option value="">Move to category...</option>
+              ${allCats.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('')}
+            </select>
+            <button type="button" class="prod-bulk-bar__btn prod-bulk-bar__btn--accent" data-js="prod-bulk-cat-apply">Apply</button>
+          </div>
+          <span class="prod-bulk-bar__sep" aria-hidden="true"></span>
+          <div class="prod-bulk-bar__group">
+            <button type="button" class="prod-bulk-bar__btn" data-js="prod-bulk-status" data-status="active">Publish</button>
+            <button type="button" class="prod-bulk-bar__btn" data-js="prod-bulk-status" data-status="draft">Set draft</button>
+          </div>
+          <span class="prod-bulk-bar__sep" aria-hidden="true"></span>
+          <div class="prod-bulk-bar__group">
+            <button type="button" class="prod-bulk-bar__btn" data-js="prod-bulk-stock" data-mode="restock">Restock +10</button>
+            <button type="button" class="prod-bulk-bar__btn" data-js="prod-bulk-stock" data-mode="out">Out of stock</button>
+          </div>
+          ${state.productSelected.size === 1 ? '<span class="prod-bulk-bar__sep" aria-hidden="true"></span><button type="button" class="prod-bulk-bar__btn" data-js="prod-bulk-duplicate">Duplicate</button>' : ''}
         </div>
+        <button type="button" class="prod-bulk-bar__btn prod-bulk-bar__btn--danger" data-js="prod-bulk-delete">
+          ${iconSvg('trash', 'icon--sm')}<span>Delete (${selectedProdCount})</span>
+        </button>
       </div>
     `
         : ''
