@@ -4774,17 +4774,10 @@ function renderSettingsView(root, section = 'general') {
             <input class="checkbox__input" type="checkbox" name="pdpDeliveryBoxEnabled" ${sh.pdpDeliveryBoxEnabled !== false ? 'checked' : ''}>
             <span>Show delivery &amp; returns box on product pages</span>
           </label>
-          <div class="editor-grid-2">
-            <div class="field">
-              <label class="field__label" for="ss-pdp-ship">Product page shipping text</label>
-              <input id="ss-pdp-ship" class="field__input" type="text" name="pdpShippingText" value="${escapeHtml(sh.pdpShippingText ?? '')}" placeholder="Auto from threshold (use {threshold})">
-              <span class="admin-card__sub">Leave blank to auto-show the free shipping threshold, or use <code>{threshold}</code>.</span>
-            </div>
-            <div class="field">
-              <label class="field__label" for="ss-pdp-returns">Product page returns text</label>
-              <input id="ss-pdp-returns" class="field__input" type="text" name="pdpReturnsText" value="${escapeHtml(sh.pdpReturnsText ?? '')}" placeholder="e.g. 30-day free returns and size exchanges">
-              <span class="admin-card__sub">Leave blank to hide the returns line on product pages.</span>
-            </div>
+          <div class="field">
+            <label class="field__label">Product page delivery &amp; returns box content</label>
+            <div class="rte" data-js="ss-pdp-rte"></div>
+            <span class="admin-card__sub">Write any delivery, shipping, or returns text. You can use <code>{threshold}</code> to insert the live free shipping threshold.</span>
           </div>
           <div class="drawer-sticky-actions">
             <button type="submit" class="btn btn--primary">Save defaults</button>
@@ -4792,6 +4785,11 @@ function renderSettingsView(root, section = 'general') {
         </form>
       </div>
     `;
+    initRichTextEditor(qs('[data-js="ss-pdp-rte"]', root), {
+      name: 'pdpDeliveryHtml',
+      value: sh.pdpDeliveryHtml || '',
+      placeholder: 'e.g. Free standard shipping on orders over {threshold} · 30-day easy returns',
+    });
     return;
   }
 
@@ -16570,8 +16568,7 @@ if (typeof document !== 'undefined') {
         defaultCountry: String(fd.get('defaultCountry') || 'Bangladesh').trim(),
         freeShippingBarEnabled: Boolean(fd.get('freeShippingBarEnabled')),
         pdpDeliveryBoxEnabled: Boolean(fd.get('pdpDeliveryBoxEnabled')),
-        pdpShippingText: String(fd.get('pdpShippingText') ?? '').trim() || undefined,
-        pdpReturnsText: String(fd.get('pdpReturnsText') ?? '').trim(),
+        pdpDeliveryHtml: String(fd.get('pdpDeliveryHtml') ?? '').trim(),
       },
     };
     saveSettings(next);

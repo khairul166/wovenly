@@ -635,23 +635,10 @@ function initProductPage() {
             if (sh.pdpDeliveryBoxEnabled === false) return '';
             const thresholdCents = Number(storeSettings.freeShippingCents ?? 0);
             const formattedThreshold = formatPrice(thresholdCents);
-            const rawShip = sh.pdpShippingText;
-            const shippingLine =
-              rawShip === undefined
-                ? thresholdCents > 0
-                  ? `Free standard shipping on orders over ${formattedThreshold}`
-                  : ''
-                : String(rawShip || '').trim().replaceAll('{threshold}', formattedThreshold);
-            const rawReturns = sh.pdpReturnsText;
-            const returnsLine =
-              rawReturns === undefined ? '' : String(rawReturns || '').trim();
-            if (!shippingLine && !returnsLine) return '';
-            return `
-              <div class="pdp-delivery-box">
-                ${shippingLine ? `<div class="pdp-delivery-row">${iconSvg('truck', 'icon--sm')}<span>${escapeHtml(shippingLine)}</span></div>` : ''}
-                ${returnsLine ? `<div class="pdp-delivery-row">${iconSvg('refresh', 'icon--sm')}<span>${escapeHtml(returnsLine)}</span></div>` : ''}
-              </div>
-            `;
+            const rawHtml = String(sh.pdpDeliveryHtml || '').trim();
+            if (!rawHtml || !stripHtml(rawHtml)) return '';
+            const processedHtml = rawHtml.replaceAll('{threshold}', escapeHtml(formattedThreshold));
+            return `<div class="pdp-delivery-box pdp-delivery-box--rich">${safeRichHtml(processedHtml)}</div>`;
           })()}
 
           <!-- Details Accordions -->
