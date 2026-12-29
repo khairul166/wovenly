@@ -66,7 +66,7 @@ function writeUrlState() {
 }
 
 function filterProducts() {
-  let list = [...PRODUCTS];
+  let list = PRODUCTS.filter((p) => p.status !== 'draft' && p.active !== false);
 
   if (state.category && state.category !== 'all') {
     list = list.filter((p) => p.category === state.category);

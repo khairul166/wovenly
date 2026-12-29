@@ -626,6 +626,7 @@ export function getProduct(id) {
 export function getCategoryCounts() {
   const counts = {};
   for (const product of PRODUCTS) {
+    if (product.status === 'draft' || product.active === false) continue;
     counts[product.category] = (counts[product.category] || 0) + 1;
   }
   return counts;
@@ -633,7 +634,7 @@ export function getCategoryCounts() {
 
 export function queryProducts(filters = {}) {
   const { category, tag, q, sort = 'featured', limit } = filters;
-  let list = [...PRODUCTS];
+  let list = PRODUCTS.filter((p) => p.status !== 'draft' && p.active !== false);
 
   if (category && category !== 'all') {
     list = list.filter((p) => p.category === category);

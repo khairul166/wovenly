@@ -89,7 +89,7 @@ export function renderHeader() {
   const megaPreviewData = {
     all: {
       title: 'All wardrobe staples',
-      sub: `${PRODUCTS.length} small-batch pieces`,
+      sub: `${PRODUCTS.filter((p) => p.status !== 'draft' && p.active !== false).length} small-batch pieces`,
       img: 'assets/img/hero/hero-main-480.webp',
       href: 'shop.html',
     },
@@ -164,7 +164,7 @@ export function renderHeader() {
                       <li>
                         <a class="mega-menu__cat-link is-active" href="shop.html" data-js="mega-cat" data-cat="all">
                           <span>All pieces</span>
-                          <span class="mega-menu__cat-count">${PRODUCTS.length}</span>
+                          <span class="mega-menu__cat-count">${PRODUCTS.filter((p) => p.status !== 'draft' && p.active !== false).length}</span>
                         </a>
                       </li>
                       ${CATEGORIES.map(
