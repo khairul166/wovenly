@@ -8754,7 +8754,7 @@ function renderProductFormView(root, { isEdit = false } = {}) {
             }
             return `<div class="form-actions__row" data-js="pf-action-row">
               <button type="submit" class="form-actions__btn form-actions__btn--primary" data-action="save">Save changes</button>
-              <a class="form-actions__btn form-actions__btn--secondary" href="products.html">Cancel</a>
+              <button type="submit" class="form-actions__btn form-actions__btn--secondary" data-action="draft">Save draft</button>
             </div>`;
           })()}
           ${
@@ -9928,10 +9928,15 @@ function renderProductFormView(root, { isEdit = false } = {}) {
       setTimeout(() => {
         if (submitBtn) {
           submitBtn.disabled = false;
-          if (submitAction === 'publish' && (wasDraft || !isEdit)) {
+          if (submitAction === 'draft' && isEdit && !wasDraft) {
           const actionRow = qs('[data-js="pf-action-row"]', root);
           if (actionRow) {
-            actionRow.innerHTML = `<button type="submit" class="form-actions__btn form-actions__btn--primary" data-action="save">Save changes</button><a class="form-actions__btn form-actions__btn--secondary" href="products.html">Cancel</a>`;
+            actionRow.innerHTML = `<button type="submit" class="form-actions__btn form-actions__btn--primary" data-action="publish">Publish</button><button type="submit" class="form-actions__btn form-actions__btn--secondary" data-action="draft">Save draft</button>`;
+          }
+        } else if (submitAction === 'publish' && (wasDraft || !isEdit)) {
+          const actionRow = qs('[data-js="pf-action-row"]', root);
+          if (actionRow) {
+            actionRow.innerHTML = `<button type="submit" class="form-actions__btn form-actions__btn--primary" data-action="save">Save changes</button><button type="submit" class="form-actions__btn form-actions__btn--secondary" data-action="draft">Save draft</button>`;
           }
         } else {
           submitBtn.innerHTML = origBtnHtml || (submitAction === 'draft' ? 'Save draft' : (isEdit ? 'Save changes' : 'Publish'));
