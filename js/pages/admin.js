@@ -1579,6 +1579,8 @@ function renderProductsView(root) {
             ${allCats.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('')}
           </select>
           <button type="button" class="btn btn--secondary btn--sm" data-js="prod-bulk-cat-apply">Apply</button>
+          <button type="button" class="btn btn--secondary btn--sm" data-js="prod-bulk-status" data-status="active">Publish</button>
+          <button type="button" class="btn btn--secondary btn--sm" data-js="prod-bulk-status" data-status="draft">Set draft</button>
           <button type="button" class="btn btn--secondary btn--sm" data-js="prod-bulk-stock" data-mode="restock">Restock +10</button>
           <button type="button" class="btn btn--secondary btn--sm" data-js="prod-bulk-stock" data-mode="out">Out of stock</button>
           <button type="button" class="btn btn--secondary btn--sm" data-js="prod-bulk-duplicate">Duplicate</button>
@@ -15747,6 +15749,18 @@ function initAdmin() {
       }));
       state.productSelected.clear();
       showToast(mode === 'out' ? `Marked ${ids.size} product(s) out of stock.` : `Restocked ${ids.size} product(s) (+10 each size).`);
+      renderActiveTab();
+      return;
+    }
+
+    const prodBulkStatusBtn = e.target.closest('[data-js="prod-bulk-status"]');
+    if (prodBulkStatusBtn) {
+      const targetStatus = prodBulkStatusBtn.dataset.status === 'draft' ? 'draft' : 'active';
+      const ids = new Set(state.productSelected);
+      if (!ids.size) return;
+      saveProductsList(getProductsList().map((p) => (ids.has(p.id) ? { ...p, status: targetStatus, active: targetStatus !== 'draft' } : p)));
+      state.productSelected.clear();
+      showToast(targetStatus === 'draft' ? `Moved ${ids.size} product(s) to draft.` : `Published ${ids.size} product(s).`);
       renderActiveTab();
       return;
     }
