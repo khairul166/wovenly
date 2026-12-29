@@ -15637,7 +15637,7 @@ function initAdmin() {
       let copyN = 2;
       while (takenSlugs.has(copySlug.toLowerCase())) { copySlug = `${orig.id}-copy-${copyN}`; copyN++; }
       const copy = {
-        ...orig,
+        ...(typeof structuredClone === 'function' ? structuredClone(orig) : JSON.parse(JSON.stringify(orig))),
         id: copySlug,
         slug: copySlug,
         name: `${orig.name} (Copy)`,
@@ -15706,7 +15706,7 @@ function initAdmin() {
         let copyN = 2;
         while (takenBulk.has(copySlug.toLowerCase())) { copySlug = `${orig.id}-copy-${copyN}`; copyN++; }
         const copy = {
-          ...orig,
+          ...(typeof structuredClone === 'function' ? structuredClone(orig) : JSON.parse(JSON.stringify(orig))),
           id: copySlug,
           slug: copySlug,
           name: `${orig.name} (Copy)`,
